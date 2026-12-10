@@ -98,7 +98,7 @@ local function addField(content, definition, y)
             control:AddChoice(option[1], index)
             if U.DeepEqual(option[2], value) then control:SetValue(option[1]); matched = true end
         end
-        if not matched then control:AddChoice("Personalizado", 0); control:SetValue("Personalizado") end
+        if not matched then control:AddChoice("Custom", 0); control:SetValue("Custom") end
         control.OnSelect = function(_, _, _, index)
             if choices[index] then update(choices[index][2]) end
         end
@@ -214,14 +214,14 @@ local function buildPocketTab(sheet)
     local filterButtons = {}
 
     local helpButton = UI.Button(page, "?", function() end)
-    helpButton:SetTooltip("Activa una clase para que el bolsillo la convierta en el ítem con el mismo id. Sin activar, nada externo se toca. Colocar entidades instaladas con el spawn menu requiere el bypass de protección.")
+    helpButton:SetTooltip("Enable a class so the pocket converts it into the item with the same id. Disabled means nothing external is touched. Placing installed entities with the spawn menu requires the protection bypass.")
     helpButton:SetPos(page:GetWide() - 40, 8)
     helpButton:SetSize(28, 26)
 
     local search = UI.TextEntry(page)
     search:SetPos(12, 10)
     search:SetSize(300, 30)
-    search:SetPlaceholderText("Buscar nombre o clase...")
+    search:SetPlaceholderText("Search name or class...")
     local lastFilter = ""
     search.Think = function(self)
         local value = self:GetValue()
@@ -233,8 +233,8 @@ local function buildPocketTab(sheet)
     search.OnValueChange = function(self) renderList(self:GetValue()) end
 
     local FILTERS = {
-        { "all", "Todas", 66 }, { "defined", "Definidas", 78 },
-        { "pocketable", "Pocket", 66 }, { "undefined", "Sin def.", 78 },
+        { "all", "All", 66 }, { "defined", "Defined", 78 },
+        { "pocketable", "Pocket", 66 }, { "undefined", "No def.", 78 },
     }
     local fx = 12
     for _, filter in ipairs(FILTERS) do
@@ -307,7 +307,7 @@ local function buildPocketTab(sheet)
                 nameLabel:SetPos(8, 3)
                 nameLabel:SetSize(row:GetWide() - 16, 20)
                 nameLabel:SetMouseInputEnabled(false)
-                local state = pocketable and "Pocketable" or (def and "Definida" or "Sin definición")
+                local state = pocketable and "Pocketable" or (def and "Defined" or "No definition")
                 local subLabel = UI.Label(row, class .. " · " .. state, "LifeRP.Small",
                     pocketable and UI.Theme.accent or UI.Theme.muted)
                 subLabel:SetPos(8, 22)
@@ -323,7 +323,7 @@ local function buildPocketTab(sheet)
             btn.LifeRPActive = listFilter == key
         end
         if shown == 0 then
-            local none = UI.Label(listPanel, "Sin coincidencias.", "LifeRP.Body", UI.Theme.muted)
+            local none = UI.Label(listPanel, "No matches.", "LifeRP.Body", UI.Theme.muted)
             none:SetPos(8, y)
             none:SetSize(listPanel:GetWide() - 16, 20)
             y = y + 24
@@ -345,14 +345,14 @@ local function buildPocketTab(sheet)
         title:SetSize(w - 90, 24)
         local pocketable = isPocketable(class)
         local toggle = UI.Button(formPanel,
-            pocketable and "Pocketable: SÍ (clic para quitar)" or "Pocketable: NO (clic para permitir)",
+            pocketable and "Pocketable: YES (click to disable)" or "Pocketable: NO (click to allow)",
             function()
                 local classes = pocketClasses()
                 if isPocketable(class) then
                     for index, current in ipairs(classes) do
                         if current == class then table.remove(classes, index) break end
                     end
-                    UI.Notify(class .. " ya no será pocketable al publicar.", "info")
+                    UI.Notify(class .. " will no longer be pocketable once published.", "info")
                 else
                     classes[#classes + 1] = class
                     if not itemDefinition(class) then
@@ -369,7 +369,7 @@ local function buildPocketTab(sheet)
                             sell_price = 0, sellable = true, enabled = true, sort = 90,
                             container_cols = 0, container_rows = 0,
                         }
-                        UI.Notify("Definición básica creada para " .. class .. ".", "success")
+                        UI.Notify("Basic definition created for " .. class .. ".", "success")
                     end
                 end
                 markInvalid("inventory.pocketable_entities", true)
@@ -563,7 +563,7 @@ local function buildPocketTab(sheet)
             for key, getter in pairs(getters) do
                 local field = getter()
                 if field == nil then
-                    UI.Notify("Revisa los campos de " .. key .. ".", "error")
+                    UI.Notify("Check the " .. key .. " field.", "error")
                     return
                 end
                 value[key] = field
@@ -582,7 +582,7 @@ local function buildPocketTab(sheet)
                 for _, issue in ipairs(result.errors or {}) do
                     messages[#messages + 1] = tostring(issue.key) .. ": " .. tostring(issue.message)
                 end
-                UI.Notify("No se pudo guardar: " .. table.concat(messages, " | "), "error")
+                UI.Notify("Could not save: " .. table.concat(messages, " | "), "error")
                 return
             end
             Admin.payload.items = Admin.payload.items or {}
@@ -592,7 +592,7 @@ local function buildPocketTab(sheet)
             end
             if not existing then Admin.payload.items[#Admin.payload.items + 1] = value end
             Admin.draftId = nil
-            UI.Notify("Definición guardada en el borrador. Usa Save draft y Publish en el pie.", "success")
+            UI.Notify("Definition saved to the draft. Use Save draft and Publish in the footer.", "success")
             selectClass(class)
         end, "primary")
         save:SetPos(8, y)
@@ -603,7 +603,7 @@ local function buildPocketTab(sheet)
         renderList(search:GetValue())
     end
 
-    local loading = UI.Label(listPanel, "Cargando clases instaladas...", "LifeRP.Body", UI.Theme.muted)
+    local loading = UI.Label(listPanel, "Loading installed classes...", "LifeRP.Body", UI.Theme.muted)
     loading:SetPos(8, 8)
     loading:SetSize(listPanel:GetWide() - 16, 20)
     renderList("")
@@ -612,7 +612,7 @@ local function buildPocketTab(sheet)
         if result.ok then
             for _, entry in ipairs(result.data.classes or {}) do entityInfo[entry.class] = entry end
         else
-            UI.Notify(result.error.message or "No se pudieron listar las entidades instaladas.", "error")
+            UI.Notify(result.error.message or "Could not list installed entities.", "error")
         end
         renderList(search:GetValue())
         if selected then selectClass(selected) end
