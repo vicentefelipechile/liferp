@@ -1,0 +1,512 @@
+-- =========================================================================================================
+-- LifeRP / server/economy.lua
+-- Character accounts, atomic transfers, purchases, sales, salaries and ledger.
+-- =========================================================================================================
+
+LifeRP = LifeRP or {}
+LifeRP.Internal = LifeRP.Internal or {}
+
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+local A = LifeRP.Internal.Admin
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local ECONOMY = {}
+local SERVICE = {}
+local Storage
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function throw(code, message, fields)
+    error(U.Thrown(code, message, fields), 0)
+end
+
+local function now()
+    return os.time()
+end
+
+local function actorLabel(actor)
+    if actor == Core.Console then return "console" end
+    if IsValid(actor) then return tostring(actor:SteamID64()) end
+    return "system"
+end
+
+local function currentCharacter(actor)
+    local players = Core.Service("Players")
+    if not players then throw("module_unavailable", "Player state is unavailable.") end
+    local characterId = players.GetCharacterId(actor)
+    if not characterId then throw("no_character", "Select a character first.") end
+    return characterId
+end
+
+local function ensureTradingAllowed(actor)
+    local players = Core.Service("Players")
+    local character = players and players.GetCharacter and players.GetCharacter(actor) or nil
+    if character and character.arrested then throw("arrested", "You cannot trade while arrested.") end
+end
+
+local function accountRow(characterId)
+    return Storage.Row("SELECT * FROM liferp_accounts WHERE character_id = " .. Storage.Escape(characterId))
+end
+
+local function characterExists(characterId)
+    local count = tonumber(Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_characters WHERE id = "
+        .. Storage.Escape(characterId))) or 0
+    return count > 0
+end
+
+local function currency()
+    return LifeRP.Config.Get("economy.currency") or "$"
+end
+
+local function maxBalance()
+    return LifeRP.Config.Get("economy.max_balance") or 10000000
+end
+
+local function balanceOf(characterId)
+    local row = accountRow(characterId)
+    return row and tonumber(row.balance) or nil
+end
+
+local function setBalance(characterId, value)
+    Storage.Query("UPDATE liferp_accounts SET balance = " .. tonumber(value)
+        .. ", revision = revision + 1, updated_at = " .. now()
+        .. " WHERE character_id = " .. Storage.Escape(characterId))
+end
+
+local function addBalance(characterId, amount)
+    local balance = balanceOf(characterId)
+    if balance == nil then throw("account_not_found", "The character has no account.") end
+    local nextBalance = balance + amount
+    if nextBalance < 0 then throw("insufficient_funds", "The account has insufficient funds.") end
+    if nextBalance > maxBalance() then throw("balance_limit", "The account would exceed the maximum balance.") end
+    setBalance(characterId, nextBalance)
+    return nextBalance
+end
+
+local function ledger(actor, fromId, toId, amount, reason, requestId)
+    Storage.Query(string.format(
+        "INSERT INTO liferp_ledger(ts, actor, from_id, to_id, amount, reason, request_id) VALUES(%d, %s, %s, %s, %d, %s, %s)",
+        now(), Storage.Escape(actorLabel(actor)), Storage.Escape(fromId), Storage.Escape(toId),
+        amount, Storage.Escape(U.Truncate(reason or "", 120)), Storage.Escape(requestId)
+    ))
+end
+
+local function requestResult(requestId, kind)
+    local row = Storage.Row("SELECT kind, result FROM liferp_requests WHERE id = " .. Storage.Escape(requestId))
+    if not row then return nil end
+    if row.kind ~= kind then
+        return U.Err("request_conflict", "That request id was already used for another operation.")
+    end
+    return U.Ok(Storage.JsonDecode(row.result, {}))
+end
+
+local function storeRequest(requestId, kind, actor, characterId, result)
+    Storage.Query(string.format(
+        "INSERT INTO liferp_requests(id, kind, actor, character_id, result, created_at) VALUES(%s, %s, %s, %s, %s, %d)",
+        Storage.Escape(requestId), Storage.Escape(kind), Storage.Escape(actorLabel(actor)),
+        Storage.Escape(characterId), Storage.Escape(Storage.JsonEncode(result)), now()
+    ))
+end
+
+local function sendState(ply)
+    if not IsValid(ply) then return false end
+    local players = Core.Service("Players")
+    local character = players and players.GetCharacter(ply)
+    if not character then
+        Core.Push(ply, "economy.state", { balance = nil, currency = currency() })
+        return true
+    end
+    Core.Push(ply, "economy.state", {
+        balance = balanceOf(character.id),
+        currency = currency(),
+    })
+    return true
+end
+
+local function notifyCharacter(characterId)
+    local players = Core.Service("Players")
+    local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
+    if IsValid(ply) then sendState(ply) end
+    return ply
+end
+
+local function offerById(offerId)
+    for _, offer in ipairs(LifeRP.Config.Get("offers") or {}) do
+        if offer.id == offerId then return offer end
+    end
+    return nil
+end
+
+local function itemById(itemId)
+    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+        if item.id == itemId then return item end
+    end
+    return nil
+end
+
+-- =========================================================================================================
+-- Public operations
+-- =========================================================================================================
+
+function ECONOMY.GetBalance(actor)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    return U.Try(function()
+        local characterId = currentCharacter(actor)
+        local balance = balanceOf(characterId)
+        if balance == nil then throw("account_not_found", "The character has no account.") end
+        return U.Ok({ balance = balance, currency = currency() })
+    end)
+end
+
+function ECONOMY.Transfer(actor, request)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
+    if type(request) ~= "table" then return U.Err("invalid_request", "Invalid request.") end
+    if not U.ValidateRequestId(request.requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "economy.transfer"
+        local existing = requestResult(request.requestId, kind)
+        if existing then return existing end
+
+        ensureTradingAllowed(actor)
+        local sourceId = currentCharacter(actor)
+        local targetId = request.toCharacterId
+        if type(targetId) ~= "string" or targetId == "" or #targetId > 64 then
+            throw("invalid_target", "Invalid target character.")
+        end
+        if sourceId == targetId then throw("same_account", "You cannot transfer to the same character.") end
+        if not characterExists(targetId) then throw("target_not_found", "The target character does not exist.") end
+
+        local amount = U.ToInt(request.amount, 1, maxBalance())
+        if not amount then throw("invalid_amount", "Invalid amount.") end
+        local reason = U.SanitizeChat(request.reason or "Player transfer", 120) or "Player transfer"
+
+        local newBalance
+        Storage.Transaction(function()
+            local source = balanceOf(sourceId)
+            if source == nil then throw("account_not_found", "Your character has no account.") end
+            if source < amount then throw("insufficient_funds", "You do not have enough money.") end
+            local target = balanceOf(targetId)
+            if target == nil then throw("target_account_not_found", "The target character has no account.") end
+            if target + amount > maxBalance() then throw("balance_limit", "The target account would exceed the maximum.") end
+
+            setBalance(sourceId, source - amount)
+            setBalance(targetId, target + amount)
+            ledger(actor, sourceId, targetId, amount, reason, request.requestId)
+            newBalance = source - amount
+            storeRequest(request.requestId, kind, actor, sourceId, {
+                from = sourceId,
+                to = targetId,
+                amount = amount,
+                balance = newBalance,
+            })
+        end)
+
+        notifyCharacter(sourceId)
+        notifyCharacter(targetId)
+        return U.Ok({ from = sourceId, to = targetId, amount = amount, balance = newBalance })
+    end)
+end
+
+function ECONOMY.Purchase(actor, offerId, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "economy.purchase"
+        local existing = requestResult(requestId, kind)
+        if existing then return existing end
+
+        ensureTradingAllowed(actor)
+        local characterId = currentCharacter(actor)
+        local offer = offerById(offerId)
+        if not offer or offer.enabled == false then throw("offer_not_found", "That offer is not available.") end
+        local item = itemById(offer.item_id)
+        if not item or item.enabled == false then throw("item_unavailable", "That item is not available.") end
+
+        local price = U.ToInt(offer.price, 0, 1000000000)
+        local quantity = U.ToInt(offer.quantity, 1, 100) or 1
+        if not price then throw("invalid_price", "The offer has an invalid price.") end
+
+        local inventory = Core.Service("Inventory")
+        if not inventory or not inventory.DeliverPurchase then
+            throw("module_unavailable", "Inventory is unavailable.")
+        end
+
+        local newBalance
+        local itemIds = {}
+        Storage.Transaction(function()
+            local balance = balanceOf(characterId)
+            if balance == nil then throw("account_not_found", "Your character has no account.") end
+            if balance < price then throw("insufficient_funds", "You do not have enough money.") end
+
+            setBalance(characterId, balance - price)
+            itemIds = inventory.DeliverPurchase(characterId, item.id, quantity)
+            ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
+            newBalance = balance - price
+            storeRequest(requestId, kind, actor, characterId, {
+                offerId = offer.id,
+                itemId = item.id,
+                quantity = quantity,
+                price = price,
+                balance = newBalance,
+                itemIds = itemIds,
+            })
+        end)
+
+        notifyCharacter(characterId)
+        local inventoryNotify = Core.Service("Inventory")
+        if inventoryNotify and inventoryNotify.NotifyCharacter then pcall(inventoryNotify.NotifyCharacter, characterId) end
+        return U.Ok({
+            offerId = offer.id,
+            itemId = item.id,
+            quantity = quantity,
+            price = price,
+            balance = newBalance,
+            itemIds = itemIds,
+        })
+    end)
+end
+
+function ECONOMY.Sell(actor, itemId, quantity, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "economy.sell"
+        local existing = requestResult(requestId, kind)
+        if existing then return existing end
+
+        ensureTradingAllowed(actor)
+        local characterId = currentCharacter(actor)
+        local inventory = Core.Service("Inventory")
+        if not inventory or not inventory.GetItem or not inventory.TakeFromBag then
+            throw("module_unavailable", "Inventory is unavailable.")
+        end
+
+        local item = inventory.GetItem(itemId)
+        if not item or item.characterId ~= characterId then throw("item_not_found", "The item was not found.") end
+        if item.location ~= Enums.InventoryLocation.GRID then throw("item_unavailable", "Only bag items can be sold.") end
+        local def = itemById(item.definitionId)
+        if not def or def.sellable == false then throw("not_sellable", "That item cannot be sold.") end
+        local unitPrice = U.ToInt(def.sell_price, 0, 1000000000) or 0
+        if unitPrice <= 0 then throw("not_sellable", "That item has no sell value.") end
+
+        quantity = U.ToInt(quantity, 1, item.quantity)
+        if not quantity then throw("invalid_quantity", "Invalid quantity.") end
+        local percent = LifeRP.Config.Get("economy.sell_percent") or 50
+        local amount = math.floor(unitPrice * quantity * percent / 100)
+        if amount <= 0 then throw("not_sellable", "That quantity has no sell value.") end
+
+        local newBalance
+        Storage.Transaction(function()
+            local balance = balanceOf(characterId)
+            if balance == nil then throw("account_not_found", "Your character has no account.") end
+            if balance + amount > maxBalance() then throw("balance_limit", "The resulting balance is too high.") end
+            inventory.TakeFromBag(characterId, item.id, quantity)
+            setBalance(characterId, balance + amount)
+            ledger(actor, "system:commerce", characterId, amount, "Sale:" .. def.id, requestId)
+            newBalance = balance + amount
+            storeRequest(requestId, kind, actor, characterId, {
+                itemId = item.id,
+                quantity = quantity,
+                amount = amount,
+                balance = newBalance,
+            })
+        end)
+
+        notifyCharacter(characterId)
+        if inventory.NotifyCharacter then pcall(inventory.NotifyCharacter, characterId) end
+        return U.Ok({ itemId = item.id, quantity = quantity, amount = amount, balance = newBalance })
+    end)
+end
+
+function ECONOMY.ValidateConfig(payload)
+    local items = type(payload) == "table" and payload.items or {}
+    for index, item in ipairs(items) do
+        if item.sell_price ~= nil and (not U.IsInteger(item.sell_price) or item.sell_price < 0) then
+            return U.Err("invalid_config", "Invalid sell price.", {
+                { key = "items[" .. index .. "].sell_price", message = "Sell price must be a non-negative integer." },
+            })
+        end
+    end
+    return U.Ok(true)
+end
+
+function ECONOMY.SendState(ply)
+    return sendState(ply)
+end
+
+function ECONOMY.AdminAdjust(actor, characterId, delta, reason, requestId)
+    if not A.Can(actor, Enums.Privilege.ECONOMY_ADJUST) then
+        return U.Err("not_authorized", "You are not allowed to adjust balances.")
+    end
+    return U.Try(function() return SERVICE.AdminAdjust(actor, characterId, delta, reason, requestId) end)
+end
+
+-- =========================================================================================================
+-- Service
+-- =========================================================================================================
+
+SERVICE.CreateCharacterAccount = function(characterId, startingMoney, reason)
+    if accountRow(characterId) then throw("account_exists", "The character already has an account.") end
+    startingMoney = U.ToInt(startingMoney, 0, maxBalance()) or 0
+    Storage.Query(string.format(
+        "INSERT INTO liferp_accounts(character_id, balance, revision, updated_at) VALUES(%s, %d, 0, %d)",
+        Storage.Escape(characterId), startingMoney, now()
+    ))
+    if startingMoney > 0 then
+        ledger(nil, "system:starting", characterId, startingMoney, reason or "character.create",
+            "account_create_" .. characterId)
+    end
+    return true
+end
+
+SERVICE.PaySalary = function(characterId, amount, requestId, jobId, interval)
+    amount = U.ToInt(amount, 0, 1000000000)
+    if not amount or amount <= 0 then return U.Ok({ duplicate = true, balance = balanceOf(characterId) }) end
+    local kind = "economy.salary"
+    local existing = requestResult(requestId, kind)
+    if existing then
+        if not existing.ok then return existing end
+        local data = existing.data or {}
+        data.duplicate = true
+        return U.Ok(data)
+    end
+
+    local newBalance
+    Storage.Transaction(function()
+        newBalance = addBalance(characterId, amount)
+        ledger(nil, "system:salary", characterId, amount, "Salary:" .. tostring(jobId or "job"), requestId)
+        storeRequest(requestId, kind, nil, characterId, {
+            balance = newBalance,
+            amount = amount,
+            jobId = jobId,
+            interval = interval,
+        })
+    end)
+    notifyCharacter(characterId)
+    return U.Ok({ duplicate = false, balance = newBalance, amount = amount })
+end
+
+SERVICE.Debit = function(characterId, amount, reason, requestId, actor)
+    amount = U.ToInt(amount, 0, 1000000000)
+    if amount == nil then throw("invalid_amount", "Invalid amount.") end
+    local balance = balanceOf(characterId)
+    if balance == nil then throw("account_not_found", "The character has no account.") end
+    if balance < amount then throw("insufficient_funds", "You do not have enough money.") end
+    setBalance(characterId, balance - amount)
+    if amount > 0 then
+        ledger(actor, characterId, "system:property", amount, reason or "Property", requestId)
+    end
+    return balance - amount
+end
+
+SERVICE.AdminAdjust = function(actor, characterId, delta, reason, requestId)
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    local kind = "economy.adjust"
+    local existing = requestResult(requestId, kind)
+    if existing then return existing end
+    if type(characterId) ~= "string" or not characterExists(characterId) then
+        return U.Err("target_not_found", "The target character does not exist.")
+    end
+    delta = U.ToInt(delta, -1000000000, 1000000000)
+    if not delta or delta == 0 then return U.Err("invalid_amount", "Invalid adjustment.") end
+    local safeReason = U.SanitizeChat(reason or "Administrative adjustment", 120) or "Administrative adjustment"
+
+    local ok, result = pcall(function()
+        local newBalance
+        Storage.Transaction(function()
+            newBalance = addBalance(characterId, delta)
+            if delta > 0 then
+                ledger(actor, "system:admin", characterId, delta, safeReason, requestId)
+            else
+                ledger(actor, characterId, "system:admin", -delta, safeReason, requestId)
+            end
+            storeRequest(requestId, kind, actor, characterId, { balance = newBalance, delta = delta })
+        end)
+        notifyCharacter(characterId)
+        return U.Ok({ balance = newBalance, delta = delta })
+    end)
+    if not ok then
+        if U.IsThrown(result) then return U.FromThrown(result) end
+        return U.Err("internal_error", tostring(result))
+    end
+    if LifeRP.Admin and LifeRP.Admin.Audit then
+        pcall(LifeRP.Admin.Audit, actor, "economy.adjust", characterId, { delta = delta, reason = safeReason })
+    end
+    return result
+end
+
+SERVICE.GetBalance = function(characterId) return balanceOf(characterId) end
+SERVICE.SendState = function(ply) return sendState(ply) end
+SERVICE.Currency = currency
+
+-- =========================================================================================================
+-- Module
+-- =========================================================================================================
+
+LifeRP.Core.Module("Economy", {
+    version = "0.2.0",
+    realm = Enums.Realm.SERVER,
+    dependencies = { "Storage", "Config", "Inventory" },
+    api = {
+        "GetBalance", "Transfer", "Purchase", "Sell", "ValidateConfig",
+        "SendState", "AdminAdjust",
+    },
+    rawApi = { "SendState" },
+    reload = "server/economy.lua",
+    description = "Accounts, transfers, purchases, sales, salaries and ledger.",
+
+    init = function(ctx)
+        Storage = ctx.Service("Storage")
+        for _, name in ipairs({
+            "GetBalance", "Transfer", "Purchase", "Sell", "ValidateConfig",
+            "SendState", "AdminAdjust",
+        }) do
+            ctx.Api[name] = ECONOMY[name]
+        end
+        ctx.SetService(SERVICE)
+    end,
+
+    start = function(ctx)
+        ctx.Action("economy.balance", function(ply)
+            return ECONOMY.GetBalance(ply)
+        end, { rate = { max = 8, window = 10 } })
+
+        ctx.Action("economy.purchase", function(ply, data)
+            return ECONOMY.Purchase(ply, data.offerId, data.requestId)
+        end, { rate = { max = 8, window = 10 } })
+
+        ctx.Action("economy.sell", function(ply, data)
+            return ECONOMY.Sell(ply, data.itemId, data.quantity, data.requestId)
+        end, { rate = { max = 8, window = 10 } })
+
+        ctx.Action("admin.economyAdjust", function(ply, data)
+            return function(done)
+                A.Check(ply, Enums.Privilege.ECONOMY_ADJUST, function(allowed)
+                    if not allowed then done(U.Err("not_authorized", "You are not allowed to adjust balances.")) return end
+                    done(SERVICE.AdminAdjust(ply, data.characterId, data.delta, data.reason, data.requestId))
+                end)
+            end
+        end, { rate = { max = 4, window = 10 } })
+    end,
+
+    health = function()
+        return {
+            maxBalance = maxBalance(),
+            currency = currency(),
+        }
+    end,
+})

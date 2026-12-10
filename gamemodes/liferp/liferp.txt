@@ -1,0 +1,9 @@
+"liferp"
+{
+    "base" "sandbox"
+    "title" "LifeRP"
+    "category" "roleplay"
+    "author" "Mapping Latam"
+    "version" "0.1.0"
+    "description" "Modular roleplay for Mapping Latam."
+}

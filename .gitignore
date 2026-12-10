@@ -39,3 +39,25 @@ luac.out
 *.x86_64
 *.hex
 
+# Build and local test artifacts
+build/
+__pycache__/
+*.pyc
+*.gma
+*.zip
+tools/LorettaCheck/bin/
+tools/LorettaCheck/obj/
+
+# Local development server (never commit credentials or local state)
+tools/dev.local.json
+tools/.dev-server.json
+tools/dev-server.out.log
+tools/dev-server.err.log
+tools/.dev-rcon
+
+# Database snapshots contain private player and addon data.
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
