@@ -563,7 +563,8 @@ LifeRP.Core.Module("UI", {
             if UI.OpenMain then UI.OpenMain(args[1] or "jobs") end
         end)
         concommand.Add("liferp_inventory", function()
-            if UI.OpenInventory then UI.OpenInventory() end
+            if UI.ToggleInventory then UI.ToggleInventory()
+            elseif UI.OpenInventory then UI.OpenInventory() end
         end)
         concommand.Add("liferp_character", function()
             if UI.OpenCharacters then UI.OpenCharacters() end

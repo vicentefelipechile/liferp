@@ -11,7 +11,7 @@ SWEP.Category = "LifeRP"
 SWEP.Spawnable = false
 SWEP.AdminOnly = false
 
-SWEP.Slot = 2
+SWEP.Slot = 1
 SWEP.SlotPos = 1
 SWEP.HoldType = "normal"
 SWEP.ViewModel = "models/weapons/v_crowbar.mdl"
@@ -42,7 +42,7 @@ end
 
 function SWEP:PrimaryAttack()
     self:SetNextPrimaryFire(CurTime() + self.Primary.Delay)
-    if CLIENT then return end
+    if CLIENT then RunConsoleCommand("liferp_inventory") return end
     local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
     if inventory and inventory.PocketStore then inventory.PocketStore(self.Owner) end
 end
@@ -54,6 +54,18 @@ function SWEP:SecondaryAttack()
     if inventory and inventory.PocketDrop then inventory.PocketDrop(self.Owner) end
 end
 
+function SWEP:Think()
+    -- Reload() repeats every tick while +reload is held; clear the latch
+    -- only on release so one hold = one inventory toggle.
+    if CLIENT and IsValid(self.Owner) and not self.Owner:KeyDown(IN_RELOAD) then
+        self._lifeRPReloadHeld = false
+    end
+end
+
 function SWEP:Reload()
-    if CLIENT then RunConsoleCommand("liferp_inventory") end
+    if CLIENT then
+        if self._lifeRPReloadHeld then return end
+        self._lifeRPReloadHeld = true
+        RunConsoleCommand("liferp_inventory")
+    end
 end

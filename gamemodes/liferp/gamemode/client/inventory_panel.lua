@@ -266,7 +266,7 @@ local function showItemMenu(item, x, y)
             end)
         end):SetIcon("icon16/box.png")
     end
-    if item.location == "equipment" then
+    if item.location == "equipment" and item.definitionId ~= "pocket" then
         menu:AddOption("Unequip", function()
             Core.Request("inventory.unequip", { itemId = item.id, requestId = UI.RequestId() }, function(result)
                 afterOperation(result, "Item unequipped.")
@@ -706,7 +706,7 @@ local function buildInspector(content, x, y, width)
             equip:SetPos(bx, by)
             equip:SetSize(84, 32)
             bx = bx + 92
-        elseif chosen.location == "equipment" then
+        elseif chosen.location == "equipment" and chosen.definitionId ~= "pocket" then
             local unequip = UI.Button(panel, "Unequip", function()
                 Core.Request("inventory.unequip", { itemId = itemId, requestId = UI.RequestId() }, function(result)
                     afterOperation(result, "Item unequipped.")
@@ -822,13 +822,20 @@ function UI.BuildInventory()
     content.Paint = function() end
 
     local titleWidth = stacked and gridW or gridW + gap + detailsW
-    local title = UI.Label(content, "Inventory", "LifeRP.Title")
-    title:SetPos(leftX, 10)
-    title:SetSize(titleWidth, 26)
-    local instructions = UI.Label(content,
-        "Drag to move · R rotates · drag out of the window drops · right-click for actions", "LifeRP.Body", UI.Theme.muted)
-    instructions:SetPos(leftX, 38)
-    instructions:SetSize(titleWidth, 20)
+    local header = vgui.Create("DPanel", content)
+    header:SetPos(leftX, 10)
+    header:SetSize(titleWidth, 56)
+    header.Paint = function(self, w2, h2)
+        surface.SetDrawColor(0, 0, 0, 210)
+        surface.DrawRect(0, 0, w2, h2)
+    end
+    local title = UI.Label(header, "Inventory", "LifeRP.Title")
+    title:SetPos(6, 2)
+    title:SetSize(titleWidth - 12, 26)
+    local instructions = UI.Label(header,
+        "Drag to move · R rotates · drag out drops · right-click actions · WASD + voice still work · R (pocket) closes", "LifeRP.Body", UI.Theme.muted)
+    instructions:SetPos(6, 28)
+    instructions:SetSize(titleWidth - 12, 20)
 
     local y = 66
     for _, container in ipairs(containers) do
@@ -869,41 +876,121 @@ end
 -- Open / refresh / push
 -- =========================================================================================================
 
-function UI.OpenInventory(parent)
-    if not parent and IsValid(UI.MainFrame) then
-        UI.MainFrame:Remove()
-        Inv.frame = nil
+-- The pocket SWEP (slot 2, free loadout) is the inventory key: every entry
+-- point (chat command, pocket attack, R) goes through OpenInventory.
+local function hasInventoryWeapon()
+    local ply = LocalPlayer()
+    return IsValid(ply) and ply:Alive() and ply:HasWeapon("liferp_pocket")
+end
+
+function UI.OpenInventory()
+    if not hasInventoryWeapon() then
+        UI.Notify("You can't open your inventory without your pocket weapon.", "error")
+        return
     end
-    if IsValid(Inv.frame) and Inv.frame ~= parent and (parent or Inv.frame == Inv.scroll) then Inv.frame:Remove() end
+    if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
+    if IsValid(Inv.frame) then
+        requestRefresh()
+        return
+    end
     Inv.open = true
-    if not IsValid(Inv.frame) then
-        local frame = parent or UI.CreateFrame("Inventory", 1160, 740)
-        Inv.frame = frame
-        UI.InventoryFrame = frame
-        Inv.scroll = parent or UI.CreateScroll(frame)
-        if not parent then
-            Inv.scroll:SetPos(14, 44)
-            Inv.scroll:SetSize(frame:GetWide() - 28, frame:GetTall() - 58)
-        end
-        if not parent then
-            frame.OnRemove = function(self)
-                cancelDrag()
-                if Inv.frame == self then
-                    Inv.frame = nil
-                    Inv.open = false
-                end
-                if UI.InventoryFrame == self then UI.InventoryFrame = nil end
-            end
-        end
-        Inv.status = UI.Label(Inv.scroll, "Loading your belongings...", "LifeRP.Title")
-        Inv.status:SetPos(12, 12)
-        Inv.status:SetSize(Inv.scroll:GetWide() - 24, 80)
-        Inv.retry = UI.Button(Inv.scroll, "Retry", requestRefresh)
-        Inv.retry:SetPos(12, 100)
-        Inv.retry:SetSize(140, 36)
+
+    local theme = UI.Theme
+    local leftW = math.floor(ScrW() * 0.2)
+    local frame = vgui.Create("DFrame")
+    frame:SetSize(ScrW(), ScrH())
+    frame:SetPos(0, 0)
+    frame:SetTitle("")
+    frame:SetDraggable(false)
+    frame:SetSizable(false)
+    frame:SetPaintShadow(false)
+    frame:ShowCloseButton(false)
+    frame:MakePopup()
+    -- Keyboard stays with the game: WASD movement and voice keep working
+    -- while the mouse drives the panel.
+    frame:SetKeyboardInputEnabled(false)
+    frame.Paint = function(self, w, h)
+        -- Linear veil left-to-right: 10% opaque at both edges (alpha 26),
+        -- ramping to a 70% opaque plateau (alpha 179) between 20% and 80%.
+        -- Built from the stock vgui gradient textures so the falloff is a
+        -- single smooth ramp with no strip seams; the 26 base plus 170 top
+        -- layers composite to the exact stops above.
+        surface.SetMaterial(Material("vgui/white"))
+        surface.SetDrawColor(0, 0, 0, 26)
+        surface.DrawRect(0, 32, w, h - 32)
+        surface.SetDrawColor(0, 0, 0, 170)
+        surface.DrawRect(w * 0.2, 32, w * 0.6, h - 32)
+        surface.SetMaterial(Material("vgui/gradient-r"))
+        surface.DrawTexturedRect(0, 32, w * 0.2, h - 32)
+        surface.SetMaterial(Material("vgui/gradient-l"))
+        surface.DrawTexturedRect(w * 0.8, 32, w * 0.2, h - 32)
+        surface.SetDrawColor(theme.panelAlt.r, theme.panelAlt.g, theme.panelAlt.b, 200)
+        surface.DrawRect(0, 0, w, 32)
+        draw.SimpleText("Inventory", "LifeRP.Subtitle", 12, 8, theme.text)
+        surface.SetDrawColor(theme.border)
+        surface.DrawRect(leftW, 32, 1, h - 32)
+        surface.DrawOutlinedRect(0, 0, w, h, 1)
+        surface.DrawLine(0, 32, w, 32)
     end
-    Inv.frame.Think = dragThink
+    local close = vgui.Create("DButton", frame)
+    close:SetText("")
+    close:SetTooltip("Close")
+    close:SetPos(frame:GetWide() - 42, 2)
+    close:SetSize(36, 28)
+    close.Paint = function(self, w, h)
+        surface.SetDrawColor(self:IsHovered() and theme.accentDark or theme.panelAlt)
+        surface.DrawRect(0, 0, w, h)
+        draw.SimpleText("x", "LifeRP.Subtitle", w / 2, h / 2, theme.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    end
+    close.DoClick = function() frame:Close() end
+    Inv.frame = frame
+    UI.InventoryFrame = frame
+
+    local ply = LocalPlayer()
+    local modelPanel = vgui.Create("DModelPanel", frame)
+    modelPanel:SetPos(0, 32)
+    modelPanel:SetSize(leftW, ScrH() - 32 - 8)
+    modelPanel:SetModel(ply:GetModel())
+    local ent = modelPanel.Entity
+    if IsValid(ent) then
+        ent:SetSkin(ply:GetSkin())
+        for i = 0, ply:GetNumBodyGroups() - 1 do
+            ent:SetBodygroup(i, ply:GetBodygroup(i))
+        end
+        ent:SetAngles(Angle(0, 0, 0))
+    end
+    modelPanel.LayoutEntity = function() end
+    modelPanel:SetLookAt(Vector(0, 0, 48))
+    modelPanel:SetCamPos(Vector(72, 0, 52))
+    modelPanel:SetFOV(38)
+
+    Inv.scroll = UI.CreateScroll(frame)
+    Inv.scroll:SetPos(leftW + 14, 44)
+    Inv.scroll:SetSize(ScrW() - leftW - 28, ScrH() - 58)
+    frame.OnRemove = function(self)
+        cancelDrag()
+        if Inv.frame == self then
+            Inv.frame = nil
+            Inv.open = false
+        end
+        if UI.InventoryFrame == self then UI.InventoryFrame = nil end
+    end
+    Inv.status = UI.Label(Inv.scroll, "Loading your belongings...", "LifeRP.Title")
+    Inv.status:SetPos(12, 12)
+    Inv.status:SetSize(Inv.scroll:GetWide() - 24, 80)
+    Inv.retry = UI.Button(Inv.scroll, "Retry", requestRefresh)
+    Inv.retry:SetPos(12, 100)
+    Inv.retry:SetSize(140, 36)
+    frame.Think = dragThink
     requestRefresh()
+end
+
+function UI.ToggleInventory()
+    if IsValid(Inv.frame) then
+        Inv.frame:Remove()
+        return
+    end
+    UI.OpenInventory()
 end
 
 function UI.RefreshInventory()

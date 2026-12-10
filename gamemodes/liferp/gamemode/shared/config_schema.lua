@@ -399,7 +399,7 @@ local defaults = {
         },
         {
             id = "pocket", name = "Pocket", category = "Gear",
-            description = "Slot 2 tool: left-click a ground item to pocket it, right-click to take the last one out, R opens the inventory.",
+            description = "Slot 2 tool: left-click pockets the aimed item and opens your inventory, right-click takes the last one out, R toggles the inventory. Required to access your inventory.",
             model = "models/props_c17/briefcase001a.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
             weapon_class = "liferp_pocket", adapter = "swep",

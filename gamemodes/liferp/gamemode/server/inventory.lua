@@ -463,9 +463,12 @@ local function linkWeapon(ply, item, weapon)
     weapon:SetNWString("LifeRP.ItemInstance", item.id)
 end
 
+local ensureCharacterContainers
+
 local function syncEquipment(ply)
     if not IsValid(ply) then return false end
     local characterId = currentCharacter(ply)
+    if characterId then ensureCharacterContainers(characterId) end
     local rows = rowsToItems(equipmentItems(characterId))
     local expected = {}
     for _, item in ipairs(rows) do expected[item.id] = item end
@@ -505,12 +508,12 @@ end
 -- Lazily creates the pocket container, attached containers for worn holders
 -- and the pocket item itself (slot 2 SWEP) for characters created before
 -- those existed. Idempotent; called on every snapshot.
-local function ensureCharacterContainers(characterId)
+function ensureCharacterContainers(characterId)
     ensurePocketContainer(characterId)
     for _, item in ipairs(rowsToItems(equipmentItems(characterId))) do
         if containerDefOf(definition(item.definitionId)) then ensureAttachedContainer(characterId, item.id) end
     end
-    local existing = Storage.Row("SELECT id FROM liferp_items WHERE character_id = " .. Storage.Escape(characterId)
+    local existing = Storage.Row("SELECT id, location FROM liferp_items WHERE character_id = " .. Storage.Escape(characterId)
         .. " AND definition_id = " .. Storage.Escape(POCKET_DEFINITION) .. " LIMIT 1")
     if not existing then
         local def = definition(POCKET_DEFINITION)
@@ -523,6 +526,17 @@ local function ensureCharacterContainers(characterId)
             local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
             if IsValid(ply) then pcall(function() syncEquipment(ply) end) end
         end
+    elseif existing.location ~= LOCATION.EQUIPMENT then
+        -- Self-heal: a stray pocket (bag/world/recovery) goes back to equipped
+        -- so the player can never lose inventory access to it.
+        Storage.Query(string.format(
+            "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = 0, grid_y = 0, "
+                .. "slot = %s, revision = revision + 1, updated_at = %d WHERE id = %s",
+            Storage.Escape(LOCATION.EQUIPMENT), Storage.Escape(equipmentContainerId(characterId)),
+            Storage.Escape(existing.id), now(), Storage.Escape(existing.id)))
+        local players = Core.Service("Players")
+        local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
+        if IsValid(ply) then pcall(function() syncEquipment(ply) end) end
     end
 end
 
@@ -1243,6 +1257,9 @@ function INVENTORY.Unequip(actor, itemId, requestId)
         local characterId = currentCharacter(actor)
         local item = toItem(itemRow(itemId))
         if not item or item.characterId ~= characterId then throw("item_not_found", "The item was not found.") end
+        if item.definitionId == POCKET_DEFINITION then
+            throw("pocket_permanent", "Your pocket cannot be removed.")
+        end
         local bag = bagContainer(characterId)
         if item.location ~= LOCATION.EQUIPMENT then
             if item.location == LOCATION.GRID and accessibleContainer(characterId, item.containerId) then

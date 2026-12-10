@@ -1,6 +1,7 @@
 -- =========================================================================================================
 -- LifeRP / client/menus.lua
--- F4-style main menu: jobs, shop, inventory, properties, character, help and admin access.
+-- F4-style main menu: jobs, shop, properties, character, help and admin access.
+-- Inventory is not an F4 tab anymore: /inventory and the pocket weapon open it fullscreen.
 -- =========================================================================================================
 
 LifeRP = LifeRP or {}
@@ -267,6 +268,7 @@ local function buildHelp(scroll)
 
     local controls = UI.ReadOnlyText(content,
         "F1: help   F2: characters   F4: main menu   Console: liferp_admin (permission required)\n"
+            .. "Pocket (slot 2): left-click pockets the aimed item and opens the inventory, R toggles it. /inventory also opens it (pocket weapon required)\n"
             .. "HUD style (console): liferp_hud_style neutral / synthwave / tactical / arctic\n"
             .. "Chat: /help, /ooc, /me, /job, /police, /buy, /door, /access, /revokeaccess, /properties, /arrest, /release, /heal")
     controls:SetPos(8, controlsY)
@@ -304,6 +306,12 @@ local function createSheet(sheet, title, icon)
 end
 
 function UI.OpenMain(initialTab)
+    -- Inventory lives outside F4 now: /inventory and the pocket weapon only.
+    if initialTab == "inventory" then
+        if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
+        if UI.OpenInventory then UI.OpenInventory() end
+        return
+    end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
 
     local frame = UI.CreateFrame(LifeRP.Config.Get("general.server_name") or "LifeRP", 920, 660)
@@ -330,9 +338,6 @@ function UI.OpenMain(initialTab)
         for _, item in ipairs(sheet.Items) do
             if item.Tab == tab then
                 UI.CurrentMainTab = string.lower(item.Name)
-                if UI.CurrentMainTab == "inventory" and UI.InventoryFrame ~= item.Panel then
-                    UI.OpenInventory(item.Panel)
-                end
             end
         end
     end
@@ -342,8 +347,6 @@ function UI.OpenMain(initialTab)
 
     local shop = createSheet(sheet, "Shop", "icon16/cart.png")
     buildShop(shop)
-
-    local inventory = createSheet(sheet, "Inventory", "icon16/box.png")
 
     local properties = createSheet(sheet, "Properties", "icon16/house.png")
     buildProperties(properties)
@@ -376,5 +379,4 @@ function UI.OpenMain(initialTab)
             break
         end
     end
-    if wanted == "inventory" and UI.InventoryFrame ~= inventory then UI.OpenInventory(inventory) end
 end
