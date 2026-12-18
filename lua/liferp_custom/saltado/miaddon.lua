@@ -1,8 +1,7 @@
 -- =========================================================================================================
 -- LifeRP / lua/liferp_custom/saltado/miaddon.lua
 -- Example third-party addon: registers the "saltado" job through the public Config API and
--- raises the jump power of players who currently hold that job. Loads via the bridge at
--- lua/liferp_addons/saltado/server.lua, which the LifeRP addon loader discovers.
+-- raises the jump power of players who currently hold that job.
 -- =========================================================================================================
 
 -- =========================================================================================================
