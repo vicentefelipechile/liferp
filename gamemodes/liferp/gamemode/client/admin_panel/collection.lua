@@ -3,10 +3,34 @@
 -- Collection resources tab of the admin panel.
 -- =========================================================================================================
 
-function buildCollection(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Collection = LifeRP.Core.Extend("admin_panel").To("collection")
+local Shared = Collection.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildCollection(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Resources", scroll, "icon16/box.png")
-    local content = createContent(scroll, 900, 520)
+    local content = Shared.createContent(scroll, 900, 520)
     local title = UI.Label(content, "Collection resources on this map", "LifeRP.Subtitle", UI.Theme.text)
     title:SetPos(12, 8)
     title:SetSize(860, 24)
@@ -120,3 +144,11 @@ function buildCollection(sheet)
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
+Shared.buildCollection = buildCollection
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Collection.Start(function(ctx)
+end)

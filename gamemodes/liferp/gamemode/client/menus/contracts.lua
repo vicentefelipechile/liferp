@@ -3,8 +3,27 @@
 -- Contract terminal work panel.
 -- =========================================================================================================
 
-function buildContracts(scroll)
-    local content = makeScrollContent(scroll, 740, 760)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Contracts = LifeRP.Core.Extend("menus").To("contracts")
+local Shared = Contracts.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildContracts(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 760)
     local width = content:GetWide()
     UI.PageHeading(content, "Verifiable contracts", "Reserve a reward in escrow for a registered activity or delivery. The server verifies and pays once automatically; no manual approval.", width)
 
@@ -157,4 +176,16 @@ function buildContracts(scroll)
     content:SetTall(620)
 end
 
-UI.RegisterWorkPanel("contracts", { title = "Contract Terminal", build = buildContracts })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+Shared.buildContracts = buildContracts
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Contracts.Start(function(ctx)
+    UI.RegisterWorkPanel("contracts", { title = "Contract Terminal", build = Shared.buildContracts })
+end)

@@ -3,8 +3,27 @@
 -- Clandestine point work panel.
 -- =========================================================================================================
 
-function buildClandestine(scroll, data)
-    local content = makeScrollContent(scroll, 740, 520)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Clandestine = LifeRP.Core.Extend("menus").To("clandestine")
+local Shared = Clandestine.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildClandestine(scroll, data)
+    local content = Shared.makeScrollContent(scroll, 740, 520)
     local width = content:GetWide()
     UI.PageHeading(content, "Clandestine market", "Restricted merchandise is rejected by common commerce. Sell it only near a clandestine point if you meet the requirements.", width)
 
@@ -114,4 +133,16 @@ function buildClandestine(scroll, data)
     content:SetTall(530)
 end
 
-UI.RegisterWorkPanel("clandestine", { title = "Clandestine Point", build = buildClandestine })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+Shared.buildClandestine = buildClandestine
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Clandestine.Start(function(ctx)
+    UI.RegisterWorkPanel("clandestine", { title = "Clandestine Point", build = Shared.buildClandestine })
+end)

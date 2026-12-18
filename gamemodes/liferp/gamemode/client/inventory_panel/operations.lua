@@ -3,43 +3,27 @@
 -- Inventory operations: move, rotate, prompts and item context menus.
 -- =========================================================================================================
 
--- rotateRequest swaps the stored footprint server-side; w/h are the target
--- effective dimensions the ghost showed.
-function sendMove(item, containerId, x, y, w, h, rotateRequest)
-    local container = containerById(Inv.snapshot, containerId)
-    if not container then return end
-    -- Optimistic: reflect the move this frame; a server rejection resyncs.
-    local swapped = (w ~= item.width or h ~= item.height)
-    item.containerId = containerId
-    item.x, item.y = x, y
-    item.width, item.height = w, h
-    if swapped then item.rotated = not item.rotated end
-    Inv.selectedId = item.id
-    UI.BuildInventory()
-    Core.Request("inventory.move", {
-        requestId = UI.RequestId(),
-        itemId = item.id,
-        containerId = containerId,
-        x = x,
-        y = y,
-        quantity = item.quantity,
-        rotate = rotateRequest and true or false,
-    }, function(result) afterOperation(result) end)
-end
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
-function rotateItem(item)
-    if not item or item.location ~= "grid" or item.width == item.height then return end
-    local container = containerById(Inv.snapshot, item.containerId)
-    if not container or not item.x or not item.y then return end
-    if fitsClient(container, item.x, item.y, item.height, item.width, item.id) then
-        sendMove(item, container.id, item.x, item.y, item.height, item.width, true)
-    else
-        UI.Notify("No room to rotate it there.", "warning")
-    end
-end
+local Core = LifeRP.Core
+local UI = LifeRP.UI
 
-function promptQuantity(title, callback)
-    local owner = Inv.frame
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Operations = LifeRP.Core.Extend("inventory_panel").To("operations")
+local Shared = Operations.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function promptQuantity(title, callback)
+    local owner = Shared.Inv.frame
     local dialog = UI.CreateFrame(title, 440, 220)
     local label = UI.Label(dialog, "How many items?", "LifeRP.Subtitle")
     label:SetPos(20, 50)
@@ -69,69 +53,102 @@ function promptQuantity(title, callback)
         if not IsValid(owner) then dialog:Remove() end
     end
 end
-
-function itemTooltip(item)
+local function itemTooltip(item)
     local lines = { item.name or "Unknown item" }
     lines[#lines + 1] = string.format("%s · %dx%d", item.category or "Unknown", item.width or 1, item.height or 1)
     if item.quantity and item.quantity > 1 then lines[#lines + 1] = "Quantity: " .. item.quantity end
     if item.description and item.description ~= "" then lines[#lines + 1] = item.description end
     return table.concat(lines, "\n")
 end
+local function justDragged()
+    return CurTime() - Shared.Inv.lastDragEnd < 0.05
+end
 
-function selectItem(item)
-    Inv.selectedId = Inv.selectedId == item.id and nil or item.id
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+-- rotateRequest swaps the stored footprint server-side; w/h are the target
+-- effective dimensions the ghost showed.
+local function sendMove(item, containerId, x, y, w, h, rotateRequest)
+    local container = Shared.containerById(Shared.Inv.snapshot, containerId)
+    if not container then return end
+    -- Optimistic: reflect the move this frame; a server rejection resyncs.
+    local swapped = (w ~= item.width or h ~= item.height)
+    item.containerId = containerId
+    item.x, item.y = x, y
+    item.width, item.height = w, h
+    if swapped then item.rotated = not item.rotated end
+    Shared.Inv.selectedId = item.id
+    UI.BuildInventory()
+    Core.Request("inventory.move", {
+        requestId = UI.RequestId(),
+        itemId = item.id,
+        containerId = containerId,
+        x = x,
+        y = y,
+        quantity = item.quantity,
+        rotate = rotateRequest and true or false,
+    }, function(result) Shared.afterOperation(result) end)
+end
+local function rotateItem(item)
+    if not item or item.location ~= "grid" or item.width == item.height then return end
+    local container = Shared.containerById(Shared.Inv.snapshot, item.containerId)
+    if not container or not item.x or not item.y then return end
+    if Shared.fitsClient(container, item.x, item.y, item.height, item.width, item.id) then
+        Shared.sendMove(item, container.id, item.x, item.y, item.height, item.width, true)
+    else
+        UI.Notify("No room to rotate it there.", "warning")
+    end
+end
+local function selectItem(item)
+    Shared.Inv.selectedId = Shared.Inv.selectedId == item.id and nil or item.id
     UI.BuildInventory()
 end
-
-function clearSelection()
-    if CurTime() - Inv.lastDragEnd < 0.05 then return end
-    if not Inv.selectedId then return end
-    Inv.selectedId = nil
+local function clearSelection()
+    if CurTime() - Shared.Inv.lastDragEnd < 0.05 then return end
+    if not Shared.Inv.selectedId then return end
+    Shared.Inv.selectedId = nil
     UI.BuildInventory()
 end
-
-function justDragged()
-    return CurTime() - Inv.lastDragEnd < 0.05
-end
-
-function showItemMenu(item, x, y)
-    local inCarried = item.location == "grid" and containerById(Inv.snapshot, item.containerId) ~= nil
+local function showItemMenu(item, x, y)
+    local inCarried = item.location == "grid" and Shared.containerById(Shared.Inv.snapshot, item.containerId) ~= nil
     local isHolder = (item.containerCols or 0) > 0
     local menu = DermaMenu()
 
     if inCarried and item.usable == "heal" then
         menu:AddOption("Use", function()
             Core.Request("inventory.use", { itemId = item.id, requestId = UI.RequestId() }, function(result)
-                afterOperation(result, "Item used.")
+                Shared.afterOperation(result, "Item used.")
             end)
         end):SetIcon("icon16/wrench.png")
     end
     if inCarried and ((item.weaponClass and item.weaponClass ~= "") or isHolder) then
         menu:AddOption(isHolder and not item.weaponClass and "Wear" or "Equip", function()
             Core.Request("inventory.equip", { itemId = item.id, requestId = UI.RequestId() }, function(result)
-                afterOperation(result, "Item equipped.")
+                Shared.afterOperation(result, "Item equipped.")
             end)
         end):SetIcon("icon16/box.png")
     end
     if item.location == "equipment" and item.definitionId ~= "pocket" then
         menu:AddOption("Unequip", function()
             Core.Request("inventory.unequip", { itemId = item.id, requestId = UI.RequestId() }, function(result)
-                afterOperation(result, "Item unequipped.")
+                Shared.afterOperation(result, "Item unequipped.")
             end)
         end):SetIcon("icon16/box.png")
     end
     if inCarried and item.width ~= item.height then
-        menu:AddOption("Rotate (R)", function() rotateItem(item) end)
+        menu:AddOption("Rotate (R)", function() Shared.rotateItem(item) end)
             :SetIcon("icon16/arrow_rotate_clockwise.png")
     end
     if inCarried then
-        for _, container in ipairs(containersOf(Inv.snapshot)) do
+        for _, container in ipairs(Shared.containersOf(Shared.Inv.snapshot)) do
             if container.id ~= item.containerId then
-                local freeX, freeY = freeSpotClient(container, item.width, item.height, item.id)
+                local freeX, freeY = Shared.freeSpotClient(container, item.width, item.height, item.id)
                 if freeX then
                     local target = container
                     menu:AddOption("Move to " .. (target.label or "container"), function()
-                        sendMove(item, target.id, freeX, freeY, item.width, item.height, false)
+                        Shared.sendMove(item, target.id, freeX, freeY, item.width, item.height, false)
                     end):SetIcon("icon16/brick_add.png")
                 end
             end
@@ -141,7 +158,7 @@ function showItemMenu(item, x, y)
         menu:AddOption("Drop", function()
             Core.Request("inventory.drop", {
                 itemId = item.id, quantity = item.quantity, requestId = UI.RequestId(),
-            }, function(result) afterOperation(result, "Item dropped.") end)
+            }, function(result) Shared.afterOperation(result, "Item dropped.") end)
         end)
     end
     if inCarried and item.quantity > 1 then
@@ -153,7 +170,7 @@ function showItemMenu(item, x, y)
                 end
                 Core.Request("inventory.move", {
                     requestId = UI.RequestId(), itemId = item.id, quantity = quantity,
-                }, function(result) afterOperation(result, "Stack split.") end)
+                }, function(result) Shared.afterOperation(result, "Stack split.") end)
             end)
         end):SetIcon("icon16/page_copy.png")
     end
@@ -185,12 +202,8 @@ function showItemMenu(item, x, y)
     end
     menu:Open(x, y)
 end
-
--- =========================================================================================================
 -- Item buttons
--- =========================================================================================================
-
-function makeItemButton(parent, item, x, y, width, height, readOnly)
+local function makeItemButton(parent, item, x, y, width, height, readOnly)
     local button = vgui.Create("DButton", parent)
     button:SetPos(x, y)
     button:SetSize(width, height)
@@ -198,11 +211,11 @@ function makeItemButton(parent, item, x, y, width, height, readOnly)
     pcall(button.SetTooltip, button, itemTooltip(item))
     button.Paint = function(self, w, h)
         local base = UI.ItemColor(item.category)
-        local dragging = Inv.drag and Inv.drag.item.id == item.id
+        local dragging = Shared.Inv.drag and Shared.Inv.drag.item.id == item.id
         local alpha = dragging and 60 or (self:IsHovered() and 210 or 150)
         surface.SetDrawColor(base.r, base.g, base.b, alpha)
         surface.DrawRect(0, 0, w, h)
-        if Inv.selectedId == item.id then
+        if Shared.Inv.selectedId == item.id then
             surface.SetDrawColor(255, 255, 255)
             surface.DrawOutlinedRect(0, 0, w, h, 2)
         elseif self:IsHovered() then
@@ -235,16 +248,29 @@ function makeItemButton(parent, item, x, y, width, height, readOnly)
     button.DoClick = function() end
     button.DoRightClick = function()
         local mx, my = button:LocalToScreen(button:GetWide(), 0)
-        Inv.selectedId = item.id
+        Shared.Inv.selectedId = item.id
         UI.BuildInventory()
-        showItemMenu(item, mx, my)
+        Shared.showItemMenu(item, mx, my)
     end
-    Inv.clickSelect[button] = item.id
+    Shared.Inv.clickSelect[button] = item.id
     if readOnly then
         button._lrpReadOnly = true
     else
-        Inv.buttons[button] = item.id
+        Shared.Inv.buttons[button] = item.id
     end
     return button
 end
 
+Shared.sendMove = sendMove
+Shared.rotateItem = rotateItem
+Shared.selectItem = selectItem
+Shared.clearSelection = clearSelection
+Shared.showItemMenu = showItemMenu
+Shared.makeItemButton = makeItemButton
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Operations.Start(function(ctx)
+end)

@@ -3,6 +3,131 @@
 -- Typed inputs and list editors for configuration forms.
 -- =========================================================================================================
 
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Inputs = LifeRP.Core.Extend("admin_forms").To("inputs")
+local Shared = Inputs.Category().Shared
+local activeEditor
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function addInput(content, field, value, y, existing, payload)
+    local key, title, kind = field[1], field[2], field[3]
+    local width = content:GetWide() - 24
+    local label = UI.Label(content, title)
+    label:SetPos(12, y)
+    label:SetSize(width, 24)
+    local top = y
+    local stacked = kind == "text" or kind == "color" or kind == "capabilities" or kind == "list"
+    local inputX = stacked and 12 or math.floor(content:GetWide() * 0.48)
+    local inputWidth = stacked and width or content:GetWide() - inputX - 12
+    label:SetSize(stacked and width or inputX - 24, 24)
+    if stacked then y = y + 28 end
+    local control, read
+    local height = 32
+    if kind == "bool" then
+        control = vgui.Create("DCheckBox", content)
+        control:SetChecked(value == true or (value == nil and field[1] == "enabled"))
+        read = function() return control:GetChecked() end
+    elseif kind == "color" then
+        height = 180
+        control = vgui.Create("DColorMixer", content)
+        control:SetPalette(false)
+        control:SetAlphaBar(false)
+        control:SetWangs(true)
+        value = value or { 200, 200, 200 }
+        control:SetColor(Color(value[1], value[2], value[3]))
+        read = function()
+            local color = control:GetColor()
+            return { math.floor(color.r + 0.5), math.floor(color.g + 0.5), math.floor(color.b + 0.5) }
+        end
+    elseif kind == "capabilities" then
+        height = 100
+        control = UI.StringListEditor(content, value, inputWidth, height, nil, Shared.CAPABILITIES)
+        read = function() return control:GetValues() end
+    elseif kind == "list" then
+        height = 100
+        local choices = {}
+        local source = field[4]
+        if source == "items" then
+            for _, item in ipairs(payload.items or {}) do choices[#choices + 1] = { item.id, item.name or item.id } end
+        elseif source == "tools" then
+            for _, tool in ipairs(Shared.JOB_TOOLS) do choices[#choices + 1] = { tool[1], tool[2] } end
+        elseif source == "map_points" then
+            local seen, keys = {}, {}
+            for _, definitions in pairs((payload.positions and payload.positions.maps) or {}) do
+                if type(definitions) == "table" then
+                    for key in pairs(definitions) do
+                        if type(key) == "string" and not seen[key] then seen[key] = true; keys[#keys + 1] = key end
+                    end
+                end
+            end
+            table.sort(keys)
+            for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
+        elseif source == "accesses" then
+            local seen, keys = {}, {}
+            for _, overrides in pairs((payload.doors and payload.doors.overrides) or {}) do
+                if type(overrides) == "table" then
+                    for key in pairs(overrides) do
+                        if type(key) == "string" and not seen[key] then seen[key] = true; keys[#keys + 1] = key end
+                    end
+                end
+            end
+            table.sort(keys)
+            for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
+        end
+        control = UI.StringListEditor(content, value, inputWidth, height, nil, choices)
+        read = function() return control:GetValues() end
+    elseif kind == "choice" or kind == "item" or kind == "location" then
+        control = UI.ComboBox(content)
+        local choices = field[4] or {}
+        if kind == "item" then
+            choices = {}
+            for _, item in ipairs(payload.items) do choices[#choices + 1] = { item.id, item.name } end
+        end
+        local selected = value
+        for _, option in ipairs(choices) do
+            control:AddChoice(option[2], option[1])
+            if option[1] == value then control:SetValue(option[2]) end
+        end
+        control.OnSelect = function(_, _, _, data) selected = data end
+        control:SetEnabled(not (existing and kind == "location"))
+        read = function() return selected end
+    else
+        control = UI.TextEntry(content)
+        if kind == "text" then
+            height = 90
+            control:SetMultiline(true)
+        end
+        control:SetText(value == nil and "" or tostring(value))
+        control:SetEditable(not (existing and kind == "id"))
+        read = function()
+            if existing and kind == "id" then return value end
+            local raw = control:GetValue()
+            return kind == "number" and (tonumber(raw) or (raw == "" and 0 or raw)) or raw
+        end
+    end
+    control:SetPos(inputX, y)
+    control:SetSize(kind == "bool" and 24 or inputWidth, kind == "bool" and 24 or height)
+    return read, stacked and (y + height + 8) or (top + 36)
+end
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
 function UI.StringListEditor(parent, initial, width, height, onChange, options)
     local panel = UI.Panel(parent, 0, 0, width, height)
     local values = U.Copy(initial or {})
@@ -66,109 +191,7 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
     render()
     return panel
 end
-
-function addInput(content, field, value, y, existing, payload)
-    local key, title, kind = field[1], field[2], field[3]
-    local width = content:GetWide() - 24
-    local label = UI.Label(content, title)
-    label:SetPos(12, y)
-    label:SetSize(width, 24)
-    local top = y
-    local stacked = kind == "text" or kind == "color" or kind == "capabilities" or kind == "list"
-    local inputX = stacked and 12 or math.floor(content:GetWide() * 0.48)
-    local inputWidth = stacked and width or content:GetWide() - inputX - 12
-    label:SetSize(stacked and width or inputX - 24, 24)
-    if stacked then y = y + 28 end
-    local control, read
-    local height = 32
-    if kind == "bool" then
-        control = vgui.Create("DCheckBox", content)
-        control:SetChecked(value == true or (value == nil and field[1] == "enabled"))
-        read = function() return control:GetChecked() end
-    elseif kind == "color" then
-        height = 180
-        control = vgui.Create("DColorMixer", content)
-        control:SetPalette(false)
-        control:SetAlphaBar(false)
-        control:SetWangs(true)
-        value = value or { 200, 200, 200 }
-        control:SetColor(Color(value[1], value[2], value[3]))
-        read = function()
-            local color = control:GetColor()
-            return { math.floor(color.r + 0.5), math.floor(color.g + 0.5), math.floor(color.b + 0.5) }
-        end
-    elseif kind == "capabilities" then
-        height = 100
-        control = UI.StringListEditor(content, value, inputWidth, height, nil, CAPABILITIES)
-        read = function() return control:GetValues() end
-    elseif kind == "list" then
-        height = 100
-        local choices = {}
-        local source = field[4]
-        if source == "items" then
-            for _, item in ipairs(payload.items or {}) do choices[#choices + 1] = { item.id, item.name or item.id } end
-        elseif source == "tools" then
-            for _, tool in ipairs(JOB_TOOLS) do choices[#choices + 1] = { tool[1], tool[2] } end
-        elseif source == "map_points" then
-            local seen, keys = {}, {}
-            for _, definitions in pairs((payload.positions and payload.positions.maps) or {}) do
-                if type(definitions) == "table" then
-                    for key in pairs(definitions) do
-                        if type(key) == "string" and not seen[key] then seen[key] = true; keys[#keys + 1] = key end
-                    end
-                end
-            end
-            table.sort(keys)
-            for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
-        elseif source == "accesses" then
-            local seen, keys = {}, {}
-            for _, overrides in pairs((payload.doors and payload.doors.overrides) or {}) do
-                if type(overrides) == "table" then
-                    for key in pairs(overrides) do
-                        if type(key) == "string" and not seen[key] then seen[key] = true; keys[#keys + 1] = key end
-                    end
-                end
-            end
-            table.sort(keys)
-            for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
-        end
-        control = UI.StringListEditor(content, value, inputWidth, height, nil, choices)
-        read = function() return control:GetValues() end
-    elseif kind == "choice" or kind == "item" or kind == "location" then
-        control = UI.ComboBox(content)
-        local choices = field[4] or {}
-        if kind == "item" then
-            choices = {}
-            for _, item in ipairs(payload.items) do choices[#choices + 1] = { item.id, item.name } end
-        end
-        local selected = value
-        for _, option in ipairs(choices) do
-            control:AddChoice(option[2], option[1])
-            if option[1] == value then control:SetValue(option[2]) end
-        end
-        control.OnSelect = function(_, _, _, data) selected = data end
-        control:SetEnabled(not (existing and kind == "location"))
-        read = function() return selected end
-    else
-        control = UI.TextEntry(content)
-        if kind == "text" then
-            height = 90
-            control:SetMultiline(true)
-        end
-        control:SetText(value == nil and "" or tostring(value))
-        control:SetEditable(not (existing and kind == "id"))
-        read = function()
-            if existing and kind == "id" then return value end
-            local raw = control:GetValue()
-            return kind == "number" and (tonumber(raw) or (raw == "" and 0 or raw)) or raw
-        end
-    end
-    control:SetPos(inputX, y)
-    control:SetSize(kind == "bool" and 24 or inputWidth, kind == "bool" and 24 or height)
-    return read, stacked and (y + height + 8) or (top + 36)
-end
-
-function openEditor(owner, title, fields, record, existing, payload, apply)
+local function openEditor(owner, title, fields, record, existing, payload, apply)
     if IsValid(activeEditor) then activeEditor:Remove() end
     local frame = UI.CreateFrame(title, 600, 700)
     activeEditor = frame
@@ -215,3 +238,11 @@ function openEditor(owner, title, fields, record, existing, payload, apply)
     end
 end
 
+Shared.openEditor = openEditor
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Inputs.Start(function(ctx)
+end)

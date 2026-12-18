@@ -1,18 +1,26 @@
 -- =========================================================================================================
--- LifeRP / client/inventory_panel/context.lua
--- Grid inventory across every carried container (bag, pocket, worn holders,
--- addon containers). Custom drag with full-footprint ghost + validity preview;
--- the server stays authoritative and rejects roll the optimistic move back.
+-- LifeRP / client/inventory_panel.lua
+-- Inventory panel category root: shared snapshot state and placement helpers for the grid panels.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
 LifeRP.UI = LifeRP.UI or {}
+local UI = LifeRP.UI
 
-Core = LifeRP.Core
-UI = LifeRP.UI
-U = LifeRP.Internal.Util
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
 
-Inv = {
+local InventoryPanel = LifeRP.Core.Extend("inventory_panel")
+local Shared = InventoryPanel.Shared
+
+
+
+Shared.Inv = Shared.Inv or {
     frame = nil,
     scroll = nil,
     content = nil,
@@ -35,13 +43,13 @@ Inv = {
     lastDragEnd = -1,
 }
 
-DRAG_HOOK = "LifeRP.InventoryDragGhost"
 
 -- =========================================================================================================
--- Snapshot helpers
+-- Helpers
 -- =========================================================================================================
 
-function containersOf(snapshot)
+
+local function containersOf(snapshot)
     if snapshot.containers and #snapshot.containers > 0 then return snapshot.containers end
     if snapshot.bag then
         return { {
@@ -52,14 +60,14 @@ function containersOf(snapshot)
     return {}
 end
 
-function containerById(snapshot, containerId)
+local function containerById(snapshot, containerId)
     for _, container in ipairs(containersOf(snapshot)) do
         if container.id == containerId then return container end
     end
     return nil
 end
 
-function snapshotNewer(stored, data)
+local function snapshotNewer(stored, data)
     if not stored or not data then return true end
     if stored.bag and data.bag and data.bag.revision < stored.bag.revision then return false end
     for _, container in ipairs(data.containers or {}) do
@@ -69,48 +77,48 @@ function snapshotNewer(stored, data)
     return true
 end
 
-function selectedItem(itemId)
-    itemId = itemId or Inv.selectedId
-    if not Inv.snapshot or not itemId then return nil end
-    for _, item in ipairs(Inv.snapshot.items or {}) do
+local function selectedItem(itemId)
+    itemId = itemId or Shared.Inv.selectedId
+    if not Shared.Inv.snapshot or not itemId then return nil end
+    for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
         if item.id == itemId then return item end
     end
-    for _, item in ipairs(Inv.snapshot.equipment or {}) do
+    for _, item in ipairs(Shared.Inv.snapshot.equipment or {}) do
         if item.id == itemId then return item end
     end
     return nil
 end
 
-function requestRefresh()
-    if Inv.loading then
-        Inv.refreshQueued = true
+local function requestRefresh()
+    if Shared.Inv.loading then
+        Shared.Inv.refreshQueued = true
         return
     end
-    Inv.loading = true
+    Shared.Inv.loading = true
     Core.Request("inventory.snapshot", {}, function(result)
-        Inv.loading = false
-        local queued = Inv.refreshQueued
-        Inv.refreshQueued = false
+        Shared.Inv.loading = false
+        local queued = Shared.Inv.refreshQueued
+        Shared.Inv.refreshQueued = false
         if not result.ok then
             UI.Notify(result.error.message or "Could not load inventory.", "error")
-            if IsValid(Inv.status) then Inv.status:SetText("Inventory unavailable. Use Retry to request it again.") end
+            if IsValid(Shared.Inv.status) then Shared.Inv.status:SetText("Inventory unavailable. Use Retry to request it again.") end
             if queued then requestRefresh() end
             return
         end
-        if not snapshotNewer(Inv.snapshot, result.data) then
+        if not snapshotNewer(Shared.Inv.snapshot, result.data) then
             if queued then requestRefresh() end
             return
         end
-        Inv.snapshot = result.data
-        if Inv.selectedId and not selectedItem() then Inv.selectedId = nil end
-        if IsValid(Inv.status) then Inv.status:Remove() end
-        if IsValid(Inv.retry) then Inv.retry:Remove() end
-        if Inv.open and IsValid(Inv.frame) then UI.BuildInventory() end
+        Shared.Inv.snapshot = result.data
+        if Shared.Inv.selectedId and not selectedItem() then Shared.Inv.selectedId = nil end
+        if IsValid(Shared.Inv.status) then Shared.Inv.status:Remove() end
+        if IsValid(Shared.Inv.retry) then Shared.Inv.retry:Remove() end
+        if Shared.Inv.open and IsValid(Shared.Inv.frame) then UI.BuildInventory() end
         if queued then requestRefresh() end
     end)
 end
 
-function afterOperation(result, successMessage)
+local function afterOperation(result, successMessage)
     if not result.ok then
         UI.Notify(result.error.message or "The operation failed.", "error")
         requestRefresh()
@@ -119,13 +127,10 @@ function afterOperation(result, successMessage)
     if successMessage then UI.Notify(successMessage, "success") end
 end
 
--- =========================================================================================================
--- Client-side placement (preview only; the server re-validates everything)
--- =========================================================================================================
 
-function fitsClient(container, x, y, w, h, excludeId)
+local function fitsClient(container, x, y, w, h, excludeId)
     if not container or x < 0 or y < 0 or x + w > container.cols or y + h > container.rows then return false end
-    for _, item in ipairs(Inv.snapshot.items or {}) do
+    for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
         if item.location == "grid" and item.containerId == container.id and item.id ~= excludeId
             and item.x ~= nil and item.y ~= nil then
             if x < item.x + item.width and item.x < x + w and y < item.y + item.height and item.y < y + h then
@@ -136,7 +141,7 @@ function fitsClient(container, x, y, w, h, excludeId)
     return true
 end
 
-function freeSpotClient(container, w, h, excludeId)
+local function freeSpotClient(container, w, h, excludeId)
     for y = 0, container.rows - h do
         for x = 0, container.cols - w do
             if fitsClient(container, x, y, w, h, excludeId) then return x, y end
@@ -145,10 +150,31 @@ function freeSpotClient(container, w, h, excludeId)
     return nil
 end
 
-function findGrid(containerId)
-    for _, grid in ipairs(Inv.grids) do
+local function findGrid(containerId)
+    for _, grid in ipairs(Shared.Inv.grids) do
         if grid.id == containerId then return grid end
     end
     return nil
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+Shared.containersOf = containersOf
+Shared.containerById = containerById
+Shared.snapshotNewer = snapshotNewer
+Shared.selectedItem = selectedItem
+Shared.requestRefresh = requestRefresh
+Shared.afterOperation = afterOperation
+Shared.fitsClient = fitsClient
+Shared.freeSpotClient = freeSpotClient
+Shared.findGrid = findGrid
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+InventoryPanel.Init(function(ctx)
+    ctx.SetService(Shared)
+end)

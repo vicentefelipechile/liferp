@@ -3,17 +3,27 @@
 -- Resource collection work panel.
 -- =========================================================================================================
 
-function directionText(fromPos, toPos)
-    local dx = (toPos.x or 0) - fromPos.x
-    local dy = (toPos.y or 0) - fromPos.y
-    local distance = math.floor(fromPos:Distance(Vector(toPos.x or 0, toPos.y or 0, toPos.z or 0)))
-    local angle = math.deg(math.atan2(dy, dx))
-    local dirs = { "E", "NE", "N", "NW", "W", "SW", "S", "SE" }
-    local index = math.floor(((angle + 360 + 22.5) % 360) / 45) + 1
-    return string.format("%dm %s", distance, dirs[index] or "?")
-end
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
-function nearestBuyer(fromPos)
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Collection = LifeRP.Core.Extend("menus").To("collection")
+local Shared = Collection.Category().Shared
+local collectionTimer
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function nearestBuyer(fromPos)
     local best, bestDistance
     for _, buyer in ipairs(UI.State.buyers or {}) do
         local distance = fromPos:Distance(Vector(buyer.x or 0, buyer.y or 0, buyer.z or 0))
@@ -23,9 +33,8 @@ function nearestBuyer(fromPos)
     end
     return best
 end
-
-function buildCollect(scroll)
-    local content = makeScrollContent(scroll, 740, 320)
+local function buildCollect(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 320)
     local width = content:GetWide()
     local refresh
     refresh = UI.Button(content, "Refresh resources", function()
@@ -130,13 +139,13 @@ function buildCollect(scroll)
         else
             stateText = string.format("Collect %.1fs - full stock", tonumber(node.duration) or 1)
         end
-        local details = UI.Label(row, stateText .. string.format("   |   %s away", directionText(pos, node)), "DermaDefault",
+        local details = UI.Label(row, stateText .. string.format("   |   %s away", Shared.directionText(pos, node)), "DermaDefault",
             (node.remaining or 0) <= 0 and UI.Theme.danger or UI.Theme.muted)
         details:SetPos(10, 32)
         details:SetSize(width - 160, 22)
         local nearest = nearestBuyer(pos)
         if nearest then
-            local hint = UI.Label(row, "Sell at " .. tostring(nearest.name) .. ": " .. directionText(pos, nearest), "LifeRP.Small", UI.Theme.muted)
+            local hint = UI.Label(row, "Sell at " .. tostring(nearest.name) .. ": " .. Shared.directionText(pos, nearest), "LifeRP.Small", UI.Theme.muted)
             hint:SetPos(10, 54)
             hint:SetSize(width - 160, 16)
         end
@@ -157,7 +166,7 @@ function buildCollect(scroll)
                 local requestId = string.format("collect_%d_%d_%d", LocalPlayer():EntIndex(), os.time(), math.random(100000, 999999))
                 UI.State.collectionRequestId = requestId
                 if IsValid(UI.MainFrame) then UI.RefreshWorkPanel("collect") end
-                collectionTimer = timer.Simple(duration + 0.05, function()
+                collectionTimer = Collection.TimerSimple(duration + 0.05, function()
                     collectionTimer = nil
                     if UI.State.collectionRequestId ~= requestId then return end
                     Core.Request("collection.finish", { requestId = requestId }, function(finish)
@@ -183,4 +192,27 @@ function buildCollect(scroll)
     content:SetTall(y + 8)
 end
 
-UI.RegisterWorkPanel("collect", { title = "Resource Node", build = buildCollect })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function directionText(fromPos, toPos)
+    local dx = (toPos.x or 0) - fromPos.x
+    local dy = (toPos.y or 0) - fromPos.y
+    local distance = math.floor(fromPos:Distance(Vector(toPos.x or 0, toPos.y or 0, toPos.z or 0)))
+    local angle = math.deg(math.atan2(dy, dx))
+    local dirs = { "E", "NE", "N", "NW", "W", "SW", "S", "SE" }
+    local index = math.floor(((angle + 360 + 22.5) % 360) / 45) + 1
+    return string.format("%dm %s", distance, dirs[index] or "?")
+end
+
+Shared.directionText = directionText
+
+Shared.buildCollect = buildCollect
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Collection.Start(function(ctx)
+    UI.RegisterWorkPanel("collect", { title = "Resource Node", build = Shared.buildCollect })
+end)

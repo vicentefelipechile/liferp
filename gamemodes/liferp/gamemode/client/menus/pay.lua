@@ -3,8 +3,27 @@
 -- Payment terminal work panel.
 -- =========================================================================================================
 
-function buildPay(scroll)
-    local content = makeScrollContent(scroll, 740, 620)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Pay = LifeRP.Core.Extend("menus").To("pay")
+local Shared = Pay.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildPay(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 620)
     local width = content:GetWide()
     UI.PageHeading(content, "Direct payments", "Give cash to a nearby player. Review target, source and amount before confirming.", width)
 
@@ -179,4 +198,16 @@ function buildPay(scroll)
     content:SetTall(510)
 end
 
-UI.RegisterWorkPanel("pay", { title = "Payment Terminal", build = buildPay })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+Shared.buildPay = buildPay
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Pay.Start(function(ctx)
+    UI.RegisterWorkPanel("pay", { title = "Payment Terminal", build = Shared.buildPay })
+end)

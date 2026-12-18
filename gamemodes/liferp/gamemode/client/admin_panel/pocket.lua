@@ -2,15 +2,43 @@
 -- LifeRP / client/admin_panel/pocket.lua
 -- Pocket & entities tab: searchable entity classes and item definitions.
 -- =========================================================================================================
+
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+local Schema = LifeRP.ConfigSchema
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Pocket = LifeRP.Core.Extend("admin_panel").To("pocket")
+local Shared = Pocket.Category().Shared
+local Priv = Enums.Privilege
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
 -- Dedicated simple panel: searchable installed entity classes by display
 -- name, state filters (all / defined / pocketable / undefined), pocket
 -- conversion toggle and the full item definition form (dropdowns and
 -- sliders, model preview) saved into the config draft.
-function buildPocketTab(sheet)
+local function buildPocketTab(sheet)
     local page = vgui.Create("DPanel", sheet)
     sheet:AddSheet("Pocket & Entities", page, "icon16/magnifier.png")
     page.Paint = function() end
-    local editable = can(Priv.CONFIG_EDIT)
+    local editable = Shared.can(Priv.CONFIG_EDIT)
     local entityInfo = {}
     local modelCache = nil
     -- Same recursive enumeration the sandbox spawnmenu uses: file.Find's
@@ -60,6 +88,7 @@ function buildPocketTab(sheet)
     search:SetSize(300, 30)
     search:SetPlaceholderText("Search name or class...")
     local lastFilter = ""
+    local renderList
     search.Think = function(self)
         local value = self:GetValue()
         if value ~= lastFilter then
@@ -93,26 +122,26 @@ function buildPocketTab(sheet)
     listScroll:AddItem(listPanel)
 
     local function isPocketable(class)
-        for _, current in ipairs(pocketClasses()) do
+        for _, current in ipairs(Shared.pocketClasses()) do
             if current == class then return true end
         end
         return false
     end
 
     local function displayOf(class)
-        local def = itemDefinition(class)
+        local def = Shared.itemDefinition(class)
         if def and def.name and def.name ~= "" then return def.name end
         local info = entityInfo[class]
         return (info and info.name ~= "" and info.name) or class
     end
 
-    local function renderList(filter)
+    renderList = function(filter)
         for _, child in ipairs(listPanel:GetChildren()) do child:Remove() end
         local ids, seen = {}, {}
         for class in pairs(entityInfo) do
             if not seen[class] then seen[class] = true ids[#ids + 1] = class end
         end
-        for _, def in ipairs(Admin.payload.items or {}) do
+        for _, def in ipairs(Shared.Admin.payload.items or {}) do
             if not seen[def.id] then seen[def.id] = true ids[#ids + 1] = def.id end
         end
         table.sort(ids, function(a, b)
@@ -124,7 +153,7 @@ function buildPocketTab(sheet)
         local counts = { all = 0, defined = 0, pocketable = 0, undefined = 0 }
         local y, shown = 6, 0
         for _, class in ipairs(ids) do
-            local def = itemDefinition(class)
+            local def = Shared.itemDefinition(class)
             local pocketable = isPocketable(class)
             counts.all = counts.all + 1
             if def then counts.defined = counts.defined + 1 else counts.undefined = counts.undefined + 1 end
@@ -172,7 +201,7 @@ function buildPocketTab(sheet)
         selected = class
         if IsValid(formPanel) then formPanel:Remove() end
         if IsValid(formScroll) then formScroll:Remove() end
-        local info, def = entityInfo[class], itemDefinition(class)
+        local info, def = entityInfo[class], Shared.itemDefinition(class)
         local x = 324
         local w = page:GetWide() - x - 12
 
@@ -184,7 +213,7 @@ function buildPocketTab(sheet)
         local toggle = UI.Button(formPanel,
             pocketable and "Pocketable: YES (click to disable)" or "Pocketable: NO (click to allow)",
             function()
-                local classes = pocketClasses()
+                local classes = Shared.pocketClasses()
                 if isPocketable(class) then
                     for index, current in ipairs(classes) do
                         if current == class then table.remove(classes, index) break end
@@ -192,9 +221,9 @@ function buildPocketTab(sheet)
                     UI.Notify(class .. " will no longer be pocketable once published.", "info")
                 else
                     classes[#classes + 1] = class
-                    if not itemDefinition(class) then
-                        Admin.payload.items = Admin.payload.items or {}
-                        Admin.payload.items[#Admin.payload.items + 1] = {
+                    if not Shared.itemDefinition(class) then
+                        Shared.Admin.payload.items = Shared.Admin.payload.items or {}
+                        Shared.Admin.payload.items[#Shared.Admin.payload.items + 1] = {
                             id = class,
                             name = (info and info.name) or (class:gsub("_", " "):gsub("^%l", string.upper)),
                             category = (info and info.category ~= "" and info.category) or "Gear",
@@ -209,8 +238,8 @@ function buildPocketTab(sheet)
                         UI.Notify("Basic definition created for " .. class .. ".", "success")
                     end
                 end
-                markInvalid("inventory.pocketable_entities", true)
-                Admin.draftId = nil
+                Shared.markInvalid("inventory.pocketable_entities", true)
+                Shared.Admin.draftId = nil
                 selectClass(class)
             end, pocketable and "primary" or nil)
         toggle:SetPos(10, 38)
@@ -295,7 +324,7 @@ function buildPocketTab(sheet)
             seenCategories[category] = true
             categoryOptions[#categoryOptions + 1] = { category, category }
         end
-        for _, item in ipairs(Admin.payload.items or {}) do
+        for _, item in ipairs(Shared.Admin.payload.items or {}) do
             if item.category and item.category ~= "" and not seenCategories[item.category] then
                 seenCategories[item.category] = true
                 categoryOptions[#categoryOptions + 1] = { item.category, item.category }
@@ -406,7 +435,7 @@ function buildPocketTab(sheet)
                 value[key] = field
             end
             value.id = class
-            local candidate = U.Copy(Admin.payload)
+            local candidate = U.Copy(Shared.Admin.payload)
             candidate.items = candidate.items or {}
             local replaced = false
             for index, item in ipairs(candidate.items) do
@@ -422,13 +451,13 @@ function buildPocketTab(sheet)
                 UI.Notify("Could not save: " .. table.concat(messages, " | "), "error")
                 return
             end
-            Admin.payload.items = Admin.payload.items or {}
+            Shared.Admin.payload.items = Shared.Admin.payload.items or {}
             local existing = false
-            for index, item in ipairs(Admin.payload.items) do
-                if item.id == class then Admin.payload.items[index] = value existing = true break end
+            for index, item in ipairs(Shared.Admin.payload.items) do
+                if item.id == class then Shared.Admin.payload.items[index] = value existing = true break end
             end
-            if not existing then Admin.payload.items[#Admin.payload.items + 1] = value end
-            Admin.draftId = nil
+            if not existing then Shared.Admin.payload.items[#Shared.Admin.payload.items + 1] = value end
+            Shared.Admin.draftId = nil
             UI.Notify("Definition saved to the draft. Use Save draft and Publish in the footer.", "success")
             selectClass(class)
         end, "primary")
@@ -456,3 +485,11 @@ function buildPocketTab(sheet)
     end)
 end
 
+Shared.buildPocketTab = buildPocketTab
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Pocket.Start(function(ctx)
+end)

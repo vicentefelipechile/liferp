@@ -3,7 +3,26 @@
 -- Spatial zones tab of the admin panel.
 -- =========================================================================================================
 
-function parseDoorList(text)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Zones = LifeRP.Core.Extend("admin_panel").To("zones")
+local Shared = Zones.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function parseDoorList(text)
     local list = {}
     for part in string.gmatch(tostring(text or ""), "[^,]+") do
         local key = part:match("^%s*(.-)%s*$")
@@ -12,10 +31,14 @@ function parseDoorList(text)
     return list
 end
 
-function buildZones(sheet)
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildZones(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Spatial Zones", scroll, "icon16/vector.png")
-    local content = createContent(scroll, 900, 760)
+    local content = Shared.createContent(scroll, 900, 760)
     local title = UI.Label(content, "Spatial zone editor (current map)", "LifeRP.Subtitle", UI.Theme.text)
     title:SetPos(12, 8)
     title:SetSize(860, 24)
@@ -265,3 +288,11 @@ function buildZones(sheet)
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
+Shared.buildZones = buildZones
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Zones.Start(function(ctx)
+end)

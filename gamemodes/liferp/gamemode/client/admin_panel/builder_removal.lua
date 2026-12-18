@@ -3,10 +3,34 @@
 -- Retire-builder maintenance tab of the admin panel.
 -- =========================================================================================================
 
-function buildBuilderRemoval(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local BuilderRemoval = LifeRP.Core.Extend("admin_panel").To("builder_removal")
+local Shared = BuilderRemoval.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildBuilderRemoval(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Retire Builder", scroll, "icon16/user_delete.png")
-    local content = createContent(scroll, 900, 520)
+    local content = Shared.createContent(scroll, 900, 520)
     local title = UI.Label(content, "Retire Builder and migrate affected characters", "LifeRP.Subtitle", UI.Theme.text)
     title:SetPos(12, 8)
     title:SetSize(860, 24)
@@ -109,3 +133,11 @@ function buildBuilderRemoval(sheet)
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
+Shared.buildBuilderRemoval = buildBuilderRemoval
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+BuilderRemoval.Start(function(ctx)
+end)

@@ -3,10 +3,34 @@
 -- Buyer points tab of the admin panel.
 -- =========================================================================================================
 
-function buildBuyers(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Buyers = LifeRP.Core.Extend("admin_panel").To("buyers")
+local Shared = Buyers.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildBuyers(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Buyers", scroll, "icon16/money.png")
-    local content = createContent(scroll, 900, 520)
+    local content = Shared.createContent(scroll, 900, 520)
     local title = UI.Label(content, "Buyers and accepted goods on this map", "LifeRP.Subtitle", UI.Theme.text)
     title:SetPos(12, 8)
     title:SetSize(860, 24)
@@ -119,3 +143,11 @@ function buildBuyers(sheet)
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
+Shared.buildBuyers = buildBuyers
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Buyers.Start(function(ctx)
+end)

@@ -3,14 +3,38 @@
 -- Jobs tab content (F4 profession list).
 -- =========================================================================================================
 
-function buildJobs(scroll)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Jobs = LifeRP.Core.Extend("menus").To("jobs")
+local Shared = Jobs.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildJobs(scroll)
     local allJobs = LifeRP.Config.Get("jobs") or {}
     local jobs = {}
     for _, job in ipairs(allJobs) do
         if job.enabled ~= false then jobs[#jobs + 1] = job end
     end
     local currentJobId = UI.State.character and UI.State.character.jobId or (UI.State.job and UI.State.job.id)
-    local content = makeScrollContent(scroll, 740, math.max(164, #jobs * 92 + 60))
+    local content = Shared.makeScrollContent(scroll, 740, math.max(164, #jobs * 92 + 60))
     local width = content:GetWide()
     local search = UI.TextEntry(content)
     search:SetPos(4, 4)
@@ -78,3 +102,12 @@ function buildJobs(scroll)
         content:SetTall(math.max(164, nextY + 12))
     end
 end
+
+Shared.buildJobs = buildJobs
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Jobs.Start(function(ctx)
+end)

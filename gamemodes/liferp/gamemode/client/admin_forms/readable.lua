@@ -3,27 +3,49 @@
 -- Human-readable detail, audit and item text for the admin panel.
 -- =========================================================================================================
 
-function sortedKeys(value)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local UI = LifeRP.UI
+local Schema = LifeRP.ConfigSchema
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Readable = LifeRP.Core.Extend("admin_forms").To("readable")
+local Shared = Readable.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function sortedKeys(value)
     local keys = {}
     for key in pairs(value) do keys[#keys + 1] = key end
     table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
     return keys
 end
-
-function detailLabel(key)
+local function detailLabel(key)
     local definition = Schema.GetEntry(tostring(key))
     if definition then return definition.label end
     key = tostring(key):match("([^%.]+)$") or key
-    return DETAIL_LABELS[key] or tostring(key):gsub("_", " "):gsub("(%l)(%u)", "%1 %2")
+    return Shared.DETAIL_LABELS[key] or tostring(key):gsub("_", " "):gsub("(%l)(%u)", "%1 %2")
 end
-
 function UI.AdminDetailText(value)
     if type(value) ~= "table" then return "No additional details." end
     local lines = {}
     local function append(record, indent)
-        for _, key in ipairs(sortedKeys(record)) do
+        for _, key in ipairs(Shared.sortedKeys(record)) do
             local child = record[key]
-            local label = type(key) == "number" and tostring(key) or detailLabel(key)
+            local label = type(key) == "number" and tostring(key) or Shared.detailLabel(key)
             if type(child) == "table" then
                 if child.label and child.key then
                     lines[#lines + 1] = indent .. tostring(child.label)
@@ -40,13 +62,11 @@ function UI.AdminDetailText(value)
     append(value or {}, "")
     return #lines > 0 and table.concat(lines, "\n") or "No additional details."
 end
-
 function UI.AdminAuditTitle(entry)
-    local action = ACTION_LABELS[entry.action] or detailLabel(entry.action)
+    local action = Shared.ACTION_LABELS[entry.action] or Shared.detailLabel(entry.action)
     if entry.details and entry.details.ok == false then action = "Failed: " .. action end
     return action .. (entry.target and (" - " .. entry.target) or "")
 end
-
 function UI.AdminItemText(data)
     local item, definition, character = data.item or {}, data.definition or {}, data.character or {}
     local locations = {
@@ -59,3 +79,12 @@ function UI.AdminItemText(data)
         item.slot and ("\nEquipment: " .. item.slot) or "")
 end
 
+Shared.sortedKeys = sortedKeys
+Shared.detailLabel = detailLabel
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Readable.Start(function(ctx)
+end)

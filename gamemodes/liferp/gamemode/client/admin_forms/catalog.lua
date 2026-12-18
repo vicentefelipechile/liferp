@@ -3,12 +3,33 @@
 -- Catalog workflow: record lists and typed editors.
 -- =========================================================================================================
 
-function recordsFor(payload, key)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+local Schema = LifeRP.ConfigSchema
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Catalog = LifeRP.Core.Extend("admin_forms").To("catalog")
+local Shared = Catalog.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function recordsFor(payload, key)
     if key == "jobs" or key == "items" or key == "offers" then return U.Copy(payload[key]) end
     local records = {}
     local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
-    for _, map in ipairs(sortedKeys(maps)) do
-        for _, name in ipairs(sortedKeys(maps[map])) do
+    for _, map in ipairs(Shared.sortedKeys(maps)) do
+        for _, name in ipairs(Shared.sortedKeys(maps[map])) do
             local value = maps[map][name]
             if key == "doors" then
                 records[#records + 1] = { map = map, key = name, price = value }
@@ -21,8 +42,7 @@ function recordsFor(payload, key)
     end
     return records
 end
-
-function writeRecords(payload, key, records)
+local function writeRecords(payload, key, records)
     if key == "jobs" or key == "items" or key == "offers" then payload[key] = records; return end
     local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
     for map in pairs(maps) do maps[map] = {} end
@@ -36,12 +56,10 @@ function writeRecords(payload, key, records)
         end
     end
 end
-
-function recordKey(record)
+local function recordKey(record)
     return record.id or (tostring(record.map) .. "/" .. tostring(record.key or record.kind))
 end
-
-function summaryFor(key, record, payload)
+local function summaryFor(key, record, payload)
     if key == "jobs" then
         return string.format("Salary: %s | Players: %s", UI.Money(record.salary),
             record.max == 0 and "Unlimited" or tostring(record.max))
@@ -58,21 +76,19 @@ function summaryFor(key, record, payload)
     end
     return string.format("%s | %s | Position: %.1f, %.1f, %.1f", record.map, record.kind, record.x, record.y, record.z)
 end
-
-function validateChange(payload, key, records)
+local function validateChange(payload, key, records)
     local candidate = U.Copy(payload)
     writeRecords(candidate, key, records)
     local result = Schema.Validate(candidate)
     if not result.ok then
         local messages = {}
-        for _, issue in ipairs(result.errors) do messages[#messages + 1] = detailLabel(issue.key) .. ": " .. issue.message end
+        for _, issue in ipairs(result.errors) do messages[#messages + 1] = Shared.detailLabel(issue.key) .. ": " .. issue.message end
         return false, table.concat(messages, "\n")
     end
     writeRecords(payload, key, records)
     return true
 end
-
-function buildRecordList(sheet, title, key, fields, payload, editable, changed)
+local function buildRecordList(sheet, title, key, fields, payload, editable, changed)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet(title, scroll)
     local content = UI.Panel(scroll, 0, 0, scroll.ContentWidth, (key == "doors" or key == "positions") and 222 or 166)
@@ -80,7 +96,7 @@ function buildRecordList(sheet, title, key, fields, payload, editable, changed)
     local selected, render
     local function edit(record, existing, previous)
         local original = U.Copy(previous or record)
-        openEditor(scroll, (existing and "Edit " or "Add ") .. title, fields, record, existing, payload, function(value)
+        Shared.openEditor(scroll, (existing and "Edit " or "Add ") .. title, fields, record, existing, payload, function(value)
             local records = recordsFor(payload, key)
             local index
             for i, current in ipairs(records) do
@@ -189,7 +205,7 @@ function buildRecordList(sheet, title, key, fields, payload, editable, changed)
                 kind:SetPos(206, 176)
                 kind:SetSize(180, 32)
                 kind:SetValue("Player spawn")
-                for _, option in ipairs(POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
+                for _, option in ipairs(Shared.POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
                 kind.OnSelect = function(_, _, _, value) captureKind = value end
             end
             local capture = UI.Button(content, key == "doors" and "Use looked-at door" or "Use my position", function()
@@ -220,15 +236,26 @@ function buildRecordList(sheet, title, key, fields, payload, editable, changed)
     render()
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
 function UI.BuildAdminCatalog(sheet, payload, editable, changed)
     local page = vgui.Create("DPanel", sheet)
     sheet:AddSheet("Catalog", page, "icon16/box.png")
     page.Paint = function() end
     local tabs = UI.CreateTabs(page, page:GetWide() - 8, page:GetTall() - 8)
     tabs:SetPos(4, 4)
-    buildRecordList(tabs, "Jobs", "jobs", JOB_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Items", "items", ITEM_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Offers", "offers", OFFER_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Doors", "doors", DOOR_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Positions", "positions", POSITION_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Jobs", "jobs", Shared.JOB_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Items", "items", Shared.ITEM_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Offers", "offers", Shared.OFFER_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Doors", "doors", Shared.DOOR_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Positions", "positions", Shared.POSITION_FIELDS, payload, editable, changed)
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Catalog.Start(function(ctx)
+end)

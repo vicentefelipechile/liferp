@@ -3,10 +3,34 @@
 -- Restricted merchandise and clandestine points tab of the admin panel.
 -- =========================================================================================================
 
-function buildClandestineAdmin(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Clandestine = LifeRP.Core.Extend("admin_panel").To("clandestine")
+local Shared = Clandestine.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildClandestineAdmin(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Clandestine", scroll, "icon16/user_suit.png")
-    local content = createContent(scroll, 900, 620)
+    local content = Shared.createContent(scroll, 900, 620)
     local title = UI.Label(content, "Restricted merchandise and clandestine points", "LifeRP.Subtitle", UI.Theme.text)
     title:SetPos(12, 8); title:SetSize(860, 24)
     local hint = UI.Label(content, "Restricted goods are rejected by common commerce, player shops, trades and contracts. They can only be sold near a clandestine point by characters meeting the configured job requirements.", "DermaDefault", UI.Theme.muted)
@@ -117,3 +141,11 @@ function buildClandestineAdmin(sheet)
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
+Shared.buildClandestineAdmin = buildClandestineAdmin
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Clandestine.Start(function(ctx)
+end)

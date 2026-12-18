@@ -3,15 +3,20 @@
 -- Shared Derma styling and small UI helpers.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
-LifeRP.UI = LifeRP.UI or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
+LifeRP.UI = LifeRP.UI or {}
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
 
 -- =========================================================================================================
--- Theme
+-- Constants
 -- =========================================================================================================
+
+local Theme = LifeRP.Core.Extend("theme")
+local Shared = Theme.Shared
 
 UI.Theme = {
     background = Color(24, 24, 24, 255),
@@ -27,18 +32,6 @@ UI.Theme = {
     border = Color(83, 83, 83, 255),
 }
 
-surface.CreateFont("LifeRP.HUD", { font = "Roboto", size = 22, weight = 600 })
-surface.CreateFont("LifeRP.HUDSmall", { font = "Roboto", size = 18, weight = 500 })
-local hudScale = math.Clamp(ScrH() / 1080, 1.0, 1.25)
-surface.CreateFont("LifeRP.HUDName", { font = "Roboto", size = math.floor(21 * hudScale), weight = 700 })
-surface.CreateFont("LifeRP.HUDTiny", { font = "Roboto", size = math.floor(16 * hudScale), weight = 600 })
-surface.CreateFont("LifeRP.HUDBar", { font = "Roboto", size = math.floor(18 * hudScale), weight = 700 })
-surface.CreateFont("LifeRP.HUDAmmo", { font = "Roboto", size = math.floor(36 * hudScale), weight = 700 })
-surface.CreateFont("LifeRP.Title", { font = "Roboto", size = 22, weight = 700 })
-surface.CreateFont("LifeRP.Subtitle", { font = "Roboto", size = 16, weight = 600 })
-surface.CreateFont("LifeRP.Body", { font = "Roboto", size = 14, weight = 400 })
-surface.CreateFont("LifeRP.Small", { font = "Roboto", size = 13, weight = 500 })
-
 local requestCounter = 0
 local FONT_ALIASES = {
     DermaDefault = "LifeRP.Body",
@@ -47,6 +40,11 @@ local FONT_ALIASES = {
 
 -- =========================================================================================================
 -- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
 -- =========================================================================================================
 
 function UI.RequestId()
@@ -366,3 +364,21 @@ function UI.ItemColor(category)
     }
     return colors[category] or Color(110, 120, 140)
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Theme.Init(function(ctx)
+    surface.CreateFont("LifeRP.HUD", { font = "Roboto", size = 22, weight = 600 })
+    surface.CreateFont("LifeRP.HUDSmall", { font = "Roboto", size = 18, weight = 500 })
+    local hudScale = math.Clamp(ScrH() / 1080, 1.0, 1.25)
+    surface.CreateFont("LifeRP.HUDName", { font = "Roboto", size = math.floor(21 * hudScale), weight = 700 })
+    surface.CreateFont("LifeRP.HUDTiny", { font = "Roboto", size = math.floor(16 * hudScale), weight = 600 })
+    surface.CreateFont("LifeRP.HUDBar", { font = "Roboto", size = math.floor(18 * hudScale), weight = 700 })
+    surface.CreateFont("LifeRP.HUDAmmo", { font = "Roboto", size = math.floor(36 * hudScale), weight = 700 })
+    surface.CreateFont("LifeRP.Title", { font = "Roboto", size = 22, weight = 700 })
+    surface.CreateFont("LifeRP.Subtitle", { font = "Roboto", size = 16, weight = 600 })
+    surface.CreateFont("LifeRP.Body", { font = "Roboto", size = 14, weight = 400 })
+    surface.CreateFont("LifeRP.Small", { font = "Roboto", size = 13, weight = 500 })
+end)

@@ -3,13 +3,38 @@
 -- History and modules tabs of the admin panel.
 -- =========================================================================================================
 
-function buildHistory(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local HistoryModules = LifeRP.Core.Extend("admin_panel").To("history_modules")
+local Shared = HistoryModules.Category().Shared
+local Priv = Enums.Privilege
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildHistory(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("History", scroll, "icon16/time.png")
-    local content = createContent(scroll, 900, 100)
+    local content = Shared.createContent(scroll, 900, 100)
     local y = 8
 
-    if not Admin.history or #Admin.history == 0 then
+    if not Shared.Admin.history or #Shared.Admin.history == 0 then
         local label = UI.Label(content, "No revisions yet.", "DermaDefault", UI.Theme.muted)
         label:SetPos(12, y)
         label:SetSize(content:GetWide() - 24, 24)
@@ -17,7 +42,7 @@ function buildHistory(sheet)
         return
     end
 
-    for _, revision in ipairs(Admin.history) do
+    for _, revision in ipairs(Shared.Admin.history) do
         local detailLines = {}
         if revision.note and revision.note ~= "" then
             detailLines[#detailLines + 1] = "Note: " .. tostring(revision.note)
@@ -38,12 +63,12 @@ function buildHistory(sheet)
         detail:SetPos(10, 40)
         detail:SetSize(content:GetWide() - 148, 64)
 
-        if can(Priv.CONFIG_PUBLISH) and revision.status ~= "active" then
+        if Shared.can(Priv.CONFIG_PUBLISH) and revision.status ~= "active" then
             local revert = UI.Button(row, "Revert", function()
                 UI.ConfirmRequest(content, "Activate revision #" .. tostring(revision.revision) .. " as a new revision?",
                     "config.revert", {
                         revision = revision.revision,
-                        expectedRevision = Admin.revision,
+                        expectedRevision = Shared.Admin.revision,
                     }, function(result)
                         if not result.ok then
                             UI.Notify(result.error.message or "Could not revert.", "error")
@@ -60,12 +85,11 @@ function buildHistory(sheet)
     end
     content:SetTall(y + 20)
 end
-
-function buildModules(sheet)
+local function buildModules(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Modules", scroll, "icon16/plugin.png")
-    local content = createContent(scroll, 900, 100)
-    local health = Admin.health
+    local content = Shared.createContent(scroll, 900, 100)
+    local health = Shared.Admin.health
     if health then
         for _, module in ipairs(health.modules or {}) do
             local row = UI.Panel(content, 0, 0, content:GetWide(), 40)
@@ -73,7 +97,7 @@ function buildModules(sheet)
             label:SetPos(8, 10)
             label:SetSize(content:GetWide() - 130, 22)
             label:SetTooltip("Reload count: " .. tostring(module.generation))
-            if can(Priv.MODULE_RELOAD) and module.reloadable and not module.protected then
+            if Shared.can(Priv.MODULE_RELOAD) and module.reloadable and not module.protected then
                 local reload = UI.Button(row, "Reload", function()
                     UI.ConfirmRequest(content, "Reload module " .. module.id .. " on the running server?",
                         "admin.reload", { moduleId = module.id }, function(result)
@@ -111,3 +135,12 @@ function buildModules(sheet)
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
+Shared.buildHistory = buildHistory
+Shared.buildModules = buildModules
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+HistoryModules.Start(function(ctx)
+end)

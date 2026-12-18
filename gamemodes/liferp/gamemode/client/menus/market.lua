@@ -3,8 +3,27 @@
 -- Market terminal work panel (player shops).
 -- =========================================================================================================
 
-function buildMarket(scroll)
-    local content = makeScrollContent(scroll, 740, 620)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Market = LifeRP.Core.Extend("menus").To("market")
+local Shared = Market.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildMarket(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 620)
     local width = content:GetWide()
     UI.PageHeading(content, "Player shops", "Traders stock items with their own prices. Buyers see units available and the total before buying.", width)
 
@@ -165,4 +184,16 @@ function buildMarket(scroll)
     content:SetTall(600)
 end
 
-UI.RegisterWorkPanel("market", { title = "Market Terminal", build = buildMarket })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+Shared.buildMarket = buildMarket
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Market.Start(function(ctx)
+    UI.RegisterWorkPanel("market", { title = "Market Terminal", build = Shared.buildMarket })
+end)

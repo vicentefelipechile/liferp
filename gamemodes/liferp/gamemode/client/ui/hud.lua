@@ -3,25 +3,36 @@
 -- HUD rendering: clusters, ammo, crosshair and notifications.
 -- =========================================================================================================
 
-SHADOW = Color(0, 0, 0, 210)
-function shadowText(text, font, x, y, color, ax)
-    draw.SimpleText(text, font, x + 1, y + 1, SHADOW, ax)
-    return draw.SimpleText(text, font, x, y, color, ax)
-end
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
-function textSize(font, text)
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Hud = LifeRP.Core.Extend("ui").To("hud")
+local Shared = Hud.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function textSize(font, text)
     surface.SetFont(font)
     return surface.GetTextSize(text)
 end
-
-function textHeight(font)
+local function textHeight(font)
     local _, h = textSize(font, "Ag")
     return h
 end
-
-function hudStyle()
+local function hudStyle()
     local styles = Core.Service("HUDStyles")
-    local style = styles and styles.Get and styles.Get(hudAnim.styleKey)
+    local style = styles and styles.Get and styles.Get(Shared.hudAnim.styleKey)
     if style then return style end
     local theme = UI.Theme
     return {
@@ -30,8 +41,7 @@ function hudStyle()
         hpLow = theme.danger, armor = Color(110, 170, 230),
     }
 end
-
-function hudPanel(x, y, w, h)
+local function hudPanel(x, y, w, h)
     local p = hudStyle()
     local u = math.Clamp(ScrH() / 1080, 0.85, 1.3)
     if p.drawBack then p.drawBack(p, x, y, w, h, u) end
@@ -41,8 +51,7 @@ function hudPanel(x, y, w, h)
     surface.SetDrawColor(p.border)
     surface.DrawOutlinedRect(x, y, w, h, 1)
 end
-
-function bar(x, y, w, h, frac, color)
+local function bar(x, y, w, h, frac, color)
     surface.SetDrawColor(255, 255, 255, 24)
     surface.DrawRect(x, y, w, h)
     frac = math.Clamp(frac or 0, 0, 1)
@@ -51,8 +60,7 @@ function bar(x, y, w, h, frac, color)
         surface.DrawRect(x, y, math.max(h, w * frac), h)
     end
 end
-
-function weaponName(weapon)
+local function weaponName(weapon)
     local name = weapon.GetPrintName and weapon:GetPrintName() or ""
     if name:sub(1, 1) == "#" then name = language.GetPhrase(name:sub(2)) or "" end
     if name == "" or name == weapon:GetClass() then
@@ -60,8 +68,7 @@ function weaponName(weapon)
     end
     return name
 end
-
-function drawLowHealthVignette(frac)
+local function drawLowHealthVignette(frac)
     if frac > 0.3 then return end
     local danger = hudStyle().hpLow
     local pulse = (0.3 - frac) / 0.3 * (0.65 + 0.35 * math.sin(CurTime() * 6))
@@ -78,10 +85,19 @@ function drawLowHealthVignette(frac)
     end
 end
 
-function drawHUD()
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+SHADOW = Color(0, 0, 0, 210)
+function shadowText(text, font, x, y, color, ax)
+    draw.SimpleText(text, font, x + 1, y + 1, SHADOW, ax)
+    return draw.SimpleText(text, font, x, y, color, ax)
+end
+local function drawHUD()
     local player = LocalPlayer()
     if not IsValid(player) or not player:Alive() then
-        hudAnim.hp, hudAnim.armor = nil, nil
+        Shared.hudAnim.hp, Shared.hudAnim.armor = nil, nil
         return
     end
 
@@ -109,11 +125,11 @@ function drawHUD()
     local maxHp = math.max(1, player:GetMaxHealth())
     local hp = player:Health()
     local ease = math.Clamp(FrameTime() * 9, 0, 1)
-    hudAnim.hp = hudAnim.hp and hudAnim.hp + (hp - hudAnim.hp) * ease or hp
-    if math.abs(hudAnim.hp - hp) < 0.05 then hudAnim.hp = hp end
+    Shared.hudAnim.hp = Shared.hudAnim.hp and Shared.hudAnim.hp + (hp - Shared.hudAnim.hp) * ease or hp
+    if math.abs(Shared.hudAnim.hp - hp) < 0.05 then Shared.hudAnim.hp = hp end
     local armor = player:Armor()
-    hudAnim.armor = hudAnim.armor and hudAnim.armor + (armor - hudAnim.armor) * ease or armor
-    if math.abs(hudAnim.armor - armor) < 0.05 then hudAnim.armor = armor end
+    Shared.hudAnim.armor = Shared.hudAnim.armor and Shared.hudAnim.armor + (armor - Shared.hudAnim.armor) * ease or armor
+    if math.abs(Shared.hudAnim.armor - armor) < 0.05 then Shared.hudAnim.armor = armor end
     drawLowHealthVignette(hp / maxHp)
 
     if not state.character then
@@ -146,7 +162,7 @@ function drawHUD()
 
     local moneyText = UI.Money(state.cash or state.balance or 0)
     local moneyColor = p.money
-    if CurTime() - hudAnim.moneyAt < 2.5 and hudAnim.moneyDelta < 0 then moneyColor = UI.Theme.danger end
+    if CurTime() - Shared.hudAnim.moneyAt < 2.5 and Shared.hudAnim.moneyDelta < 0 then moneyColor = UI.Theme.danger end
     local moneyW = textSize("LifeRP.HUD", moneyText)
     shadowText(moneyText, "LifeRP.HUD", x + width - pad, y + pad + math.floor((topH - moneyH) / 2),
         moneyColor, TEXT_ALIGN_RIGHT)
@@ -158,7 +174,7 @@ function drawHUD()
     local salary = state.job and tonumber(state.job.salary) or 0
     if salary > 0 then jobLine = jobLine .. "  + " .. UI.Money(salary) end
     if state.idle or state.character.idle then jobLine = jobLine .. "  AFK" end
-    local speaking = CurTime() < hudAnim.voiceUntil
+    local speaking = CurTime() < Shared.hudAnim.voiceUntil
     local voiceTextW = speaking and textSize("LifeRP.HUDTiny", "VOICE") or 0
     local dotW = speaking and (math.max(6, math.floor(8 * u)) + math.floor(5 * u)) or 0
     local jobY = y + pad + topH + gap1
@@ -175,7 +191,7 @@ function drawHUD()
         textSize("LifeRP.HUDBar", tostring(math.floor(armor + 0.5))), math.floor(38 * u))
     local barW = width - pad * 2 - numW - math.floor(6 * u)
     local hpRowY = jobY + jobH + gap2
-    local frac = hudAnim.hp / maxHp
+    local frac = Shared.hudAnim.hp / maxHp
     local hpColor = frac > 0.5 and p.hpGood or (frac > 0.25 and p.hpMid or p.hpLow)
     bar(x + pad, hpRowY + math.floor((hpRowH - hpBarH) / 2), barW, hpBarH, frac, hpColor)
     shadowText(tostring(math.floor(hp + 0.5)), "LifeRP.HUDBar", x + width - pad,
@@ -185,13 +201,12 @@ function drawHUD()
         local armorRowY = hpRowY + hpRowH + gap3
         local maxArmor = math.max(1, player:GetMaxArmor())
         bar(x + pad, armorRowY + math.floor((armorRowH - armorBarH) / 2), barW, armorBarH,
-            hudAnim.armor / maxArmor, p.armor)
+            Shared.hudAnim.armor / maxArmor, p.armor)
         shadowText(tostring(math.floor(armor + 0.5)), "LifeRP.HUDBar", x + width - pad,
             armorRowY + math.floor((armorRowH - numH) / 2), p.armor, TEXT_ALIGN_RIGHT)
     end
 end
-
-function drawAmmo(player)
+local function drawAmmo(player)
     if player:InVehicle() then return end
     local weapon = player:GetActiveWeapon()
     if not IsValid(weapon) then return end
@@ -246,12 +261,11 @@ function drawAmmo(player)
             p.hpMid, TEXT_ALIGN_RIGHT)
     end
 end
-
-function drawCrosshair(player)
+local function drawCrosshair(player)
     if not player:Alive() or player:InVehicle() then return end
     if gui.IsGameUIVisible() or vgui.GetKeyboardFocus() then return end
     local weapon = player:GetActiveWeapon()
-    if IsValid(weapon) and NO_CROSSHAIR[weapon:GetClass()] then return end
+    if IsValid(weapon) and Shared.NO_CROSSHAIR[weapon:GetClass()] then return end
 
     local u = math.Clamp(ScrH() / 1080, 0.85, 1.3)
     local gap = math.max(4, math.floor((player:KeyDown(IN_ATTACK) and 10 or 6) * u))
@@ -269,18 +283,17 @@ function drawCrosshair(player)
         for _, r in ipairs(rects) do surface.DrawRect(r[1], r[2], r[3], r[4]) end
     end
 end
-
-function drawNotifications()
+local function drawNotifications()
     local p = hudStyle()
     local current = CurTime()
     local u = math.Clamp(ScrH() / 1080, 0.85, 1.3)
     local width = math.floor(300 * u)
     local pad = math.floor(9 * u)
     local lineH = textHeight("LifeRP.HUDSmall") + math.max(2, math.floor(3 * u))
-    local y = NOTIFICATION_MARGIN
+    local y = Shared.NOTIFICATION_MARGIN
     for index = #UI.Notifications, 1, -1 do
         local notification = UI.Notifications[index]
-        if current - notification.createdAt > NOTIFICATION_LIFETIME then
+        if current - notification.createdAt > Shared.NOTIFICATION_LIFETIME then
             table.remove(UI.Notifications, index)
         end
     end
@@ -290,19 +303,19 @@ function drawNotifications()
         if shown >= 4 then break end
         local age = current - notification.createdAt
         local alpha = 255
-        if age > NOTIFICATION_LIFETIME - 0.8 then
-            alpha = math.floor(255 * math.max(0, (NOTIFICATION_LIFETIME - age) / 0.8))
+        if age > Shared.NOTIFICATION_LIFETIME - 0.8 then
+            alpha = math.floor(255 * math.max(0, (Shared.NOTIFICATION_LIFETIME - age) / 0.8))
         end
-        local lines = wrapLines(notification.message, width - pad * 2 - 4, "LifeRP.HUDSmall")
+        local lines = Shared.wrapLines(notification.message, width - pad * 2 - 4, "LifeRP.HUDSmall")
         local height = #lines * lineH + pad * 2
-        if y + height > ScrH() - NOTIFICATION_MARGIN then break end
+        if y + height > ScrH() - Shared.NOTIFICATION_MARGIN then break end
         local slide = age < 0.25 and math.floor(24 * u * (0.25 - age) / 0.25) or 0
-        local x = ScrW() - width - NOTIFICATION_MARGIN + slide
+        local x = ScrW() - width - Shared.NOTIFICATION_MARGIN + slide
         local bgAlpha = math.floor(p.panel.a * alpha / 255)
 
         surface.SetDrawColor(p.panel.r, p.panel.g, p.panel.b, bgAlpha)
         surface.DrawRect(x, y, width, height)
-        local color = notificationColor(notification.kind)
+        local color = Shared.notificationColor(notification.kind)
         surface.SetDrawColor(color.r, color.g, color.b, alpha)
         surface.DrawRect(x, y, 3, height)
 
@@ -317,3 +330,14 @@ function drawNotifications()
     end
 end
 
+Shared.drawHUD = drawHUD
+Shared.drawAmmo = drawAmmo
+Shared.drawCrosshair = drawCrosshair
+Shared.drawNotifications = drawNotifications
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Hud.Start(function(ctx)
+end)

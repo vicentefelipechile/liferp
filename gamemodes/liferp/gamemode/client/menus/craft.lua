@@ -3,8 +3,27 @@
 -- Crafting station work panel.
 -- =========================================================================================================
 
-function buildCraft(scroll)
-    local content = makeScrollContent(scroll, 740, 560)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Craft = LifeRP.Core.Extend("menus").To("craft")
+local Shared = Craft.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildCraft(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 560)
     local width = content:GetWide()
     UI.PageHeading(content, "Crafting", "Reserve materials, craft at the required station, pause when you leave and claim finished products once.", width)
     local craft = UI.State.craft
@@ -91,4 +110,16 @@ function buildCraft(scroll)
     content:SetTall(540)
 end
 
-UI.RegisterWorkPanel("craft", { title = "Crafting Station", build = buildCraft })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+Shared.buildCraft = buildCraft
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Craft.Start(function(ctx)
+    UI.RegisterWorkPanel("craft", { title = "Crafting Station", build = Shared.buildCraft })
+end)

@@ -3,11 +3,38 @@
 -- Settings and catalog tabs of the admin panel.
 -- =========================================================================================================
 
-function buildSettings(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+local Schema = LifeRP.ConfigSchema
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Configuration = LifeRP.Core.Extend("admin_panel").To("configuration")
+local Shared = Configuration.Category().Shared
+local Priv = Enums.Privilege
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildSettings(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Settings", scroll, "icon16/cog.png")
 
-    local content = createContent(scroll, 900, 1000)
+    local content = Shared.createContent(scroll, 900, 1000)
     local diff = UI.Panel(content, 0, 0, content:GetWide(), 118)
     diff:Dock(TOP)
     diff:DockMargin(0, 0, 0, 4)
@@ -23,9 +50,9 @@ function buildSettings(sheet)
     local diffText = UI.ReadOnlyText(diff, "")
     diffText:SetPos(10, 28)
     diffText:SetSize(content:GetWide() - 20, 84)
-    Admin.refreshDiff = function()
-        local active = Admin.activePayload or {}
-        local current = Admin.payload or {}
+    Shared.Admin.refreshDiff = function()
+        local active = Shared.Admin.activePayload or {}
+        local current = Shared.Admin.payload or {}
         local lines = {}
         local function formatValue(value)
             if type(value) == "table" then
@@ -45,12 +72,12 @@ function buildSettings(sheet)
             end
         end
         if #lines == 0 then
-            diffText:SetText("No differences from active revision " .. tostring(Admin.revision) .. ".")
+            diffText:SetText("No differences from active revision " .. tostring(Shared.Admin.revision) .. ".")
         else
             diffText:SetText(table.concat(lines, "\n"))
         end
     end
-    Admin.refreshDiff()
+    Shared.Admin.refreshDiff()
     local categories, order = {}, {}
     for _, definition in ipairs(Schema.entries) do
         if definition.type ~= "jobs" and definition.type ~= "items" and definition.type ~= "offers"
@@ -67,33 +94,31 @@ function buildSettings(sheet)
     for _, category in ipairs(order) do
         local body = UI.Panel(content, 0, 0, content:GetWide(), 100)
         local y = 4
-        for _, definition in ipairs(categories[category]) do y = addField(body, definition, y) end
+        for _, definition in ipairs(categories[category]) do y = Shared.addField(body, definition, y) end
         body:SetTall(y + 2)
         UI.Collapsible(content, category, "settings." .. category, content:GetWide(), body, category == "General")
     end
     content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
-
-function buildCatalog(sheet)
-    UI.BuildAdminCatalog(sheet, Admin.payload, can(Priv.CONFIG_EDIT), function()
-        Admin.draftId = nil
-        if Admin.refreshDiff then Admin.refreshDiff() end
+local function buildCatalog(sheet)
+    UI.BuildAdminCatalog(sheet, Shared.Admin.payload, Shared.can(Priv.CONFIG_EDIT), function()
+        Shared.Admin.draftId = nil
+        if Shared.Admin.refreshDiff then Shared.Admin.refreshDiff() end
     end)
 end
-
-function saveDraft()
-    if not Admin.payload then
+local function saveDraft()
+    if not Shared.Admin.payload then
         UI.Notify("There is no configuration loaded.", "error")
         return
     end
-    if next(Admin.invalid) then
-        local first = next(Admin.invalid)
-        UI.Notify("Cannot save: " .. tostring(Admin.invalid[first]), "error")
+    if next(Shared.Admin.invalid) then
+        local first = next(Shared.Admin.invalid)
+        UI.Notify("Cannot save: " .. tostring(Shared.Admin.invalid[first]), "error")
         return
     end
     Core.Request("config.saveDraft", {
-        payload = Admin.payload,
-        baseRevision = Admin.revision,
+        payload = Shared.Admin.payload,
+        baseRevision = Shared.Admin.revision,
     }, function(result)
         if not result.ok then
             local message = result.error.message or "Could not save the draft."
@@ -101,35 +126,34 @@ function saveDraft()
             if type(fields) == "table" then
                 for _, field in ipairs(fields) do
                     if type(field.key) == "string" and field.key ~= "" then
-                        Admin.invalid[field.key] = tostring(field.message or result.error.message or "Invalid value.")
+                        Shared.Admin.invalid[field.key] = tostring(field.message or result.error.message or "Invalid value.")
                     end
                 end
                 if fields[1] then
                     message = message .. " " .. tostring(fields[1].message or "")
                 end
             end
-            if Admin.refreshFieldErrors then Admin.refreshFieldErrors() end
-            if Admin.refreshDiff then Admin.refreshDiff() end
+            if Shared.Admin.refreshFieldErrors then Shared.Admin.refreshFieldErrors() end
+            if Shared.Admin.refreshDiff then Shared.Admin.refreshDiff() end
             UI.Notify(message, "error")
             return
         end
-        Admin.invalid = {}
-        if Admin.refreshFieldErrors then Admin.refreshFieldErrors() end
-        if Admin.refreshDiff then Admin.refreshDiff() end
-        Admin.draftId = result.data.draftId
-        Admin.revision = result.data.revision or Admin.revision
+        Shared.Admin.invalid = {}
+        if Shared.Admin.refreshFieldErrors then Shared.Admin.refreshFieldErrors() end
+        if Shared.Admin.refreshDiff then Shared.Admin.refreshDiff() end
+        Shared.Admin.draftId = result.data.draftId
+        Shared.Admin.revision = result.data.revision or Shared.Admin.revision
         UI.Notify(string.format("Draft saved with %d change(s).", #(result.data.changes or {})), "success")
     end)
 end
-
-function publishDraft()
-    if not Admin.draftId then
+local function publishDraft()
+    if not Shared.Admin.draftId then
         UI.Notify("Save a draft before publishing.", "warning")
         return
     end
-    UI.ConfirmRequest(Admin.frame, "Publish this saved draft to the running server?", "config.publish", {
-        draftId = Admin.draftId,
-        expectedRevision = Admin.revision,
+    UI.ConfirmRequest(Shared.Admin.frame, "Publish this saved draft to the running server?", "config.publish", {
+        draftId = Shared.Admin.draftId,
+        expectedRevision = Shared.Admin.revision,
     }, function(result)
         if not result.ok then
             UI.Notify(result.error.message or "Could not publish the configuration.", "error")
@@ -139,27 +163,25 @@ function publishDraft()
         UI.OpenAdminPanel(true)
     end)
 end
-
-function discardDraft()
-    UI.ConfirmRequest(Admin.frame, "Discard your saved draft and unsaved edits?", "config.discardDraft", {}, function(result)
+local function discardDraft()
+    UI.ConfirmRequest(Shared.Admin.frame, "Discard your saved draft and unsaved edits?", "config.discardDraft", {}, function(result)
         if not result.ok then
             UI.Notify(result.error.message or "Could not discard the draft.", "error")
             return
         end
-        Admin.draftId = nil
+        Shared.Admin.draftId = nil
         UI.Notify("Draft discarded.", "success")
         UI.OpenAdminPanel(true)
     end)
 end
-
-function exportConfig()
-    if not Admin.payload then
+local function exportConfig()
+    if not Shared.Admin.payload then
         UI.Notify("There is no configuration to export.", "error")
         return
     end
     file.CreateDir("liferp")
-    local path = string.format("liferp/config_export_%d.json", Admin.revision)
-    local export = { schemaVersion = Schema.version, payload = Admin.payload }
+    local path = string.format("liferp/config_export_%d.json", Shared.Admin.revision)
+    local export = { schemaVersion = Schema.version, payload = Shared.Admin.payload }
     local ok = file.Write(path, util.TableToJSON(export, true))
     if ok then
         UI.Notify("Exported to data/" .. path, "success")
@@ -167,11 +189,10 @@ function exportConfig()
         UI.Notify("Could not write the export file.", "error")
     end
 end
-
-function openImport()
-    if IsValid(Admin.importFrame) then Admin.importFrame:Remove() end
+local function openImport()
+    if IsValid(Shared.Admin.importFrame) then Shared.Admin.importFrame:Remove() end
     local frame = UI.CreateFrame("Import saved configuration", 620, 240)
-    Admin.importFrame = frame
+    Shared.Admin.importFrame = frame
 
     local label = UI.Label(frame, "Choose a saved export. Import creates a draft; it does not activate it.",
         "DermaDefault", UI.Theme.muted)
@@ -210,7 +231,7 @@ function openImport()
         end
         UI.ConfirmRequest(frame, "Replace your saved draft with this imported configuration?", "config.importDraft", {
             payload = parsed,
-            baseRevision = Admin.revision,
+            baseRevision = Shared.Admin.revision,
         }, function(result)
             if not result.ok then
                 local message = result.error.message or "The imported configuration was rejected."
@@ -220,8 +241,8 @@ function openImport()
                 return
             end
             UI.Notify("Imported configuration saved as a draft.", "success")
-            if IsValid(Admin.importFrame) then Admin.importFrame:Remove() end
-            Admin.importFrame = nil
+            if IsValid(Shared.Admin.importFrame) then Shared.Admin.importFrame:Remove() end
+            Shared.Admin.importFrame = nil
             UI.OpenAdminPanel(true)
         end)
     end)
@@ -229,3 +250,17 @@ function openImport()
     load:SetSize(220, 32)
 end
 
+Shared.buildSettings = buildSettings
+Shared.buildCatalog = buildCatalog
+Shared.saveDraft = saveDraft
+Shared.publishDraft = publishDraft
+Shared.discardDraft = discardDraft
+Shared.exportConfig = exportConfig
+Shared.openImport = openImport
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Configuration.Start(function(ctx)
+end)

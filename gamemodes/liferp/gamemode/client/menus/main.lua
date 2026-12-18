@@ -3,6 +3,29 @@
 -- F4 main menu frame: Jobs, Shop, Properties, Character, Help and Admin.
 -- =========================================================================================================
 
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Main = LifeRP.Core.Extend("menus").To("main")
+local Shared = Main.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
 function UI.OpenMain(initialTab)
     -- Inventory lives outside F4 now: /inventory and the pocket weapon only.
     if initialTab == "inventory" then
@@ -53,16 +76,16 @@ function UI.OpenMain(initialTab)
         end
     end
 
-    local jobs = createSheet(sheet, "Jobs", "icon16/briefcase.png")
-    buildJobs(jobs)
+    local jobs = Shared.createSheet(sheet, "Jobs", "icon16/briefcase.png")
+    Shared.buildJobs(jobs)
 
-    local shop = createSheet(sheet, "Shop", "icon16/cart.png")
-    buildShop(shop)
+    local shop = Shared.createSheet(sheet, "Shop", "icon16/cart.png")
+    Shared.buildShop(shop)
 
-    local properties = createSheet(sheet, "Properties", "icon16/house.png")
-    buildProperties(properties)
+    local properties = Shared.createSheet(sheet, "Properties", "icon16/house.png")
+    Shared.buildProperties(properties)
 
-    local character = createSheet(sheet, "Character", "icon16/user.png")
+    local character = Shared.createSheet(sheet, "Character", "icon16/user.png")
     UI.PageHeading(character, "Character", "Select or create a character.", sheet.ContentWidth - 16)
     UI.EmptyState(character, UI.State.character and UI.State.character.name or "No character selected",
         UI.State.character and (UI.State.character.jobName or "Citizen") or "Create a character to play.", sheet.ContentWidth - 16)
@@ -70,10 +93,10 @@ function UI.OpenMain(initialTab)
     openCharacter:SetPos(12, 196)
     openCharacter:SetSize(180, 32)
 
-    local help = createSheet(sheet, "Help", "icon16/help.png")
-    buildHelp(help)
+    local help = Shared.createSheet(sheet, "Help", "icon16/help.png")
+    Shared.buildHelp(help)
 
-    local admin = createSheet(sheet, "Admin", "icon16/wrench.png")
+    local admin = Shared.createSheet(sheet, "Admin", "icon16/wrench.png")
     UI.PageHeading(admin, "Administration", "Access requires CAMI permissions.", sheet.ContentWidth - 16)
     UI.EmptyState(admin, "Available tools", "Configuration, modules, revision history, audit and maintenance.", sheet.ContentWidth - 16)
     local openAdmin = UI.Button(admin, "Open admin panel", function() UI.OpenAdminPanel() end)
@@ -91,3 +114,10 @@ function UI.OpenMain(initialTab)
         end
     end
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Main.Start(function(ctx)
+end)

@@ -3,12 +3,34 @@
 -- Inventory panel open/refresh lifecycle and push subscription.
 -- =========================================================================================================
 
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Panel = LifeRP.Core.Extend("inventory_panel").To("panel")
+local Shared = Panel.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
 -- The pocket SWEP (slot 2, free loadout) is the inventory key: every entry
 -- point (chat command, pocket attack, R) goes through OpenInventory.
-function hasInventoryWeapon()
+local function hasInventoryWeapon()
     local ply = LocalPlayer()
     return IsValid(ply) and ply:Alive() and ply:HasWeapon("liferp_pocket")
 end
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 
 function UI.OpenInventory()
     if not hasInventoryWeapon() then
@@ -16,11 +38,11 @@ function UI.OpenInventory()
         return
     end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
-    if IsValid(Inv.frame) then
-        requestRefresh()
+    if IsValid(Shared.Inv.frame) then
+        Shared.requestRefresh()
         return
     end
-    Inv.open = true
+    Shared.Inv.open = true
 
     local theme = UI.Theme
     local leftW = math.floor(ScrW() * 0.2)
@@ -70,7 +92,7 @@ function UI.OpenInventory()
         draw.SimpleText("x", "LifeRP.Subtitle", w / 2, h / 2, theme.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end
     close.DoClick = function() frame:Close() end
-    Inv.frame = frame
+    Shared.Inv.frame = frame
     UI.InventoryFrame = frame
 
     local ply = LocalPlayer()
@@ -91,55 +113,57 @@ function UI.OpenInventory()
     modelPanel:SetCamPos(Vector(72, 0, 52))
     modelPanel:SetFOV(38)
 
-    Inv.scroll = UI.CreateScroll(frame)
-    Inv.scroll:SetPos(leftW + 14, 44)
-    Inv.scroll:SetSize(ScrW() - leftW - 28, ScrH() - 58)
+    Shared.Inv.scroll = UI.CreateScroll(frame)
+    Shared.Inv.scroll:SetPos(leftW + 14, 44)
+    Shared.Inv.scroll:SetSize(ScrW() - leftW - 28, ScrH() - 58)
     frame.OnRemove = function(self)
-        cancelDrag()
-        if Inv.frame == self then
-            Inv.frame = nil
-            Inv.open = false
+        Shared.cancelDrag()
+        if Shared.Inv.frame == self then
+            Shared.Inv.frame = nil
+            Shared.Inv.open = false
         end
         if UI.InventoryFrame == self then UI.InventoryFrame = nil end
     end
-    Inv.status = UI.Label(Inv.scroll, "Loading your belongings...", "LifeRP.Title")
-    Inv.status:SetPos(12, 12)
-    Inv.status:SetSize(Inv.scroll:GetWide() - 24, 80)
-    Inv.retry = UI.Button(Inv.scroll, "Retry", requestRefresh)
-    Inv.retry:SetPos(12, 100)
-    Inv.retry:SetSize(140, 36)
-    frame.Think = dragThink
-    requestRefresh()
+    Shared.Inv.status = UI.Label(Shared.Inv.scroll, "Loading your belongings...", "LifeRP.Title")
+    Shared.Inv.status:SetPos(12, 12)
+    Shared.Inv.status:SetSize(Shared.Inv.scroll:GetWide() - 24, 80)
+    Shared.Inv.retry = UI.Button(Shared.Inv.scroll, "Retry", Shared.requestRefresh)
+    Shared.Inv.retry:SetPos(12, 100)
+    Shared.Inv.retry:SetSize(140, 36)
+    frame.Think = Shared.dragThink
+    Shared.requestRefresh()
 end
-
 function UI.ToggleInventory()
-    if IsValid(Inv.frame) then
-        Inv.frame:Remove()
+    if IsValid(Shared.Inv.frame) then
+        Shared.Inv.frame:Remove()
         return
     end
     UI.OpenInventory()
 end
-
 function UI.InventoryKey()
     -- While the inventory is open, R rotates the selected/dragged item in
     -- dragThink; only close on R when there is nothing to rotate.
-    if IsValid(Inv.frame) and (Inv.selectedId or Inv.drag) then return end
+    if IsValid(Shared.Inv.frame) and (Shared.Inv.selectedId or Shared.Inv.drag) then return end
     UI.ToggleInventory()
 end
-
 function UI.RefreshInventory()
-    if IsValid(Inv.frame) then requestRefresh() end
+    if IsValid(Shared.Inv.frame) then Shared.requestRefresh() end
 end
 
-if UI.InventoryChangedUnsubscribe then UI.InventoryChangedUnsubscribe() end
-UI.InventoryChangedUnsubscribe = Core.On("inventory.changed", function(data)
-    if not IsValid(Inv.frame) then return end
-    if type(data) ~= "table" or type(data.bag) ~= "table" then
-        requestRefresh()
-        return
-    end
-    if not snapshotNewer(Inv.snapshot, data) then return end
-    Inv.snapshot = data
-    if Inv.selectedId and not selectedItem() then Inv.selectedId = nil end
-    UI.BuildInventory()
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Panel.Start(function(ctx)
+    Panel.OnPush("inventory.changed", function(data)
+        if not IsValid(Shared.Inv.frame) then return end
+        if type(data) ~= "table" or type(data.bag) ~= "table" then
+            Shared.requestRefresh()
+            return
+        end
+        if not Shared.snapshotNewer(Shared.Inv.snapshot, data) then return end
+        Shared.Inv.snapshot = data
+        if Shared.Inv.selectedId and not Shared.selectedItem() then Shared.Inv.selectedId = nil end
+        UI.BuildInventory()
+    end)
 end)

@@ -3,8 +3,27 @@
 -- Trade terminal work panel.
 -- =========================================================================================================
 
-function buildTrade(scroll)
-    local content = makeScrollContent(scroll, 740, 560)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Trade = LifeRP.Core.Extend("menus").To("trade")
+local Shared = Trade.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildTrade(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 560)
     local width = content:GetWide()
     UI.PageHeading(content, "Secure trade", "Offer items and cash to a nearby player. Any change invalidates both acceptances; confirmation is all-or-nothing.", width)
 
@@ -213,4 +232,16 @@ function buildTrade(scroll)
     end
 end
 
-UI.RegisterWorkPanel("trade", { title = "Trade Terminal", build = buildTrade })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+Shared.buildTrade = buildTrade
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Trade.Start(function(ctx)
+    UI.RegisterWorkPanel("trade", { title = "Trade Terminal", build = Shared.buildTrade })
+end)

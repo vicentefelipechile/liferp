@@ -1,22 +1,27 @@
 -- =========================================================================================================
--- LifeRP / client/admin_forms/context.lua
--- Typed configuration forms. Draft payloads stay internal; administrators never edit serialized data.
+-- LifeRP / client/admin_forms.lua
+-- Admin forms category root: typed form field definitions and readable labels shared by form builders.
 -- =========================================================================================================
 
-UI = LifeRP.UI
-Core = LifeRP.Core
-U = LifeRP.Internal.Util
-Schema = LifeRP.ConfigSchema
-
 -- =========================================================================================================
--- Form definitions
+-- Imports
 -- =========================================================================================================
 
-CAPABILITIES = {
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local AdminForms = LifeRP.Core.Extend("admin_forms")
+local Shared = AdminForms.Shared
+
+
+
+Shared.CAPABILITIES = {
     { "police.arrest", "Can arrest players" },
     { "players.heal", "Can heal players" },
 }
-JOB_TOOLS = {
+Shared.JOB_TOOLS = {
     { "spawner", "Spawn props" },
     { "paint", "Paint props" },
     { "colour", "Color props" },
@@ -24,7 +29,7 @@ JOB_TOOLS = {
     { "remover", "Remove props" },
     { "physgun", "Physics gun" },
 }
-JOB_FIELDS = {
+Shared.JOB_FIELDS = {
     { "id", "Stable identifier", "id" },
     { "name", "Name", "string" },
     { "description", "Description", "text" },
@@ -40,7 +45,7 @@ JOB_FIELDS = {
     { "accesses", "Accesses (configured door keys)", "list", "accesses" },
     { "reward_items", "Reward items", "list", "items" },
 }
-ITEM_FIELDS = {
+Shared.ITEM_FIELDS = {
     { "id", "Stable identifier", "id" },
     { "name", "Name", "string" },
     { "category", "Category", "string" },
@@ -61,7 +66,7 @@ ITEM_FIELDS = {
     { "enabled", "Available", "bool" },
     { "sort", "Display order", "number" },
 }
-OFFER_FIELDS = {
+Shared.OFFER_FIELDS = {
     { "id", "Stable identifier", "id" },
     { "item_id", "Item", "item" },
     { "price", "Purchase price", "number" },
@@ -69,16 +74,16 @@ OFFER_FIELDS = {
     { "enabled", "Available in the shop", "bool" },
     { "sort", "Display order", "number" },
 }
-DOOR_FIELDS = {
+Shared.DOOR_FIELDS = {
     { "map", "Map", "id" }, { "key", "Door identifier", "id" }, { "price", "Purchase price", "number" },
 }
-POSITION_FIELDS = {
+Shared.POSITION_FIELDS = {
     { "map", "Map", "id" },
     { "kind", "Location", "location", { { "spawn", "Player spawn" }, { "jail", "Jail" }, { "release", "Release" } } },
     { "x", "Position X", "number" }, { "y", "Position Y", "number" }, { "z", "Position Z", "number" },
     { "pitch", "Pitch", "number" }, { "yaw", "Facing direction", "number" }, { "roll", "Roll", "number" },
 }
-DETAIL_LABELS = {
+Shared.DETAIL_LABELS = {
     id = "Identifier", item_id = "Item", version = "Version", generation = "Reload number",
     ok = "Completed successfully", error = "Failure", message = "Message", code = "Error",
     baseRevision = "Previous revision", revertedFrom = "Restored revision", changes = "Changed settings",
@@ -92,7 +97,7 @@ DETAIL_LABELS = {
     sell_price = "Sale value", use_health = "Health restored", itemId = "Item",
     sandbox_build = "Building", police_arrest = "Arrest", players_heal = "Healing",
 }
-ACTION_LABELS = {
+Shared.ACTION_LABELS = {
     ["module.reload"] = "Module reloaded", ["config.publish"] = "Configuration published",
     ["config.revert"] = "Configuration restored", ["inventory.return"] = "Item returned to its owner",
     ["inventory.reconcile"] = "Pending inventory operations retried", ["economy.adjust"] = "Balance adjusted",
@@ -100,3 +105,20 @@ ACTION_LABELS = {
     ["protection.cleanup"] = "Player props removed",
 }
 
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+AdminForms.Init(function(ctx)
+    ctx.SetService(Shared)
+end)

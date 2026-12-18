@@ -3,9 +3,27 @@
 -- Buyer point work panel.
 -- =========================================================================================================
 
-sellLoadToken = 0
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
-function loadSellData()
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Sell = LifeRP.Core.Extend("menus").To("sell")
+local Shared = Sell.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function loadSellData()
     sellLoadToken = sellLoadToken + 1
     local token = sellLoadToken
     local pending = 2
@@ -27,9 +45,8 @@ function loadSellData()
         done()
     end)
 end
-
-function buildSell(scroll)
-    local content = makeScrollContent(scroll, 740, 260)
+local function buildSell(scroll)
+    local content = Shared.makeScrollContent(scroll, 740, 260)
     local width = content:GetWide()
     local refresh = UI.Button(content, "Refresh market", function()
         UI.State.buyers = nil
@@ -105,7 +122,7 @@ function buildSell(scroll)
         local goods = buyer.items or {}
         local rowHeight = 42 + math.max(1, #goods) * 42
         local panel = UI.Panel(content, 4, y, width - 12, rowHeight)
-        local name = UI.Label(panel, string.format("%s   |   %s", tostring(buyer.name), directionText(playerPos, buyer)),
+        local name = UI.Label(panel, string.format("%s   |   %s", tostring(buyer.name), Shared.directionText(playerPos, buyer)),
             "LifeRP.Subtitle", UI.Theme.text)
         name:SetPos(10, 6)
         name:SetSize(width - 160, 22)
@@ -164,4 +181,17 @@ function buildSell(scroll)
     content:SetTall(y + 8)
 end
 
-UI.RegisterWorkPanel("sell", { title = "Buyer Point", build = buildSell })
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+sellLoadToken = 0
+
+Shared.buildSell = buildSell
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Sell.Start(function(ctx)
+    UI.RegisterWorkPanel("sell", { title = "Buyer Point", build = Shared.buildSell })
+end)

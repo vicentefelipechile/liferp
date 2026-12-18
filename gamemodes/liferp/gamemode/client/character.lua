@@ -3,11 +3,20 @@
 -- Character selection and creation panel.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
-LifeRP.UI = LifeRP.UI or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
 local Core = LifeRP.Core
+LifeRP.UI = LifeRP.UI or {}
 local UI = LifeRP.UI
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Character = LifeRP.Core.Extend("character")
+local Shared = Character.Shared
 
 local Characters = {
     list = {},
@@ -15,6 +24,10 @@ local Characters = {
     slots = 1,
     frame = nil,
 }
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 
 local function closeFrame()
     if IsValid(Characters.frame) then
@@ -172,6 +185,10 @@ local function buildFrame()
     hint:SetSize(width - 48, 32)
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
 function UI.OnCharacters(data)
     data = data or {}
     Characters.list = type(data.characters) == "table" and data.characters or {}
@@ -197,6 +214,16 @@ function UI.OpenCharacters()
     requestCharacters()
 end
 
-Core.On("players.characters", function(data)
-    UI.OnCharacters(data)
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Character.Init(function(ctx)
+    ctx.SetService({ OnCharacters = UI.OnCharacters, OpenCharacters = UI.OpenCharacters })
+end)
+
+Character.Start(function(ctx)
+    Character.OnPush("players.characters", function(data)
+        UI.OnCharacters(data)
+    end)
 end)

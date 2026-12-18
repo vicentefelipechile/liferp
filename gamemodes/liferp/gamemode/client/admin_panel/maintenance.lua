@@ -3,13 +3,34 @@
 -- Maintenance tab of the admin panel (repair, diagnostics, lifecycle).
 -- =========================================================================================================
 
-function buildMaintenance(sheet)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Maintenance = LifeRP.Core.Extend("admin_panel").To("maintenance")
+local Shared = Maintenance.Category().Shared
+local Priv = Enums.Privilege
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildMaintenance(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Maintenance", scroll, "icon16/wrench.png")
-    local content = createContent(scroll, 900, 800)
+    local content = Shared.createContent(scroll, 900, 800)
     local y = 12
 
-    y = addCategory(content, "Inventory", y)
+    y = Shared.addCategory(content, "Inventory", y)
     local itemEntry = UI.TextEntry(content)
     itemEntry:SetPos(12, y)
     itemEntry:SetSize(360, 26)
@@ -24,7 +45,7 @@ function buildMaintenance(sheet)
     inspectResult:SetSize(content:GetWide() - 24, 140)
     y = y + 148
 
-    if can(Priv.INVENTORY_INSPECT) then
+    if Shared.can(Priv.INVENTORY_INSPECT) then
         local inspect = UI.Button(content, "Inspect item", function()
             Core.Request("admin.inspectItem", { itemId = itemEntry:GetValue() }, function(result)
                 if not IsValid(inspectResult) then return end
@@ -41,7 +62,7 @@ function buildMaintenance(sheet)
         inspect:SetSize(120, 34)
     end
 
-    if can(Priv.INVENTORY_REPAIR) then
+    if Shared.can(Priv.INVENTORY_REPAIR) then
         local returnButton = UI.Button(content, "Return item to bag", function()
             UI.ConfirmRequest(content, "Return item " .. itemEntry:GetValue() .. " to its owner's bag?",
                 "admin.returnItem", { itemId = itemEntry:GetValue() }, function(result)
@@ -69,8 +90,8 @@ function buildMaintenance(sheet)
     end
     y = y + 94
 
-    if can(Priv.INVENTORY_INSPECT) or can(Priv.INVENTORY_REPAIR) then
-        y = addCategory(content, "Repair without SQL", y + 10)
+    if Shared.can(Priv.INVENTORY_INSPECT) or Shared.can(Priv.INVENTORY_REPAIR) then
+        y = Shared.addCategory(content, "Repair without SQL", y + 10)
         local searchEntry = UI.TextEntry(content)
         searchEntry:SetPos(12, y)
         searchEntry:SetSize(360, 26)
@@ -94,7 +115,7 @@ function buildMaintenance(sheet)
         reasonEntry:SetSize(360, 26)
         reasonEntry:SetPlaceholderText("Repair reason (required, 3-160 characters)")
 
-        if can(Priv.INVENTORY_INSPECT) then
+        if Shared.can(Priv.INVENTORY_INSPECT) then
             local searchButton = UI.Button(content, "Search", function()
                 Core.Request("admin.repairSearch", { query = searchEntry:GetValue() }, function(result)
                     if not IsValid(resultsText) then return end
@@ -121,7 +142,7 @@ function buildMaintenance(sheet)
             searchButton:SetSize(120, 26)
 
             local previewButton = UI.Button(content, "Preview", function()
-                Admin.repairPreview = nil
+                Shared.Admin.repairPreview = nil
                 Core.Request("admin.repairPreview", { kind = "auto", id = targetEntry:GetValue() }, function(result)
                     if not IsValid(previewText) then return end
                     if not result.ok then
@@ -129,7 +150,7 @@ function buildMaintenance(sheet)
                         return
                     end
                     local data = result.data
-                    Admin.repairPreview = data
+                    Shared.Admin.repairPreview = data
                     local lines = {
                         string.format("Target: %s %s%s", tostring(data.kind), tostring(data.id), data.name and (" (" .. tostring(data.name) .. ")") or ""),
                         "Location: " .. tostring(data.location or "-"),
@@ -166,9 +187,9 @@ function buildMaintenance(sheet)
             previewButton:SetSize(120, 26)
         end
 
-        if can(Priv.INVENTORY_REPAIR) then
+        if Shared.can(Priv.INVENTORY_REPAIR) then
             local repairButton = UI.Button(content, "Confirm repair", function()
-                local plan = Admin.repairPreview
+                local plan = Shared.Admin.repairPreview
                 if not plan then
                     UI.Notify("Preview a repair target before confirming.", "warning")
                     return
@@ -188,11 +209,11 @@ function buildMaintenance(sheet)
                     token = plan.revisionToken,
                 }, function(result)
                     if not result.ok then
-                        if result.error and result.error.code == "state_changed" then Admin.repairPreview = nil end
+                        if result.error and result.error.code == "state_changed" then Shared.Admin.repairPreview = nil end
                         UI.Notify(result.error and result.error.message or "Repair failed.", "error")
                         return
                     end
-                    Admin.repairPreview = nil
+                    Shared.Admin.repairPreview = nil
                     UI.Notify("Repair applied.", "success")
                 end)
             end)
@@ -202,8 +223,8 @@ function buildMaintenance(sheet)
         y = y + 374
     end
 
-    if can(Priv.ECONOMY_ADJUST) then
-        y = addCategory(content, "Economy adjustment", y + 10)
+    if Shared.can(Priv.ECONOMY_ADJUST) then
+        y = Shared.addCategory(content, "Economy adjustment", y + 10)
         local characterEntry = UI.TextEntry(content)
         characterEntry:SetPos(12, y)
         characterEntry:SetSize(300, 26)
@@ -236,8 +257,8 @@ function buildMaintenance(sheet)
         y = y + 92
     end
 
-    if can(Priv.POLICE_MANAGE) then
-        y = addCategory(content, "Police release", y + 10)
+    if Shared.can(Priv.POLICE_MANAGE) then
+        y = Shared.addCategory(content, "Police release", y + 10)
         local characterEntry = UI.TextEntry(content)
         characterEntry:SetPos(12, y)
         characterEntry:SetSize(300, 26)
@@ -265,8 +286,8 @@ function buildMaintenance(sheet)
         y = y + 92
     end
 
-    if can(Priv.PROPERTIES_MANAGE) then
-        y = addCategory(content, "Property release", y + 10)
+    if Shared.can(Priv.PROPERTIES_MANAGE) then
+        y = Shared.addCategory(content, "Property release", y + 10)
         local propertyEntry = UI.TextEntry(content)
         propertyEntry:SetPos(12, y)
         propertyEntry:SetSize(300, 26)
@@ -286,8 +307,8 @@ function buildMaintenance(sheet)
         y = y + 40
     end
 
-    if can(Priv.PANEL_VIEW) then
-        y = addCategory(content, "Diagnostics report", y + 10)
+    if Shared.can(Priv.PANEL_VIEW) then
+        y = Shared.addCategory(content, "Diagnostics report", y + 10)
         local reportButton = UI.Button(content, "Export diagnostics report", function()
             Core.Request("admin.report", {}, function(result)
                 if not IsValid(reportButton) then return end
@@ -314,74 +335,78 @@ function buildMaintenance(sheet)
     content:SetTall(y + 20)
 end
 
-buildPanel = function()
-    if IsValid(Admin.frame) then Admin.frame:Remove() end
-    Admin.fieldErrorRefreshers = {}
-    Admin.refreshDiff = nil
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function buildPanel()
+    if IsValid(Shared.Admin.frame) then Shared.Admin.frame:Remove() end
+    Shared.Admin.fieldErrorRefreshers = {}
+    Shared.Admin.refreshDiff = nil
 
     local frame = UI.CreateFrame("LifeRP Administration", 1000, 700)
-    Admin.frame = frame
+    Shared.Admin.frame = frame
     frame.OnRemove = function(self)
-        if Admin.frame == self then Admin.frame = nil end
+        if Shared.Admin.frame == self then Shared.Admin.frame = nil end
     end
 
     local headerPanel = UI.Panel(frame, 12, 40, frame:GetWide() - 24, 36)
 
     local cami = UI.Label(headerPanel, string.format("Revision %d  /  %s  /  Permissions checked on every action",
-        Admin.revision, Admin.draftId and "Saved draft loaded" or "Published configuration"), "LifeRP.Small", UI.Theme.muted)
+        Shared.Admin.revision, Shared.Admin.draftId and "Saved draft loaded" or "Published configuration"), "LifeRP.Small", UI.Theme.muted)
     cami:SetPos(8, 8)
     cami:SetSize(headerPanel:GetWide() - 210, 20)
     cami.Think = function(self)
-        local errors = U.Count(Admin.invalid)
-        self:SetText(string.format("Revision %d | %s%s", Admin.revision,
-            Admin.draftId and "Draft saved" or "Draft not saved", errors > 0 and (" | " .. errors .. " invalid fields") or ""))
+        local errors = U.Count(Shared.Admin.invalid)
+        self:SetText(string.format("Revision %d | %s%s", Shared.Admin.revision,
+            Shared.Admin.draftId and "Draft saved" or "Draft not saved", errors > 0 and (" | " .. errors .. " invalid fields") or ""))
     end
     local mode = UI.ComboBox(headerPanel)
     mode:SetPos(headerPanel:GetWide() - 188, 4)
     mode:SetSize(180, 28)
     mode:AddChoice("Simple", "simple")
     mode:AddChoice("Advanced", "advanced")
-    mode:SetValue(Admin.mode == "simple" and "Simple" or "Advanced")
+    mode:SetValue(Shared.Admin.mode == "simple" and "Simple" or "Advanced")
     mode.OnSelect = function(_, _, _, selected)
         if selected ~= "simple" and selected ~= "advanced" then return end
-        Admin.mode = selected
+        Shared.Admin.mode = selected
         cookie.Set("liferp.admin.editor", selected)
-        buildPanel()
+        Shared.buildPanel()
     end
 
     local sheet = UI.CreateTabs(frame, frame:GetWide() - 24, frame:GetTall() - 140)
     sheet:SetPos(12, 84)
     sheet.OnTabChanged = function(tab)
         for _, item in ipairs(sheet.Items) do
-            if item.Tab == tab then Admin.tab = item.Name end
+            if item.Tab == tab then Shared.Admin.tab = item.Name end
         end
     end
-    local previousTab = Admin.tab
+    local previousTab = Shared.Admin.tab
 
-    if can(Priv.CONFIG_VIEW) and Admin.payload then
-        buildSettings(sheet)
-        if Admin.mode == "advanced" then buildCatalog(sheet) end
-        buildPocketTab(sheet)
-        buildHistory(sheet)
+    if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then
+        Shared.buildSettings(sheet)
+        if Shared.Admin.mode == "advanced" then Shared.buildCatalog(sheet) end
+        Shared.buildPocketTab(sheet)
+        Shared.buildHistory(sheet)
     end
-    if can(Priv.PANEL_VIEW) then buildModules(sheet) end
-    if can(Priv.INVENTORY_INSPECT) or can(Priv.INVENTORY_REPAIR) or can(Priv.ECONOMY_ADJUST)
-        or can(Priv.POLICE_MANAGE) or can(Priv.PROPERTIES_MANAGE) then
+    if Shared.can(Priv.PANEL_VIEW) then Shared.buildModules(sheet) end
+    if Shared.can(Priv.INVENTORY_INSPECT) or Shared.can(Priv.INVENTORY_REPAIR) or Shared.can(Priv.ECONOMY_ADJUST)
+        or Shared.can(Priv.POLICE_MANAGE) or Shared.can(Priv.PROPERTIES_MANAGE) then
         buildMaintenance(sheet)
     end
-    if can(Priv.AUDIT_VIEW) then buildAudit(sheet) end
-    if can(Priv.CONFIG_EDIT) then buildCollection(sheet) end
-    if can(Priv.CONFIG_EDIT) then buildBuyers(sheet) end
-    if can(Priv.CONFIG_EDIT) then buildBuilderRemoval(sheet) end
-    if can(Priv.CONFIG_EDIT) then buildZones(sheet) end
-    if can(Priv.CONFIG_EDIT) then buildClandestineAdmin(sheet) end
+    if Shared.can(Priv.AUDIT_VIEW) then Shared.buildAudit(sheet) end
+    if Shared.can(Priv.CONFIG_EDIT) then Shared.buildCollection(sheet) end
+    if Shared.can(Priv.CONFIG_EDIT) then Shared.buildBuyers(sheet) end
+    if Shared.can(Priv.CONFIG_EDIT) then Shared.buildBuilderRemoval(sheet) end
+    if Shared.can(Priv.CONFIG_EDIT) then Shared.buildZones(sheet) end
+    if Shared.can(Priv.CONFIG_EDIT) then Shared.buildClandestineAdmin(sheet) end
     for _, item in ipairs(sheet.Items) do
         if item.Name == previousTab then sheet:SetActiveTab(item.Tab) end
     end
 
     local footerIndex = 0
-    local footerCount = 2 + (can(Priv.CONFIG_EDIT) and 2 or 0) + (can(Priv.CONFIG_PUBLISH) and 1 or 0)
-        + (can(Priv.CONFIG_VIEW) and 1 or 0) + (can(Priv.CONFIG_IMPORT) and 1 or 0)
+    local footerCount = 2 + (Shared.can(Priv.CONFIG_EDIT) and 2 or 0) + (Shared.can(Priv.CONFIG_PUBLISH) and 1 or 0)
+        + (Shared.can(Priv.CONFIG_VIEW) and 1 or 0) + (Shared.can(Priv.CONFIG_IMPORT) and 1 or 0)
     local function footerButton(text, x, callback, enabled)
         local button = UI.Button(frame, text, callback,
             text == "Publish" and "primary" or (text == "Discard" and "danger" or nil))
@@ -390,28 +415,35 @@ buildPanel = function()
         button:SetSize(width - 8, 32)
         footerIndex = footerIndex + 1
         if text == "Publish" then
-            button.Think = function(self) self:SetEnabled(Admin.draftId ~= nil and next(Admin.invalid) == nil) end
+            button.Think = function(self) self:SetEnabled(Shared.Admin.draftId ~= nil and next(Shared.Admin.invalid) == nil) end
         end
         if enabled == false then button:SetEnabled(false) end
         return button
     end
 
-    if can(Priv.CONFIG_EDIT) then
-        footerButton("Save draft", 18, saveDraft)
+    if Shared.can(Priv.CONFIG_EDIT) then
+        footerButton("Save draft", 18, Shared.saveDraft)
     end
-    if can(Priv.CONFIG_PUBLISH) then
-        footerButton("Publish", 146, publishDraft)
+    if Shared.can(Priv.CONFIG_PUBLISH) then
+        footerButton("Publish", 146, Shared.publishDraft)
     end
-    if can(Priv.CONFIG_EDIT) then
-        footerButton("Discard", 274, discardDraft)
+    if Shared.can(Priv.CONFIG_EDIT) then
+        footerButton("Discard", 274, Shared.discardDraft)
     end
-    if can(Priv.CONFIG_VIEW) then
-        footerButton("Export", 402, exportConfig)
+    if Shared.can(Priv.CONFIG_VIEW) then
+        footerButton("Export", 402, Shared.exportConfig)
     end
-    if can(Priv.CONFIG_IMPORT) then
-        footerButton("Import", 530, openImport)
+    if Shared.can(Priv.CONFIG_IMPORT) then
+        footerButton("Import", 530, Shared.openImport)
     end
     footerButton("Reload", 658, function() UI.OpenAdminPanel(true) end)
     footerButton("Close", 850, function() frame:Remove() end)
 end
 
+Shared.buildPanel = buildPanel
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Maintenance.Start(function(ctx)
+end)

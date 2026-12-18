@@ -3,30 +3,51 @@
 -- Admin panel shell: data loading steps and open entry point.
 -- =========================================================================================================
 
-function loadPanelData()
-    Admin.invalid = {}
-    Admin.fieldErrorRefreshers = {}
-    Admin.refreshDiff = nil
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Panel = LifeRP.Core.Extend("admin_panel").To("panel")
+local Shared = Panel.Category().Shared
+local Priv = Enums.Privilege
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function loadPanelData()
+    Shared.Admin.invalid = {}
+    Shared.Admin.fieldErrorRefreshers = {}
+    Shared.Admin.refreshDiff = nil
     local steps = {}
 
-    if can(Priv.CONFIG_VIEW) then
+    if Shared.can(Priv.CONFIG_VIEW) then
         table.insert(steps, function(nextStep)
             Core.Request("config.panel", {}, function(result)
                 if result.ok then
-                    Admin.revision = tonumber(result.data.revision) or 0
-                    Admin.activePayload = U.Copy(result.data.payload)
-                    Admin.payload = U.Copy(result.data.payload)
-                    Admin.draftId = nil
+                    Shared.Admin.revision = tonumber(result.data.revision) or 0
+                    Shared.Admin.activePayload = U.Copy(result.data.payload)
+                    Shared.Admin.payload = U.Copy(result.data.payload)
+                    Shared.Admin.draftId = nil
                     local draft = result.data.draft
                     if draft and type(draft.payload) == "table" then
-                        Admin.payload = U.Copy(draft.payload)
-                        if tonumber(draft.baseRevision) == Admin.revision then
-                            Admin.draftId = draft.id
+                        Shared.Admin.payload = U.Copy(draft.payload)
+                        if tonumber(draft.baseRevision) == Shared.Admin.revision then
+                            Shared.Admin.draftId = draft.id
                             UI.Notify("Loaded the saved configuration draft.", "info")
                         else
-                            Admin.draftId = nil
+                            Shared.Admin.draftId = nil
                             UI.Notify(string.format("A stale draft based on revision %s was loaded for review; active revision is %s. Save a new draft before publishing.",
-                                tostring(draft.baseRevision), tostring(Admin.revision)), "warning")
+                                tostring(draft.baseRevision), tostring(Shared.Admin.revision)), "warning")
                         end
                     end
                 else
@@ -38,16 +59,16 @@ function loadPanelData()
 
         table.insert(steps, function(nextStep)
             Core.Request("config.history", {}, function(result)
-                if result.ok then Admin.history = result.data end
+                if result.ok then Shared.Admin.history = result.data end
                 nextStep()
             end)
         end)
     end
 
-    if can(Priv.AUDIT_VIEW) then
+    if Shared.can(Priv.AUDIT_VIEW) then
         table.insert(steps, function(nextStep)
             Core.Request("admin.audit", { limit = 50 }, function(result)
-                if result.ok then Admin.audit = result.data end
+                if result.ok then Shared.Admin.audit = result.data end
                 nextStep()
             end)
         end)
@@ -55,7 +76,7 @@ function loadPanelData()
 
     table.insert(steps, function(nextStep)
         Core.Request("admin.health", {}, function(result)
-            if result.ok then Admin.health = result.data end
+            if result.ok then Shared.Admin.health = result.data end
             nextStep()
         end)
     end)
@@ -65,16 +86,20 @@ function loadPanelData()
         if step then
             step(nextStep)
         else
-            buildPanel()
+            Shared.buildPanel()
         end
     end
     nextStep()
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
 function UI.OpenAdminPanel(force)
-    if IsValid(Admin.frame) and not force then
-        Admin.frame:MakePopup()
-        Admin.frame:Center()
+    if IsValid(Shared.Admin.frame) and not force then
+        Shared.Admin.frame:MakePopup()
+        Shared.Admin.frame:Center()
         return
     end
 
@@ -83,8 +108,15 @@ function UI.OpenAdminPanel(force)
             UI.Notify(result.error.message or "You are not allowed to open the administration panel.", "error")
             return
         end
-        Admin.caps = result.data.privileges or {}
-        Admin.cami = result.data.cami == true
+        Shared.Admin.caps = result.data.privileges or {}
+        Shared.Admin.cami = result.data.cami == true
         loadPanelData()
     end)
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Panel.Start(function(ctx)
+end)

@@ -3,50 +3,21 @@
 -- Registrable HUD style catalog. UI draws decor behind the style panel veil.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
-LifeRP.UI = LifeRP.UI or {}
-
 -- =========================================================================================================
 -- Imports
 -- =========================================================================================================
 
-local Core = LifeRP.Core
-local Enums = LifeRP.Enums
 
 -- =========================================================================================================
--- Registry
+-- Constants
 -- =========================================================================================================
+
+local HudStyles = LifeRP.Core.Extend("hud_styles")
+local Shared = HudStyles.Shared
 
 local SERVICE = {}
 local STYLES = {}
 local BY_KEY = {}
-
-SERVICE.Register = function(id, spec)
-    if type(id) ~= "string" or id == "" or type(spec) ~= "table" then return false end
-    if type(spec.panel) ~= "table" or type(spec.border) ~= "table" or type(spec.text) ~= "table" then
-        return false
-    end
-    spec.id = id
-    if BY_KEY[id] then
-        for i, existing in ipairs(STYLES) do
-            if existing.id == id then STYLES[i] = spec break end
-        end
-    else
-        STYLES[#STYLES + 1] = spec
-    end
-    BY_KEY[id] = spec
-    return true
-end
-
-SERVICE.Get = function(id)
-    return BY_KEY[id] or BY_KEY.neutral or STYLES[1]
-end
-
-SERVICE.List = function()
-    local ids = {}
-    for i, spec in ipairs(STYLES) do ids[i] = spec.id end
-    return ids
-end
 
 -- =========================================================================================================
 -- Helpers
@@ -61,10 +32,7 @@ local function hash01(n)
     return v - math.floor(v)
 end
 
--- =========================================================================================================
 -- Decor. drawBack runs behind the translucent panel color; drawFront runs on
--- the panel but outside text rows. Keep alphas low so data stays readable.
--- =========================================================================================================
 
 local function synthwaveBack(p, x, y, w, h, u)
     local t = CurTime()
@@ -142,9 +110,38 @@ local function neutralFront(p, x, y, w, h, u)
     surface.DrawRect(x, y, w, 2)
 end
 
+-- Built-in styles. Other client files may register more via Service("hud_styles").Register(id, spec).
+
 -- =========================================================================================================
--- Built-in styles. Other client files may register more via Service("HUDStyles").Register(id, spec).
+-- Main logic
 -- =========================================================================================================
+
+SERVICE.Register = function(id, spec)
+    if type(id) ~= "string" or id == "" or type(spec) ~= "table" then return false end
+    if type(spec.panel) ~= "table" or type(spec.border) ~= "table" or type(spec.text) ~= "table" then
+        return false
+    end
+    spec.id = id
+    if BY_KEY[id] then
+        for i, existing in ipairs(STYLES) do
+            if existing.id == id then STYLES[i] = spec break end
+        end
+    else
+        STYLES[#STYLES + 1] = spec
+    end
+    BY_KEY[id] = spec
+    return true
+end
+
+SERVICE.Get = function(id)
+    return BY_KEY[id] or BY_KEY.neutral or STYLES[1]
+end
+
+SERVICE.List = function()
+    local ids = {}
+    for i, spec in ipairs(STYLES) do ids[i] = spec.id end
+    return ids
+end
 
 local BUILTINS = {
     {
@@ -183,23 +180,18 @@ local BUILTINS = {
 }
 
 -- =========================================================================================================
--- Module
+-- Registration
 -- =========================================================================================================
 
-LifeRP.Core.Module("HUDStyles", {
-    version = "0.1.0",
-    realm = Enums.Realm.CLIENT,
-    dependencies = {},
-    api = { "Register", "Get", "List" },
-    rawApi = { "Register", "Get", "List" },
-    reload = "client/hud_styles.lua",
-    description = "Registrable HUD style catalog: palettes and animated panel decor.",
+HudStyles.RawApi("Register")
+HudStyles.Api("Register", SERVICE.Register)
+HudStyles.RawApi("Get")
+HudStyles.Api("Get", SERVICE.Get)
+HudStyles.RawApi("List")
+HudStyles.Api("List", SERVICE.List)
 
-    init = function(ctx)
-        for _, name in ipairs({ "Register", "Get", "List" }) do
-            ctx.Api[name] = SERVICE[name]
-        end
-        ctx.SetService(SERVICE)
-        for _, spec in ipairs(BUILTINS) do SERVICE.Register(spec.id, spec) end
-    end,
-})
+HudStyles.Init(function(ctx)
+    ctx.SetService(SERVICE)
+    LifeRP.HUDStyles = SERVICE
+    for _, spec in ipairs(BUILTINS) do SERVICE.Register(spec.id, spec) end
+end)

@@ -3,10 +3,30 @@
 -- Inventory layout: container grids, inspector and equipment list.
 -- =========================================================================================================
 
-function buildContainerSection(content, container, x, y, cell, readOnly)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Layout = LifeRP.Core.Extend("inventory_panel").To("layout")
+local Shared = Layout.Category().Shared
+
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function buildContainerSection(content, container, x, y, cell, readOnly)
     local gridW, gridH = container.cols * cell, container.rows * cell
     local used = 0
-    for _, item in ipairs(Inv.snapshot.items or {}) do
+    for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
         if item.location == "grid" and item.containerId == container.id then
             used = used + (item.width or 1) * (item.height or 1)
         end
@@ -24,7 +44,7 @@ function buildContainerSection(content, container, x, y, cell, readOnly)
     local grid = vgui.Create("DPanel", content)
     grid:SetPos(x, y + 28)
     grid:SetSize(gridW, gridH)
-    Inv.gridPanels[grid] = true
+    Shared.Inv.gridPanels[grid] = true
     grid.Paint = function(_, w, h)
         surface.SetDrawColor(readOnly and UI.Theme.background or UI.Theme.panel)
         surface.DrawRect(0, 0, w, h)
@@ -33,13 +53,13 @@ function buildContainerSection(content, container, x, y, cell, readOnly)
         for cy = 1, container.rows - 1 do surface.DrawLine(0, cy * cell, w, cy * cell) end
         surface.DrawOutlinedRect(0, 0, w, h, 1)
         -- Source footprint while dragging, and the drop preview in this grid.
-        if Inv.drag then
-            local target = Inv.drag.target
+        if Shared.Inv.drag then
+            local target = Shared.Inv.drag.target
             if target and target.containerId == container.id then
                 surface.SetDrawColor(target.valid and Color(120, 200, 120, 110) or Color(220, 90, 90, 110))
                 surface.DrawRect(target.x * cell + 1, target.y * cell + 1, target.w * cell - 2, target.h * cell - 2)
             end
-            local source = Inv.drag.source
+            local source = Shared.Inv.drag.source
             if source.containerId == container.id and source.x ~= nil then
                 surface.SetDrawColor(UI.Theme.accent)
                 surface.DrawOutlinedRect(source.x * cell + 1, source.y * cell + 1,
@@ -47,24 +67,23 @@ function buildContainerSection(content, container, x, y, cell, readOnly)
             end
         end
     end
-    Inv.grids[#Inv.grids + 1] = {
+    Shared.Inv.grids[#Shared.Inv.grids + 1] = {
         id = container.id, panel = grid, cell = cell,
         cols = container.cols, rows = container.rows, readOnly = readOnly,
     }
-    for _, item in ipairs(Inv.snapshot.items or {}) do
+    for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
         if item.location == "grid" and item.containerId == container.id and item.x and item.y then
-            makeItemButton(grid, item, item.x * cell + 1, item.y * cell + 1,
+            Shared.makeItemButton(grid, item, item.x * cell + 1, item.y * cell + 1,
                 item.width * cell - 2, item.height * cell - 2, readOnly)
         end
     end
     return 28 + gridH + 10
 end
-
-function buildInspector(content, x, y, width)
-    local chosen = selectedItem()
+local function buildInspector(content, x, y, width)
+    local chosen = Shared.selectedItem()
     local accent = chosen and UI.ItemColor(chosen.category) or UI.Theme.border
     local panel = UI.Panel(content, x, y, width, 208, accent)
-    Inv.inspectorPanel = panel
+    Shared.Inv.inspectorPanel = panel
     UI.ModelIcon(panel, chosen and chosen.model, 12, 30, 88)
     local name = UI.Label(panel, chosen and chosen.name or "Select an item", "LifeRP.Subtitle")
     name:SetPos(110, 12)
@@ -72,7 +91,7 @@ function buildInspector(content, x, y, width)
     local meta = "Nothing selected."
     if chosen then
         local where = chosen.location == "equipment" and "Equipped"
-            or ((containerById(Inv.snapshot, chosen.containerId) or {}).label or "Stored")
+            or ((Shared.containerById(Shared.Inv.snapshot, chosen.containerId) or {}).label or "Stored")
         meta = string.format("%s · %dx%d · x%d · %s", chosen.category or "?", chosen.width or 1,
             chosen.height or 1, chosen.quantity or 1, where)
     end
@@ -91,12 +110,12 @@ function buildInspector(content, x, y, width)
     if chosen then
         local itemId = chosen.id
         local inCarried = chosen.location == "grid"
-            and containerById(Inv.snapshot, chosen.containerId) ~= nil
+            and Shared.containerById(Shared.Inv.snapshot, chosen.containerId) ~= nil
         local bx, by = 12, 168
         if inCarried and chosen.usable == "heal" then
             local use = UI.Button(panel, "Use", function()
                 Core.Request("inventory.use", { itemId = itemId, requestId = UI.RequestId() }, function(result)
-                    afterOperation(result, "Item used.")
+                    Shared.afterOperation(result, "Item used.")
                 end)
             end, "primary")
             use:SetPos(bx, by)
@@ -106,7 +125,7 @@ function buildInspector(content, x, y, width)
             local label = (chosen.containerCols or 0) > 0 and not chosen.weaponClass and "Wear" or "Equip"
             local equip = UI.Button(panel, label, function()
                 Core.Request("inventory.equip", { itemId = itemId, requestId = UI.RequestId() }, function(result)
-                    afterOperation(result, "Item equipped.")
+                    Shared.afterOperation(result, "Item equipped.")
                 end)
             end, "primary")
             equip:SetPos(bx, by)
@@ -115,7 +134,7 @@ function buildInspector(content, x, y, width)
         elseif chosen.location == "equipment" and chosen.definitionId ~= "pocket" then
             local unequip = UI.Button(panel, "Unequip", function()
                 Core.Request("inventory.unequip", { itemId = itemId, requestId = UI.RequestId() }, function(result)
-                    afterOperation(result, "Item unequipped.")
+                    Shared.afterOperation(result, "Item unequipped.")
                 end)
             end, "primary")
             unequip:SetPos(bx, by)
@@ -124,8 +143,8 @@ function buildInspector(content, x, y, width)
         end
         if inCarried and chosen.width ~= chosen.height then
             local rotate = UI.Button(panel, "Rotate", function()
-                local item = selectedItem(itemId)
-                if item then rotateItem(item) end
+                local item = Shared.selectedItem(itemId)
+                if item then Shared.rotateItem(item) end
             end)
             rotate:SetPos(bx, by)
             rotate:SetSize(84, 32)
@@ -134,9 +153,9 @@ function buildInspector(content, x, y, width)
         if chosen.definitionId ~= "pocket" and (inCarried or chosen.location == "equipment") then
             local drop = UI.Button(panel, "Drop", function()
                 Core.Request("inventory.drop", {
-                    itemId = itemId, quantity = (selectedItem(itemId) or {}).quantity or 1,
+                    itemId = itemId, quantity = (Shared.selectedItem(itemId) or {}).quantity or 1,
                     requestId = UI.RequestId(),
-                }, function(result) afterOperation(result, "Item dropped.") end)
+                }, function(result) Shared.afterOperation(result, "Item dropped.") end)
             end, "danger")
             drop:SetPos(bx, by)
             drop:SetSize(84, 32)
@@ -144,26 +163,25 @@ function buildInspector(content, x, y, width)
     end
     return 208
 end
-
-function buildEquipment(content, x, y, width)
-    local equipment = Inv.snapshot.equipment or {}
+local function buildEquipment(content, x, y, width)
+    local equipment = Shared.Inv.snapshot.equipment or {}
     local height = 34 + math.max(1, #equipment) * 38 + 8
     local panel = UI.Panel(content, x, y, width, height)
-    Inv.equipmentPanel = panel
+    Shared.Inv.equipmentPanel = panel
     local title = UI.Label(panel, "Equipped", "LifeRP.Subtitle")
     title:SetPos(8, 6)
     title:SetSize(width - 16, 22)
     for index, item in ipairs(equipment) do
         local row = UI.Button(panel, U.Truncate(item.name or "?", 36), function() end)
-        Inv.clickSelect[row] = item.id
+        Shared.Inv.clickSelect[row] = item.id
         row:SetPos(8, 32 + (index - 1) * 38)
         row:SetSize(width - 16, 32)
-        row.LifeRPActive = Inv.selectedId == item.id
+        row.LifeRPActive = Shared.Inv.selectedId == item.id
         row.DoRightClick = function()
             local mx, my = row:LocalToScreen(row:GetWide(), 0)
-            Inv.selectedId = item.id
+            Shared.Inv.selectedId = item.id
             UI.BuildInventory()
-            showItemMenu(item, mx, my)
+            Shared.showItemMenu(item, mx, my)
         end
     end
     if #equipment == 0 then
@@ -174,20 +192,24 @@ function buildEquipment(content, x, y, width)
     return height
 end
 
-function UI.BuildInventory()
-    if not Inv.snapshot or not IsValid(Inv.scroll) then return end
-    cancelDrag()
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 
-    local snapshot = Inv.snapshot
-    local containers = containersOf(snapshot)
+function UI.BuildInventory()
+    if not Shared.Inv.snapshot or not IsValid(Shared.Inv.scroll) then return end
+    Shared.cancelDrag()
+
+    local snapshot = Shared.Inv.snapshot
+    local containers = Shared.containersOf(snapshot)
     if #containers == 0 then
         UI.Notify("The character has no containers.", "error")
         return
     end
 
-    local scroll = Inv.scroll
+    local scroll = Shared.Inv.scroll
     local scrollPosition = scroll:GetVBar():GetScroll()
-    if IsValid(Inv.content) then Inv.content:Remove() end
+    if IsValid(Shared.Inv.content) then Shared.Inv.content:Remove() end
 
     local availW = scroll:GetWide() - 16
     local detailsW = 300
@@ -210,20 +232,20 @@ function UI.BuildInventory()
 
     local cellCap = ScrH() >= 900 and 80 or 64
     local cell = math.Clamp(math.floor(leftAvail / maxCols), 34, cellCap)
-    Inv.cell = cell
-    Inv.grids = {}
-    Inv.buttons = {}
-    Inv.clickSelect = {}
-    Inv.gridPanels = {}
-    Inv.pressClick = nil
-    Inv.pressEmpty = false
+    Shared.Inv.cell = cell
+    Shared.Inv.grids = {}
+    Shared.Inv.buttons = {}
+    Shared.Inv.clickSelect = {}
+    Shared.Inv.gridPanels = {}
+    Shared.Inv.pressClick = nil
+    Shared.Inv.pressEmpty = false
 
     local gridW = maxCols * cell
     local leftX = math.max(4, math.floor((availW - (stacked and gridW or gridW + gap + detailsW)) / 2))
     local rightX = stacked and leftX or leftX + gridW + gap
 
     local content = vgui.Create("DPanel", scroll)
-    Inv.content = content
+    Shared.Inv.content = content
     scroll:AddItem(content)
     content.Paint = function() end
 
@@ -278,3 +300,9 @@ function UI.BuildInventory()
     scroll:GetVBar():SetScroll(scrollPosition)
 end
 
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Layout.Start(function(ctx)
+end)

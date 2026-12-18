@@ -3,21 +3,20 @@
 -- Read-only public configuration cache. Clients never publish or validate authority.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
-LifeRP.Internal = LifeRP.Internal or {}
-
 -- =========================================================================================================
 -- Imports
 -- =========================================================================================================
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
-local Enums = LifeRP.Enums
 local Schema = LifeRP.ConfigSchema
 
 -- =========================================================================================================
 -- Constants
 -- =========================================================================================================
+
+local Config = LifeRP.Core.Extend("config")
+local Shared = Config.Shared
 
 local CONFIG = {}
 local state = {
@@ -47,7 +46,7 @@ local function apply(data)
 end
 
 -- =========================================================================================================
--- Public API
+-- Main logic
 -- =========================================================================================================
 
 function CONFIG.Get(key)
@@ -79,35 +78,33 @@ function CONFIG.OnChange(ownerId, fn)
 end
 
 -- =========================================================================================================
--- Module
+-- Registration
 -- =========================================================================================================
 
-LifeRP.Core.Module("Config", {
-    version = "0.1.0",
-    realm = Enums.Realm.CLIENT,
-    api = { "Get", "GetPublic", "GetRevision", "OnChange" },
-    rawApi = { "Get", "GetPublic", "GetRevision", "OnChange" },
-    description = "Client cache for public configuration.",
+Config.RawApi("Get")
+Config.Api("Get", CONFIG.Get)
+Config.RawApi("GetPublic")
+Config.Api("GetPublic", CONFIG.GetPublic)
+Config.RawApi("GetRevision")
+Config.Api("GetRevision", CONFIG.GetRevision)
+Config.RawApi("OnChange")
+Config.Api("OnChange", CONFIG.OnChange)
 
-    init = function(ctx)
-        ctx.Api.Get = CONFIG.Get
-        ctx.Api.GetPublic = CONFIG.GetPublic
-        ctx.Api.GetRevision = CONFIG.GetRevision
-        ctx.Api.OnChange = CONFIG.OnChange
-    end,
+Config.Init(function(ctx)
+    ctx.SetService(CONFIG)
+end)
 
-    start = function(ctx)
-        ctx.OnPush("config.sync", function(data) apply(data) end)
+Config.Start(function(ctx)
+    Config.OnPush("config.sync", function(data) apply(data) end)
 
-        local function request()
-            Core.Request("config.public", {}, function(result)
-                if result.ok then
-                    apply(result.data)
-                else
-                    timer.Simple(5, request)
-                end
-            end)
-        end
-        request()
-    end,
-})
+    local function request()
+        Core.Request("config.public", {}, function(result)
+            if result.ok then
+                apply(result.data)
+            else
+                Config.TimerSimple(5, request)
+            end
+        end)
+    end
+    request()
+end)

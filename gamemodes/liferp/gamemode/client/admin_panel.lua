@@ -1,20 +1,30 @@
 -- =========================================================================================================
--- LifeRP / client/admin_panel/context.lua
--- CAMI-gated configuration, revisions, modules, audit and maintenance panel.
+-- LifeRP / client/admin_panel.lua
+-- Admin panel category root: shared draft state and field helpers for the administration tabs.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
 LifeRP.UI = LifeRP.UI or {}
+local UI = LifeRP.UI
+local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
-Core = LifeRP.Core
-UI = LifeRP.UI
-U = LifeRP.Internal.Util
-Enums = LifeRP.Enums
-Schema = LifeRP.ConfigSchema
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
 
-Priv = Enums.Privilege
+local AdminPanel = LifeRP.Core.Extend("admin_panel")
+local Shared = AdminPanel.Shared
 
-Admin = {
+local Priv = Enums.Privilege
+
+
+
+
+Shared.Admin = Shared.Admin or {
     frame = nil,
     caps = {},
     cami = false,
@@ -28,24 +38,28 @@ Admin = {
     importFrame = nil,
     mode = cookie.GetString("liferp.admin.editor", "simple"),
 }
-if Admin.mode ~= "advanced" then Admin.mode = "simple" end
+if Shared.Admin.mode ~= "advanced" then Shared.Admin.mode = "simple" end
 
-function can(privilege)
-    return Admin.caps[privilege] == true
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function can(privilege)
+    return Shared.Admin.caps[privilege] == true
 end
 
-function markInvalid(key, valid, reason)
-    Admin.draftId = nil
+local function markInvalid(key, valid, reason)
+    Shared.Admin.draftId = nil
     if valid then
-        Admin.invalid[key] = nil
+        Shared.Admin.invalid[key] = nil
     else
-        Admin.invalid[key] = reason or "Invalid value."
+        Shared.Admin.invalid[key] = reason or "Invalid value."
     end
-    if Admin.refreshFieldErrors then Admin.refreshFieldErrors() end
-    if Admin.refreshDiff then Admin.refreshDiff() end
+    if Shared.Admin.refreshFieldErrors then Shared.Admin.refreshFieldErrors() end
+    if Shared.Admin.refreshDiff then Shared.Admin.refreshDiff() end
 end
 
-function createContent(scroll, width, height)
+local function createContent(scroll, width, height)
     width = scroll.ContentWidth or width
     local content = vgui.Create("DPanel", scroll)
     content:SetSize(width, height)
@@ -55,7 +69,7 @@ function createContent(scroll, width, height)
     return content
 end
 
-function addCategory(content, text, y)
+local function addCategory(content, text, y)
     local panel = UI.Panel(content, 4, y, content:GetWide() - 8, 30)
     local label = UI.Label(panel, text, "LifeRP.Subtitle", UI.Theme.text)
     label:SetPos(8, 4)
@@ -63,11 +77,11 @@ function addCategory(content, text, y)
     return y + 38
 end
 
-function addField(content, definition, y)
-    local simple = Admin.mode == "simple"
+local function addField(content, definition, y)
+    local simple = Shared.Admin.mode == "simple"
     local editor = definition.editor or {}
     local choices = editor.presets
-    local value = U.GetPath(Admin.payload, definition.key)
+    local value = U.GetPath(Shared.Admin.payload, definition.key)
     if value == nil then value = definition.default end
     if definition.type == "bool" then choices = { { "Enabled", true }, { "Disabled", false } } end
     if definition.type == "enum" then
@@ -76,7 +90,7 @@ function addField(content, definition, y)
     end
     if definition.key == "general.default_job" then
         choices = {}
-        for _, job in ipairs(Admin.payload.jobs or {}) do choices[#choices + 1] = { job.name, job.id } end
+        for _, job in ipairs(Shared.Admin.payload.jobs or {}) do choices[#choices + 1] = { job.name, job.id } end
     end
     if simple and not choices then return y end
     local multiline = not simple and (definition.type == "text" or definition.type == "stringlist")
@@ -89,17 +103,17 @@ function addField(content, definition, y)
     errorLabel:SetPos(8, multiline and (height - 18) or 32)
     errorLabel:SetSize(row:GetWide() - 16, 18)
     local function refreshError()
-        local reason = Admin.invalid[definition.key]
+        local reason = Shared.Admin.invalid[definition.key]
         errorLabel:SetText(reason and U.Truncate(tostring(reason), 120) or "")
         label:SetTextColor(reason and UI.Theme.danger or UI.Theme.text)
     end
-    Admin.fieldErrorRefreshers = Admin.fieldErrorRefreshers or {}
-    Admin.fieldErrorRefreshers[#Admin.fieldErrorRefreshers + 1] = refreshError
+    Shared.Admin.fieldErrorRefreshers = Shared.Admin.fieldErrorRefreshers or {}
+    Shared.Admin.fieldErrorRefreshers[#Shared.Admin.fieldErrorRefreshers + 1] = refreshError
     refreshError()
     local inputWidth = math.min(300, math.floor(row:GetWide() * 0.45))
     label:SetSize(row:GetWide() - inputWidth - 24, 22)
     local function update(newValue)
-        U.SetPath(Admin.payload, definition.key, U.Copy(newValue))
+        U.SetPath(Shared.Admin.payload, definition.key, U.Copy(newValue))
         markInvalid(definition.key, true)
     end
     local control
@@ -138,7 +152,7 @@ function addField(content, definition, y)
             local valid = U.IsFiniteNumber(number) and number >= definition.min and number <= definition.max
                 and (definition.type ~= "int" or U.IsInteger(number))
             markInvalid(definition.key, valid, definition.label .. ": value outside the allowed range.")
-            if valid then U.SetPath(Admin.payload, definition.key, number) end
+            if valid then U.SetPath(Shared.Admin.payload, definition.key, number) end
         end
     else
         control = UI.TextEntry(row)
@@ -160,20 +174,40 @@ function addField(content, definition, y)
     return y + height + 2
 end
 
-function pocketClasses()
-    Admin.payload.inventory = Admin.payload.inventory or {}
-    local list = Admin.payload.inventory.pocketable_entities
+local function pocketClasses()
+    Shared.Admin.payload.inventory = Shared.Admin.payload.inventory or {}
+    local list = Shared.Admin.payload.inventory.pocketable_entities
     if type(list) ~= "table" then
         list = {}
-        Admin.payload.inventory.pocketable_entities = list
+        Shared.Admin.payload.inventory.pocketable_entities = list
     end
     return list
 end
 
-function itemDefinition(id)
-    for _, item in ipairs(Admin.payload.items or {}) do
+local function itemDefinition(id)
+    for _, item in ipairs(Shared.Admin.payload.items or {}) do
         if item.id == id then return item end
     end
     return nil
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+Shared.can = can
+Shared.markInvalid = markInvalid
+Shared.createContent = createContent
+Shared.addCategory = addCategory
+Shared.addField = addField
+Shared.pocketClasses = pocketClasses
+Shared.itemDefinition = itemDefinition
+Shared.Priv = Priv
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+AdminPanel.Init(function(ctx)
+    ctx.SetService(Shared)
+end)
