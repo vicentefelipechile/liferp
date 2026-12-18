@@ -1,31 +1,59 @@
 -- =========================================================================================================
 -- LifeRP / server/config/drafts.lua
--- Draft lifecycle: panel state, save, publish and discard.
+-- Draft lifecycle for the config category: panel state, save, publish and discard.
+-- =========================================================================================================
+
+-- =========================================================================================================
+-- Imports
 -- =========================================================================================================
 
 local U = LifeRP.Internal.Util
 local Schema = LifeRP.ConfigSchema
-local Internal = LifeRP.Modules.Folder("config")
-local Service = LifeRP.Modules.Table("config", "Service")
-local state = LifeRP.Modules.Table("config", "state")
+local Enums = LifeRP.Enums
+local A = LifeRP.Internal.Admin
 
-function Service.Panel(actor)
-    local draft = Internal.loadDraft(Internal.draftAuthor(actor))
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Drafts = LifeRP.Core.Extend("config").To("drafts")
+local Shared = Drafts.Category().Shared
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function validateOrErr(payload)
+    local ok, normalized, warnings = pcall(Shared.validatePayload, payload, true)
+    if not ok then
+        local thrown = normalized
+        if U.IsThrown(thrown) then return nil, U.Err(thrown.code, thrown.message, thrown.fields) end
+        return nil, U.Err("invalid_config", tostring(thrown))
+    end
+    return normalized, warnings
+end
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function panel(actor)
+    local draft = Shared.loadDraft(Shared.draftAuthor(actor))
     return U.Ok({
-        revision = state.activeRevision,
-        payload = Internal.copy(state.payload),
-        publicPayload = Internal.currentPublic(),
+        revision = Shared.state.activeRevision,
+        payload = Shared.copy(Shared.state.payload),
+        publicPayload = Shared.currentPublic(),
         draft = draft,
         schemaVersion = Schema.version,
-        serverTime = Internal.now(),
+        serverTime = Shared.now(),
     })
 end
 
-function Service.SaveDraft(actor, payload, baseRevision, imported)
-    local author = Internal.draftAuthor(actor)
+local function saveDraft(actor, payload, baseRevision, imported)
+    local author = Shared.draftAuthor(actor)
     baseRevision = U.ToInt(baseRevision, 0, 1000000000)
-    if baseRevision == nil then baseRevision = state.activeRevision end
-    if baseRevision > state.activeRevision then
+    if baseRevision == nil then baseRevision = Shared.state.activeRevision end
+    if baseRevision > Shared.state.activeRevision then
         return U.Err("invalid_base_revision", "The draft base revision is newer than the active revision.")
     end
     if type(payload) ~= "table" then
@@ -45,50 +73,45 @@ function Service.SaveDraft(actor, payload, baseRevision, imported)
         payload = payload.payload
     end
 
-    local ok, normalized, warnings = pcall(validatePayload, payload, true)
-    if not ok then
-        local thrown = normalized
-        if U.IsThrown(thrown) then
-            return U.Err(thrown.code, thrown.message, thrown.fields)
-        end
-        return U.Err("invalid_config", tostring(thrown))
-    end
+    local normalized, warningsOrErr = validateOrErr(payload)
+    if not normalized then return warningsOrErr end
+    local warnings = warningsOrErr
 
-    local draftId = Internal.Storage.GenerateId("draft")
-    Internal.Storage.Transaction(function()
-        Internal.Storage.Query("DELETE FROM liferp_config_drafts WHERE author = " .. Internal.Storage.Escape(author))
-        Internal.Storage.Query(string.format(
+    local draftId = Shared.Storage.GenerateId("draft")
+    Shared.Storage.Transaction(function()
+        Shared.Storage.Query("DELETE FROM liferp_config_drafts WHERE author = " .. Shared.Storage.Escape(author))
+        Shared.Storage.Query(string.format(
             "INSERT INTO liferp_config_drafts(id, author, base_revision, payload, updated_at) VALUES(%s, %s, %d, %s, %d)",
-            Internal.Storage.Escape(draftId), Internal.Storage.Escape(author), baseRevision,
-            Internal.Storage.Escape(Internal.Storage.JsonEncode(normalized)), Internal.now()
+            Shared.Storage.Escape(draftId), Shared.Storage.Escape(author), baseRevision,
+            Shared.Storage.Escape(Shared.Storage.JsonEncode(normalized)), Shared.now()
         ))
     end)
 
     return U.Ok({
         draftId = draftId,
         baseRevision = baseRevision,
-        revision = state.activeRevision,
-        changes = Internal.diff(state.payload, normalized),
+        revision = Shared.state.activeRevision,
+        changes = Shared.diff(Shared.state.payload, normalized),
         warnings = warnings or {},
     })
 end
 
-function Service.Publish(actor, draftId, expectedRevision)
+local function publish(actor, draftId, expectedRevision)
     expectedRevision = U.ToInt(expectedRevision, 0, 1000000000)
     if expectedRevision == nil then
         return U.Err("invalid_request", "Expected revision is required.")
     end
-    if expectedRevision ~= state.activeRevision then
+    if expectedRevision ~= Shared.state.activeRevision then
         return U.Err("revision_conflict", "Another administrator published a different revision.", {
-            { key = "revision", message = "Active revision is now " .. state.activeRevision .. "." },
+            { key = "revision", message = "Active revision is now " .. Shared.state.activeRevision .. "." },
         })
     end
 
-    local author = Internal.draftAuthor(actor)
+    local author = Shared.draftAuthor(actor)
     local draft
     if type(draftId) == "string" and draftId ~= "" then
-        local row = Internal.Storage.Row("SELECT id, author, base_revision, payload FROM liferp_config_drafts WHERE id = "
-            .. Internal.Storage.Escape(draftId))
+        local row = Shared.Storage.Row("SELECT id, author, base_revision, payload FROM liferp_config_drafts WHERE id = "
+            .. Shared.Storage.Escape(draftId))
         if not row then return U.Err("draft_not_found", "The draft no longer exists.") end
         if row.author ~= author then
             return U.Err("not_authorized", "This draft belongs to another administrator.")
@@ -96,68 +119,37 @@ function Service.Publish(actor, draftId, expectedRevision)
         draft = {
             id = row.id,
             baseRevision = tonumber(row.base_revision) or 0,
-            payload = Internal.Storage.JsonDecode(row.payload, nil),
+            payload = Shared.Storage.JsonDecode(row.payload, nil),
         }
     else
-        draft = Internal.loadDraft(author)
+        draft = Shared.loadDraft(author)
     end
     if not draft or type(draft.payload) ~= "table" then
         return U.Err("draft_not_found", "There is no saved draft to publish.")
     end
-    if draft.baseRevision ~= state.activeRevision then
+    if draft.baseRevision ~= Shared.state.activeRevision then
         return U.Err("revision_conflict", "The draft was based on an older revision.", {
-            { key = "revision", message = "Draft base " .. draft.baseRevision .. ", active " .. state.activeRevision .. "." },
+            { key = "revision", message = "Draft base " .. draft.baseRevision .. ", active " .. Shared.state.activeRevision .. "." },
         })
     end
 
-    local ok, normalized, warnings = pcall(validatePayload, draft.payload, true)
-    if not ok then
-        local thrown = normalized
-        if U.IsThrown(thrown) then return U.Err(thrown.code, thrown.message, thrown.fields) end
-        return U.Err("invalid_config", tostring(thrown))
-    end
+    local normalized, warningsOrErr = validateOrErr(draft.payload)
+    if not normalized then return warningsOrErr end
+    local warnings = warningsOrErr
 
-    local previousPayload = state.payload
-    local previousRevision = state.activeRevision
-    local changes = Internal.diff(previousPayload, normalized)
+    local previousRevision = Shared.state.activeRevision
+    local changes = Shared.diff(Shared.state.payload, normalized)
 
-    local revision = Internal.insertRevision("pending", author, state.activeRevision, normalized, "Publish")
-    if not revision then
-        return U.Err("database_error", "Could not create the configuration revision.")
-    end
+    local revision, errResult = Shared.applyRevision(actor, normalized, "Publish", "config.publish", {
+        baseRevision = previousRevision,
+        changes = changes,
+    }, draft.id, {
+        insert = "Could not create the configuration revision.",
+        apply = "A module rejected the configuration; the previous revision remains active.",
+        commit = "Could not activate the revision; the previous revision remains active.",
+    })
+    if not revision then return errResult end
 
-    local failures = Internal.notifyListeners(normalized, previousPayload)
-    if #failures > 0 then
-        Internal.setRevisionStatus(revision, "failed")
-        pcall(notifyListeners, previousPayload, normalized)
-        return U.Err("apply_failed", "A module rejected the configuration; the previous revision remains active.", failures)
-    end
-
-    Internal.setLive(normalized, revision)
-    local commitOk = pcall(function()
-        Internal.Storage.Transaction(function()
-            Internal.Storage.Query("UPDATE liferp_config_revisions SET status = 'superseded' WHERE status = 'active'")
-            Internal.Storage.Query("UPDATE liferp_config_revisions SET status = 'active' WHERE revision = " .. revision)
-            Internal.writeMeta("config.active_revision", tostring(revision))
-            Internal.writeMeta("config.schema_version", tostring(Schema.version))
-            Internal.Storage.Query("DELETE FROM liferp_config_drafts WHERE id = " .. Internal.Storage.Escape(draft.id))
-        end)
-    end)
-
-    if not commitOk then
-        Internal.setRevisionStatus(revision, "failed")
-        Internal.setLive(previousPayload, previousRevision)
-        pcall(notifyListeners, previousPayload, normalized)
-        return U.Err("database_error", "Could not activate the revision; the previous revision remains active.")
-    end
-
-    Internal.broadcast()
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "config.publish", "revision:" .. tostring(revision), {
-            baseRevision = previousRevision,
-            changes = changes,
-        })
-    end
     return U.Ok({
         revision = revision,
         changes = changes,
@@ -165,9 +157,101 @@ function Service.Publish(actor, draftId, expectedRevision)
     })
 end
 
-function Service.DiscardDraft(actor)
-    local author = Internal.draftAuthor(actor)
-    Internal.Storage.Query("DELETE FROM liferp_config_drafts WHERE author = " .. Internal.Storage.Escape(author))
+local function discardDraft(actor)
+    local author = Shared.draftAuthor(actor)
+    Shared.Storage.Query("DELETE FROM liferp_config_drafts WHERE author = " .. Shared.Storage.Escape(author))
     return U.Ok(true)
 end
 
+local function saveDraftApi(actor, payload, baseRevision)
+    if not A.Can(actor, Enums.Privilege.CONFIG_EDIT) then
+        return U.Err("not_authorized", "You are not allowed to edit configuration.")
+    end
+    return U.Try(function() return saveDraft(actor, payload, baseRevision) end)
+end
+
+local function publishApi(actor, draftId, expectedRevision)
+    if not A.Can(actor, Enums.Privilege.CONFIG_PUBLISH) then
+        return U.Err("not_authorized", "You are not allowed to publish configuration.")
+    end
+    return U.Try(function() return publish(actor, draftId, expectedRevision) end)
+end
+
+local function getDraftApi(actor)
+    if not A.Can(actor, Enums.Privilege.CONFIG_VIEW) then
+        return U.Err("not_authorized", "You are not allowed to read configuration drafts.")
+    end
+    return U.Try(function() return U.Ok(Shared.loadDraft(Shared.draftAuthor(actor))) end)
+end
+
+Drafts.Service.Panel = panel
+Drafts.Service.SaveDraft = saveDraft
+Drafts.Service.Publish = publish
+Drafts.Service.DiscardDraft = discardDraft
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Drafts.Api("SaveDraft", saveDraftApi)
+Drafts.Api("Publish", publishApi)
+Drafts.Api("GetDraft", getDraftApi)
+
+Drafts.Start(function()
+    Drafts.Action("config.panel", Shared.action({
+        privilege = Enums.Privilege.CONFIG_VIEW,
+        denied = "You are not allowed to view configuration.",
+        build = function(ply)
+            return panel(ply)
+        end,
+    }), { rate = { max = 4, window = 10 } })
+
+    Drafts.Action("config.saveDraft", Shared.action({
+        privilege = Enums.Privilege.CONFIG_EDIT,
+        denied = "You are not allowed to edit configuration.",
+        handler = function(ply, data)
+            return saveDraft(ply, data.payload, data.baseRevision)
+        end,
+    }), { rate = { max = 6, window = 10 } })
+
+    Drafts.Action("config.capturePosition", Shared.action({
+        privilege = Enums.Privilege.CONFIG_EDIT,
+        handler = function(ply)
+            if not IsValid(ply) or not ply:Alive() then
+                return U.Err("invalid_actor", "A living player is required to capture a position.")
+            end
+            local pos, ang = ply:GetPos(), ply:EyeAngles()
+            return U.Ok({
+                map = game.GetMap(),
+                position = {
+                    pos = { x = pos.x, y = pos.y, z = pos.z },
+                    ang = { p = 0, y = ang.y, r = 0 },
+                },
+            })
+        end,
+    }), { rate = { max = 6, window = 10 } })
+
+    Drafts.Action("config.importDraft", Shared.action({
+        privilege = Enums.Privilege.CONFIG_IMPORT,
+        denied = "You are not allowed to import configuration.",
+        handler = function(ply, data)
+            return saveDraft(ply, data.payload, data.baseRevision, true)
+        end,
+    }), { rate = { max = 3, window = 30 } })
+
+    Drafts.Action("config.publish", Shared.action({
+        privilege = Enums.Privilege.CONFIG_PUBLISH,
+        denied = "You are not allowed to publish configuration.",
+        handler = function(ply, data)
+            return publish(ply, data.draftId, data.expectedRevision)
+        end,
+    }), { rate = { max = 3, window = 10 } })
+
+    Drafts.Action("config.discardDraft", Shared.action({
+        privilege = Enums.Privilege.CONFIG_EDIT,
+        denied = "You are not allowed to edit configuration.",
+        handler = function(ply)
+            return discardDraft(ply)
+        end,
+    }), { rate = { max = 4, window = 10 } })
+end)
