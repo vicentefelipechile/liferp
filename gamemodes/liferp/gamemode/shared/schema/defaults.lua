@@ -132,6 +132,10 @@ local defaults = {
         allow_physgun = true,
         allowed_tools = { "spawner", "paint", "colour", "material", "remover" },
     },
+    dimensions = {
+        enabled = true,
+        max_dimensions = 64,
+    },
     chat = {
         rate_window = 10,
         rate_max = 6,

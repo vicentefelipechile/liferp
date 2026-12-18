@@ -204,6 +204,14 @@ local function notify(ply, message, kind)
     Core.Notify(ply, message, kind or "warning")
 end
 
+local function sameDimension(ply, ent)
+    local dimensions = Core.Service("Dimensions")
+    if not dimensions or not dimensions.GetPlayer or not dimensions.GetEntity then return true end
+    local entDim = dimensions.GetEntity(ent)
+    if entDim == nil then return false end
+    return dimensions.GetPlayer(ply) == entDim
+end
+
 local function claim(ply, ent)
     if not IsValid(ply) or not IsValid(ent) then return false end
     if not Shared.configEnabled() then return true end
@@ -242,12 +250,18 @@ local function claim(ply, ent)
         characterId = character.id,
         createdAt = os.time(),
     }
+    local dimensions = Core.Service("Dimensions")
+    if dimensions and dimensions.SetEntity then
+        dimensions.SetEntity(ent, dimensions.GetPlayer and dimensions.GetPlayer(ply) or 0)
+    end
     return true
 end
 
 local function canInteract(ply, ent)
-    if not Shared.configEnabled() then return true end
     if not IsValid(ply) or not IsValid(ent) then return false end
+    -- Dimensions stay a hard boundary even for bypass holders and when protection is off.
+    if not sameDimension(ply, ent) then return false end
+    if not Shared.configEnabled() then return true end
     local record = ownerRecord(ent)
     if not record then return true end
     if isBypass(ply) then return true end

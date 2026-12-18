@@ -265,6 +265,15 @@ entry("protection.allowed_tools", "Protection", "Allowed tools", "stringlist", {
     description = "Sandbox tools permitted for basic construction by all characters.",
 })
 
+entry("dimensions.enabled", "Dimensions", "Dimensions enabled", "bool", {
+    default = true,
+    description = "Enable dimension isolation on the same map. Turning this off stops isolation immediately; assignments are kept but ignored.",
+})
+entry("dimensions.max_dimensions", "Dimensions", "Maximum dimensions", "int", {
+    default = 64, min = 0, max = 1024,
+    description = "Maximum non-main dimensions that can exist. Zero means unlimited.",
+})
+
 entry("chat.rate_window", "Chat", "Chat rate window", "int", {
     default = 10, min = 2, max = 120,
     description = "Rate limit window in seconds.",

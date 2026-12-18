@@ -18,7 +18,7 @@ local U = LifeRP.Internal.Util
 local Protection = LifeRP.Core.Extend("protection")
 local Shared = Protection.Shared
 
-Protection.Requires("Storage", "Config", "Players", "Properties")
+Protection.Requires("Storage", "Config", "Players", "Properties", "Dimensions")
 
 Shared.owned = Shared.owned or {}
 Shared.pickupOrigins = Shared.pickupOrigins or {}

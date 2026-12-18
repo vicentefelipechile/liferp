@@ -194,6 +194,27 @@ Network: `properties.list`, `properties.door`, `properties.buy`, `properties.tog
 
 Prop ownership is runtime-only; it is not persisted across restarts. Building requires `sandbox.build` from the job or `liferp.sandbox.build` through CAMI.
 
+## LifeRP.Dimensions
+
+Server-only overlay worlds on the same map. Dimension `0` is the main dimension and cannot be destroyed. Only definitions (id and label) persist in Storage; player and entity assignments are runtime-only and reset to the main dimension on restart. Unassigned players and entities belong to the main dimension.
+
+| Function | Realm | Notes |
+| --- | --- | --- |
+| `Create(label)` | server | Allocates the next integer id, persists the definition and returns `{ ok = true, data = id }`. Label is optional (max 48 visible characters). |
+| `Destroy(id)` | server | Removes the definition. Players and registered entities inside are moved back to the main dimension, never deleted. |
+| `SetPlayer(ply, id)` | server | Moves a player; reapplies per-player transmit state for everyone. This is the only way anyone changes dimension — there is no client action. |
+| `SetEntity(ent, id)` | server | Assigns an entity (players route to `SetPlayer`). The world entity cannot be assigned. |
+| `GetPlayer(ply)` / `GetEntity(ent)` | server | Raw dimension id (`0` when unassigned, `nil` for invalid entities). |
+| `SameDimension(a, b)` | server | Raw boolean; compares the dimensions of two players/entities. `true` while dimensions are disabled. |
+| `PlayersIn(id)` / `EntitiesIn(id)` | server | Raw lists. `EntitiesIn` only returns explicitly assigned entities. |
+| `List()` | server | Raw sorted definitions including the main dimension. |
+
+Props spawned through Protection inherit the creator's dimension automatically. Entities created directly by trusted server code default to the main dimension unless `SetEntity` is called.
+
+Isolation covers transmit visibility, collision, damage through `EntityTakeDamage`, physgun/gravgun/tools/use gates, local chat and voice. It does not cover third-party code that does not cooperate: weapon traces, NPC senses (targets are cleared periodically, best effort only), sound propagation, and LifeRP systems outside Protection/Chat (world items, economy terminals, police, properties) are not dimension-aware in this version.
+
+Configuration: `dimensions.enabled` (kill switch; assignments are kept but ignored while off) and `dimensions.max_dimensions` (`0` means unlimited).
+
 ## LifeRP.Police
 
 | Function | Realm | Notes |

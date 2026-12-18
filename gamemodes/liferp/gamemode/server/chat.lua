@@ -18,7 +18,7 @@ local Enums = LifeRP.Enums
 local Chat = LifeRP.Core.Extend("chat")
 local Shared = Chat.Shared
 
-Chat.Requires("Config", "Players")
+Chat.Requires("Config", "Players", "Dimensions")
 
 local buckets = {}
 
@@ -72,7 +72,9 @@ local function broadcast(channel, ply, text)
     if channel ~= Enums.ChatChannel.OOC then
         local origin = ply:GetPos()
         local radius = LifeRP.Config.Get("chat.local_radius") or 500
+        local dimensions = Core.Service("Dimensions")
         recipients = function(other)
+            if dimensions and dimensions.SameDimension and not dimensions.SameDimension(ply, other) then return false end
             return other == ply or origin:DistToSqr(other:GetPos()) <= radius * radius
         end
     end

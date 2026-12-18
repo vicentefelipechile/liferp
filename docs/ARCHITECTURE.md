@@ -16,6 +16,7 @@ LifeRP is a modular monolith running entirely inside Garry's Mod. There is no ex
 | `LifeRP.Jobs` | server | Job records, slot limits, assignment, salary cycles |
 | `LifeRP.Properties` | server | Door ownership, locks, access lists |
 | `LifeRP.Protection` | server | Runtime prop ownership, tool and damage policy |
+| `LifeRP.Dimensions` | server | Overlay dimension definitions (persisted) and runtime player/entity assignments |
 | `LifeRP.Police` | server | Arrest records, jail state, confiscation restoration |
 | `LifeRP.Chat` | server | IC/OOC/emote channels, commands, rate limits |
 | `LifeRP.UI` | client | HUD, notifications, menus, inventory and admin views |
