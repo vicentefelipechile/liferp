@@ -3,13 +3,20 @@
 -- Configuration entries: keys, categories, types, limits and public visibility.
 -- =========================================================================================================
 
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local Entries = LifeRP.Core.Extend("schema").To("entries")
+
 local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
-LifeRP.ConfigSchema = Schema
 Schema.version = Schema.version or 1
 Schema.entries = Schema.entries or {}
 Schema.byKey = Schema.byKey or {}
 LifeRP.ConfigSchema = Schema
 
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 local function entry(key, category, label, kind, options)
     local value = options or {}
     value.key = key
@@ -25,6 +32,9 @@ local function entry(key, category, label, kind, options)
     return value
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 entry("general.server_name", "General", "Server name", "string", {
     default = "LifeRP - Mapping Latam", min = 1, max = 64, public = true,
     description = "Name shown in the HUD and help menu.",
@@ -299,3 +309,10 @@ entry("positions.maps", "Map", "Map positions", "positions", {
 })
 
 if Schema.ApplyEditorOptions then Schema.ApplyEditorOptions() end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+Entries.Init(function(ctx)
+    ctx.SetService(Schema)
+end)

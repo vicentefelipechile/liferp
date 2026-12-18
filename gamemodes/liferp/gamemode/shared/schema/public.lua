@@ -2,11 +2,24 @@
 -- LifeRP / shared/schema/public.lua
 -- Schema validation entry point, public payload shaping and change detection.
 -- =========================================================================================================
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local Public = LifeRP.Core.Extend("schema").To("public")
+
 local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
 LifeRP.ConfigSchema = Schema
 local Internal = LifeRP.Internal.SchemaInternal or {}
 LifeRP.Internal.SchemaInternal = Internal
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 
 function Schema.Validate(payload, options)
     options = options or {}
@@ -76,3 +89,10 @@ function Schema.ChangedKeys(previous, current)
     end
     return changes
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+Public.Init(function(ctx)
+    ctx.SetService(Schema)
+end)

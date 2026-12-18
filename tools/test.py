@@ -39,13 +39,61 @@ lua.execute("""
         return chunk or err
     end
     Color = function(r, g, b) return { r = r, g = g, b = b } end
+    LifeRP = LifeRP or {}
+    local function stubHandle(name, shared)
+        local handle = { Name = name, Shared = shared or {}, Service = {} }
+        function handle.To(child) return stubHandle(name .. "." .. child, handle.Shared) end
+        function handle.Category() return handle end
+        function handle.Parent() return handle end
+        function handle.Requires() end
+        function handle.Protected() end
+        function handle.Api() end
+        function handle.RawApi() end
+        function handle.Init() end
+        function handle.Start() end
+        function handle.Stop() end
+        function handle.Health() end
+        function handle.Action() end
+        function handle.Hook() end
+        function handle.Command() end
+        function handle.Timer() end
+        function handle.TimerSimple() end
+        function handle.OnPush() end
+        return handle
+    end
+    LifeRP.Core = LifeRP.Core or {}
+    LifeRP.Core.Extend = function(name) return stubHandle(name) end
 """)
 lua.execute((GAMEMODE / "tests" / "chat_transport.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / "grid.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "grid_capacity.lua").read_text(encoding="utf-8"))
 
 schema_lua = LuaRuntime(unpack_returned_tuples=True)
-schema_lua.execute("LifeRP = { Internal = {} }")
+schema_lua.execute("""
+    LifeRP = { Internal = {} }
+    local function stubHandle(name, shared)
+        local handle = { Name = name, Shared = shared or {}, Service = {} }
+        function handle.To(child) return stubHandle(name .. "." .. child, handle.Shared) end
+        function handle.Category() return handle end
+        function handle.Parent() return handle end
+        function handle.Requires() end
+        function handle.Protected() end
+        function handle.Api() end
+        function handle.RawApi() end
+        function handle.Init() end
+        function handle.Start() end
+        function handle.Stop() end
+        function handle.Health() end
+        function handle.Action() end
+        function handle.Hook() end
+        function handle.Command() end
+        function handle.Timer() end
+        function handle.TimerSimple() end
+        function handle.OnPush() end
+        return handle
+    end
+    LifeRP.Core = { Extend = function(name) return stubHandle(name) end }
+""")
 base_order = ("enums.lua", "grid.lua", "privileges.lua", "util.lua")
 for name in base_order:
     schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / name).read_text(encoding="utf-8"))

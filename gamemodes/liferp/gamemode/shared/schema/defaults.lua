@@ -2,7 +2,16 @@
 -- LifeRP / shared/schema/defaults.lua
 -- Default configuration payload, editor presets and normalization.
 -- =========================================================================================================
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 local U = LifeRP.Internal.Util
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local Defaults = LifeRP.Core.Extend("schema").To("defaults")
+
 local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
 LifeRP.ConfigSchema = Schema
 
@@ -42,6 +51,9 @@ local editorOptions = {
         { "All channels", { "ic", "ooc", "me" } }, { "Roleplay only", { "ic", "me" } }, { "In character only", { "ic" } },
     } },
 }
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 local function applyEditorOptions()
     for key, options in pairs(editorOptions) do
         local definition = Schema.byKey and Schema.byKey[key]
@@ -223,6 +235,9 @@ local function merge(defaultValue, value)
     return result
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 function Schema.Defaults()
     return U.Copy(defaults)
 end
@@ -237,3 +252,10 @@ function Schema.GetEntry(key)
     return Schema.byKey[key]
 end
 
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+Defaults.Init(function(ctx)
+    ctx.SetService(Schema)
+end)

@@ -3,8 +3,17 @@
 -- Catalog validation: jobs, items, offers, doors and map positions.
 -- =========================================================================================================
 
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local CatalogValidation = LifeRP.Core.Extend("schema").To("catalog_validation")
+
 local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
 LifeRP.ConfigSchema = Schema
 local Internal = LifeRP.Internal.SchemaInternal or {}
@@ -24,6 +33,9 @@ local knownJobTools = {
     physgun = true,
 }
 
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 local function validateJobReferenceList(values, field, allowed, label, errors, prefix)
     if values == nil then return end
     if type(values) ~= "table" then
@@ -47,6 +59,9 @@ local function validateJobReferenceList(values, field, allowed, label, errors, p
     end
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 local function validateJobs(jobs, errors, payload)
     if type(jobs) ~= "table" then Internal.failure(errors, "jobs", "Jobs must be a list.") return end
     if #jobs == 0 then Internal.failure(errors, "jobs", "At least one job is required.") return end
@@ -359,3 +374,10 @@ Internal.validateDoors = validateDoors
 Internal.validatePositions = validatePositions
 
 
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+CatalogValidation.Init(function(ctx)
+    ctx.SetService(Internal)
+end)

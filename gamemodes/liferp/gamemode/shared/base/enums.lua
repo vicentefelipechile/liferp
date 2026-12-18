@@ -3,7 +3,11 @@
 -- Central, immutable-by-convention enums. Use these instead of loose strings.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local EnumsNode = LifeRP.Core.Extend("base").To("enums")
+
 LifeRP.Enums = LifeRP.Enums or {}
 LifeRP.Internal = LifeRP.Internal or {}
 
@@ -11,10 +15,16 @@ local Enums = LifeRP.Enums
 local names = {}
 local defined = {}
 
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 local function enumError(name, key)
     error(string.format("Unknown value %q in enum %s", tostring(key), name), 2)
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 function Enums.Define(name, values)
     if defined[name] then return defined[name] end
     assert(type(name) == "string" and name ~= "", "Enum name required")
@@ -109,3 +119,10 @@ for _, value in ipairs(privileges.Values) do
     local short = value:gsub("^liferp%.", ""):upper():gsub("[^%w]", "_")
     privileges[short] = value
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+EnumsNode.Init(function(ctx)
+    ctx.SetService(Enums)
+end)

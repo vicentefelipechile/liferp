@@ -3,17 +3,27 @@
 -- Pure grid geometry. Container data is never trusted from clients.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local GridNode = LifeRP.Core.Extend("base").To("grid")
+
 LifeRP.Internal = LifeRP.Internal or {}
 
 local Grid = {}
 LifeRP.Internal.Grid = Grid
 
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 local function effective(item)
     return tonumber(item.grid_w) or tonumber(item.w) or 0,
            tonumber(item.grid_h) or tonumber(item.h) or 0
 end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 function Grid.SizeOf(width, height, rotated)
     width, height = math.floor(tonumber(width) or 0), math.floor(tonumber(height) or 0)
     if rotated then return height, width end
@@ -104,3 +114,10 @@ function Grid.Overflowing(itemRects, cols, rows)
     end
     return result
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+GridNode.Init(function(ctx)
+    ctx.SetService(Grid)
+end)

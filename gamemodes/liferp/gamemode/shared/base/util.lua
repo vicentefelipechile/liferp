@@ -3,13 +3,15 @@
 -- Pure helpers shared by both realms. No game state lives here.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local Util = LifeRP.Core.Extend("base").To("util")
+
 LifeRP.Internal = LifeRP.Internal or {}
 
 local U = {}
 LifeRP.Internal.Util = U
-
-local unpack = unpack or table.unpack
 
 local NATIVE_WEAPONS = {
     weapon_pistol = true,
@@ -18,6 +20,9 @@ local NATIVE_WEAPONS = {
     weapon_physcannon = true,
 }
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 -- Engine weapons are not SWEPs and do not appear in weapons.Get.
 function U.HasWeaponClass(class)
     if type(class) ~= "string" or class == "" then return false end
@@ -238,8 +243,8 @@ end
 
 function U.SanitizeName(value)
     value = U.Trim(value)
-    if #value < 3 or #value > 32 then return nil, "El nombre debe tener entre 3 y 32 caracteres." end
-    if U.HasControlCharacters(value) then return nil, "El nombre contiene caracteres no permitidos." end
+    if #value < 3 or #value > 32 then return nil, "Name must be between 3 and 32 characters." end
+    if U.HasControlCharacters(value) then return nil, "Name contains characters that are not allowed." end
     return value
 end
 
@@ -254,3 +259,10 @@ end
 function U.PackError(code, message)
     return { error = { code = code, message = message } }
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+Util.Init(function(ctx)
+    ctx.SetService(U)
+end)

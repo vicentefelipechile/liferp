@@ -4,10 +4,18 @@
 -- this file does not implement a permission backend.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+local Enums = LifeRP.Enums
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local PrivilegesNode = LifeRP.Core.Extend("base").To("privileges")
+
 LifeRP.Internal = LifeRP.Internal or {}
 
-local Enums = LifeRP.Enums
 local Privilege = Enums.Privilege
 
 LifeRP.Privileges = {
@@ -73,6 +81,9 @@ LifeRP.Privileges = {
     },
 }
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 local A = {}
 LifeRP.Internal.Admin = A
 
@@ -114,7 +125,7 @@ function A.TryRegisterPrivileges()
 
     if A.retries < 10 then
         A.retries = A.retries + 1
-        timer.Simple(1, A.TryRegisterPrivileges)
+        PrivilegesNode.TimerSimple(1, A.TryRegisterPrivileges)
     elseif not A.warned then
         A.warned = true
         if SERVER then
@@ -203,3 +214,10 @@ function A.CanAny(actor, privileges)
     end
     return false
 end
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+PrivilegesNode.Init(function(ctx)
+    ctx.SetService(A)
+end)

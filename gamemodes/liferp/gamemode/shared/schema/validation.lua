@@ -3,8 +3,22 @@
 -- Basic typed-field validation shared by the catalog validators.
 -- =========================================================================================================
 
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 local U = LifeRP.Internal.Util
 
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+local Validation = LifeRP.Core.Extend("schema").To("validation")
+
+local SchemaInternal = LifeRP.Internal.SchemaInternal or {}
+LifeRP.Internal.SchemaInternal = SchemaInternal
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 local function failure(errors, key, message)
     errors[#errors + 1] = { key = key, message = message }
 end
@@ -52,8 +66,16 @@ local function validateBasic(value, definition, errors)
     end
 end
 
-local SchemaInternal = LifeRP.Internal.SchemaInternal or {}
-LifeRP.Internal.SchemaInternal = SchemaInternal
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 SchemaInternal.failure = failure
 SchemaInternal.validateBasic = validateBasic
 
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+Validation.Init(function(ctx)
+    ctx.SetService(SchemaInternal)
+end)
