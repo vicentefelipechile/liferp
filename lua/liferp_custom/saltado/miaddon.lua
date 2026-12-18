@@ -25,10 +25,7 @@ local SYNC_INTERVAL = 1
 -- =========================================================================================================
 
 local function jobExists()
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
-        if job.id == JOB_ID then return true end
-    end
-    return false
+    return LifeRP.Jobs.GetJob(JOB_ID) ~= nil
 end
 
 local function report(code, message)
