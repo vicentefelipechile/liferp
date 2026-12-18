@@ -4,16 +4,32 @@
 -- There is no LifeRP-owned permission database or grant UI.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
-LifeRP.Internal = LifeRP.Internal or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 local A = LifeRP.Internal.Admin
 
-local Admin = {}
-local Storage
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Admin = LifeRP.Core.Extend("admin")
+local Shared = Admin.Shared
+
+Admin.Requires("Storage")
+
+local AUDIT_LIMIT_MAX = 200
+local AUDIT_LIMIT_DEFAULT = 50
+local ENTITY_CLASS_LIMIT = 1000
+local OPERATION_ERROR_LIMIT = 50
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 
 local function actorId(actor)
     if actor == Core.Console then return "console" end
@@ -26,33 +42,45 @@ local function trimTarget(value)
     return U.Truncate(tostring(value), 128)
 end
 
-function Admin.Can(actor, privilege)
+local function sanitizeReportText(value)
+    local text = U.Truncate(tostring(value or ""), 240)
+    text = text:gsub("[\r\n]+", " ")
+    text = text:gsub("[%w_%-%.]+%.lua:%d+", "[script]")
+    text = text:gsub("%d[%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d]+", "[id]")
+    return text
+end
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function can(actor, privilege)
     return A.Can(actor, privilege)
 end
 
-function Admin.Check(actor, privilege, callback)
+local function check(actor, privilege, callback)
     return A.Check(actor, privilege, callback)
 end
 
-function Admin.CheckSet(actor, callback)
+local function checkSet(actor, callback)
     return A.CheckSet(actor, callback)
 end
 
-function Admin.Audit(actor, action, target, details)
-    if not Storage then return U.Err("storage_unavailable", "Storage is unavailable.") end
+local function audit(actor, action, target, details)
+    if not Shared.Storage then return U.Err("storage_unavailable", "Storage is unavailable.") end
     if type(action) ~= "string" or action == "" or #action > 80 then
         return U.Err("invalid_audit", "Invalid audit action.")
     end
 
     local ok = pcall(function()
-        Storage.Transaction(function()
-            Storage.Query(string.format(
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query(string.format(
                 "INSERT INTO liferp_audit(ts, actor, action, target, details) VALUES(%d, %s, %s, %s, %s)",
                 os.time(),
-                Storage.Escape(actorId(actor)),
-                Storage.Escape(U.Truncate(action, 80)),
-                Storage.Escape(trimTarget(target)),
-                Storage.Escape(Storage.JsonEncode(details or {}))
+                Shared.Storage.Escape(actorId(actor)),
+                Shared.Storage.Escape(U.Truncate(action, 80)),
+                Shared.Storage.Escape(trimTarget(target)),
+                Shared.Storage.Escape(Shared.Storage.JsonEncode(details or {}))
             ))
         end)
     end)
@@ -64,9 +92,9 @@ function Admin.Audit(actor, action, target, details)
 end
 
 local function loadAudit(limit)
-    if not Storage then return U.Err("storage_unavailable", "Storage is unavailable.") end
-    limit = U.ToInt(limit, 1, 200) or 50
-    local rows = Storage.Query("SELECT id, ts, actor, action, target, details FROM liferp_audit ORDER BY id DESC LIMIT " .. limit)
+    if not Shared.Storage then return U.Err("storage_unavailable", "Storage is unavailable.") end
+    limit = U.ToInt(limit, 1, AUDIT_LIMIT_MAX) or AUDIT_LIMIT_DEFAULT
+    local rows = Shared.Storage.Query("SELECT id, ts, actor, action, target, details FROM liferp_audit ORDER BY id DESC LIMIT " .. limit)
     local entries = {}
     for _, row in ipairs(rows) do
         entries[#entries + 1] = {
@@ -75,25 +103,17 @@ local function loadAudit(limit)
             actor = row.actor,
             action = row.action,
             target = row.target,
-            details = Storage.JsonDecode(row.details, {}),
+            details = Shared.Storage.JsonDecode(row.details, {}),
         }
     end
     return U.Ok(entries)
 end
 
-function Admin.RecentAudit(actor, limit)
+local function recentAudit(actor, limit)
     if not A.Can(actor, Enums.Privilege.AUDIT_VIEW) then
         return U.Err("not_authorized", "You are not allowed to read the audit log.")
     end
     return loadAudit(limit)
-end
-
-local function sanitizeReportText(value)
-    local text = U.Truncate(tostring(value or ""), 240)
-    text = text:gsub("[\r\n]+", " ")
-    text = text:gsub("[%w_%-%.]+%.lua:%d+", "[script]")
-    text = text:gsub("%d[%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d]+", "[id]")
-    return text
 end
 
 local function buildReport()
@@ -149,144 +169,156 @@ local function buildReport()
             message = sanitizeReportText(entry.message),
         }
     end
-    if Storage then
-        for _, row in ipairs(Storage.Query("SELECT status, COUNT(*) AS n FROM liferp_config_revisions GROUP BY status ORDER BY status")) do
+    if Shared.Storage then
+        for _, row in ipairs(Shared.Storage.Query("SELECT status, COUNT(*) AS n FROM liferp_config_revisions GROUP BY status ORDER BY status")) do
             report.revisionStatuses[#report.revisionStatuses + 1] = { status = row.status, count = tonumber(row.n) or 0 }
         end
-        for _, row in ipairs(Storage.Query("SELECT kind, status, COUNT(*) AS n FROM liferp_operations GROUP BY kind, status ORDER BY kind, status")) do
+        for _, row in ipairs(Shared.Storage.Query("SELECT kind, status, COUNT(*) AS n FROM liferp_operations GROUP BY kind, status ORDER BY kind, status")) do
             report.operations.groups[#report.operations.groups + 1] = {
                 kind = row.kind, status = row.status, count = tonumber(row.n) or 0,
             }
         end
-        for _, row in ipairs(Storage.Query("SELECT kind, status, error, COUNT(*) AS n FROM liferp_operations WHERE error IS NOT NULL AND error <> 'NULL' "
-            .. "GROUP BY kind, status, error ORDER BY kind, status LIMIT 50")) do
+        for _, row in ipairs(Shared.Storage.Query("SELECT kind, status, error, COUNT(*) AS n FROM liferp_operations WHERE error IS NOT NULL AND error <> 'NULL' "
+            .. "GROUP BY kind, status, error ORDER BY kind, status LIMIT " .. OPERATION_ERROR_LIMIT)) do
             report.operations.errors[#report.operations.errors + 1] = {
                 kind = row.kind, status = row.status, count = tonumber(row.n) or 0,
                 error = sanitizeReportText(row.error),
             }
         end
         report.operations.counts = {
-            pending = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE status = '"
+            pending = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE status = '"
                 .. Enums.OperationStatus.PENDING .. "'")) or 0,
-            transit = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE location = 'transit'")) or 0,
-            world = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE location = 'world'")) or 0,
+            transit = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE location = 'transit'")) or 0,
+            world = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE location = 'world'")) or 0,
         }
     end
     return U.Ok(report)
 end
 
-LifeRP.Core.Module("Admin", {
-    version = "0.1.0",
-    realm = Enums.Realm.SERVER,
-    dependencies = { "Storage" },
-    api = { "Can", "Check", "CheckSet", "Audit", "RecentAudit" },
-    rawApi = { "Can", "Check", "CheckSet" },
-    reload = "server/admin.lua",
-    description = "CAMI permission checks, audit and admin actions.",
+Shared.Can = can
+Shared.Check = check
+Shared.CheckSet = checkSet
+Shared.Audit = audit
+Shared.RecentAudit = recentAudit
 
-    init = function(ctx)
-        Storage = ctx.Service("Storage")
-        for _, name in ipairs({ "Can", "Check", "CheckSet", "Audit", "RecentAudit" }) do
-            ctx.Api[name] = Admin[name]
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Admin.RawApi("Can")
+Admin.Api("Can", can)
+Admin.RawApi("Check")
+Admin.Api("Check", check)
+Admin.RawApi("CheckSet")
+Admin.Api("CheckSet", checkSet)
+Admin.Api("Audit", audit)
+Admin.Api("RecentAudit", recentAudit)
+
+Admin.Init(function(ctx)
+    Shared.Storage = ctx.Service("Storage")
+    ctx.SetService(Shared)
+end)
+
+Admin.Health(function()
+    return {
+        storage = Shared.Storage ~= nil,
+    }
+end)
+
+Admin.Start(function()
+    Admin.Action("admin.open", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
+                if not allowed then
+                    done(U.Err("not_authorized", "You are not allowed to open the admin panel."))
+                    return
+                end
+                A.CheckSet(ply, function(privileges)
+                    done(U.Ok({
+                        privileges = privileges,
+                        cami = A.Available(),
+                    }))
+                end)
+            end)
         end
-        ctx.SetService(Admin)
-    end,
+    end, { rate = { max = 4, window = 10 } })
 
-    start = function(ctx)
-        ctx.Action("admin.open", function(ply, data)
-            return function(done)
-                A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
-                    if not allowed then
-                        done(U.Err("not_authorized", "You are not allowed to open the admin panel."))
-                        return
+    Admin.Action("admin.entityClasses", function(ply)
+        return function(done)
+            A.Check(ply, Enums.Privilege.CONFIG_VIEW, function(allowed)
+                if not allowed then
+                    done(U.Err("not_authorized", "You are not allowed to view configuration."))
+                    return
+                end
+                local classes = {}
+                for class, definition in pairs(scripted_ents.GetList() or {}) do
+                    if class ~= "liferp_item" and tostring(class):sub(1, 5) ~= "base_"
+                        and definition.Type == "anim" and (definition.WorldModel or "") ~= "" then
+                        classes[#classes + 1] = {
+                            class = class,
+                            name = definition.PrintName or class,
+                            category = definition.Category or "",
+                            worldModel = definition.WorldModel or "",
+                        }
                     end
-                    A.CheckSet(ply, function(privileges)
-                        done(U.Ok({
-                            privileges = privileges,
-                            cami = A.Available(),
-                        }))
-                    end)
-                end)
-            end
-        end, { rate = { max = 4, window = 10 } })
+                end
+                table.sort(classes, function(a, b) return a.class < b.class end)
+                if #classes > ENTITY_CLASS_LIMIT then
+                    for i = #classes, ENTITY_CLASS_LIMIT + 1, -1 do classes[i] = nil end
+                end
+                done(U.Ok({ classes = classes }))
+            end)
+        end
+    end, { rate = { max = 4, window = 10 } })
 
-        ctx.Action("admin.entityClasses", function(ply)
-            return function(done)
-                A.Check(ply, Enums.Privilege.CONFIG_VIEW, function(allowed)
-                    if not allowed then
-                        done(U.Err("not_authorized", "You are not allowed to view configuration."))
-                        return
-                    end
-                    local classes = {}
-                    for class, definition in pairs(scripted_ents.GetList() or {}) do
-                        if class ~= "liferp_item" and tostring(class):sub(1, 5) ~= "base_"
-                            and definition.Type == "anim" and (definition.WorldModel or "") ~= "" then
-                            classes[#classes + 1] = {
-                                class = class,
-                                name = definition.PrintName or class,
-                                category = definition.Category or "",
-                                worldModel = definition.WorldModel or "",
-                            }
-                        end
-                    end
-                    table.sort(classes, function(a, b) return a.class < b.class end)
-                    if #classes > 1000 then
-                        for i = #classes, 1001, -1 do classes[i] = nil end
-                    end
-                    done(U.Ok({ classes = classes }))
-                end)
-            end
-        end, { rate = { max = 4, window = 10 } })
+    Admin.Action("admin.health", function(ply)
+        return function(done)
+            A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
+                if not allowed then
+                    done(U.Err("not_authorized", "You are not allowed to read health."))
+                    return
+                end
+                done(Core.GetHealthInternal())
+            end)
+        end
+    end, { rate = { max = 6, window = 10 } })
 
-        ctx.Action("admin.health", function(ply)
-            return function(done)
-                A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
-                    if not allowed then
-                        done(U.Err("not_authorized", "You are not allowed to read health."))
-                        return
-                    end
-                    done(Core.GetHealthInternal())
-                end)
-            end
-        end, { rate = { max = 6, window = 10 } })
+    Admin.Action("admin.report", function(ply)
+        return function(done)
+            A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
+                if not allowed then
+                    done(U.Err("not_authorized", "You are not allowed to export diagnostics."))
+                    return
+                end
+                done(buildReport())
+            end)
+        end
+    end, { rate = { max = 4, window = 10 } })
 
-        ctx.Action("admin.report", function(ply)
-            return function(done)
-                A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
-                    if not allowed then
-                        done(U.Err("not_authorized", "You are not allowed to export diagnostics."))
-                        return
-                    end
-                    done(buildReport())
-                end)
-            end
-        end, { rate = { max = 4, window = 10 } })
+    Admin.Action("admin.reload", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.MODULE_RELOAD, function(allowed)
+                if not allowed then
+                    done(U.Err("not_authorized", "You are not allowed to reload modules."))
+                    return
+                end
+                local moduleId = type(data.moduleId) == "string" and data.moduleId or ""
+                local result = Core.ReloadModuleInternal(moduleId)
+                audit(ply, "module.reload", moduleId, { ok = result.ok, error = result.error })
+                done(result)
+            end)
+        end
+    end, { rate = { max = 3, window = 30 } })
 
-        ctx.Action("admin.reload", function(ply, data)
-            return function(done)
-                A.Check(ply, Enums.Privilege.MODULE_RELOAD, function(allowed)
-                    if not allowed then
-                        done(U.Err("not_authorized", "You are not allowed to reload modules."))
-                        return
-                    end
-                    local moduleId = type(data.moduleId) == "string" and data.moduleId or ""
-                    local result = Core.ReloadModuleInternal(moduleId)
-                    Admin.Audit(ply, "module.reload", moduleId, { ok = result.ok, error = result.error })
-                    done(result)
-                end)
-            end
-        end, { rate = { max = 3, window = 30 } })
-
-        ctx.Action("admin.audit", function(ply, data)
-            return function(done)
-                A.Check(ply, Enums.Privilege.AUDIT_VIEW, function(allowed)
-                    if not allowed then
-                        done(U.Err("not_authorized", "You are not allowed to read the audit log."))
-                        return
-                    end
-                    done(loadAudit(data.limit))
-                end)
-            end
-        end, { rate = { max = 6, window = 10 } })
-    end,
-})
+    Admin.Action("admin.audit", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.AUDIT_VIEW, function(allowed)
+                if not allowed then
+                    done(U.Err("not_authorized", "You are not allowed to read the audit log."))
+                    return
+                end
+                done(loadAudit(data.limit))
+            end)
+        end
+    end, { rate = { max = 6, window = 10 } })
+end)
