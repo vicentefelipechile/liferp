@@ -468,11 +468,16 @@ getOrCreateNode = function(name)
         realm = realm,
         file = Core._loadingFile,
     }
-    local handle = setmetatable({
+    -- Handles are used with dot calls (Bank.Api(...), Extend("economy").To("bank")), so bind
+    -- each method to this handle instead of relying on colon syntax at every call site.
+    local handle = {
         Name = name,
         ShortName = shortNameOf(name),
         Service = record.service,
-    }, { __index = HandleMethods })
+    }
+    for methodName, methodFn in pairs(HandleMethods) do
+        handle[methodName] = function(...) return methodFn(handle, ...) end
+    end
     if name == rootNameOf(name) then handle.Shared = {} end
     record.handle = handle
     Core.modules[name] = record

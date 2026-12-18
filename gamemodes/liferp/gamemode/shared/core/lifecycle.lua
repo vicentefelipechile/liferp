@@ -9,7 +9,8 @@ local Enums = LifeRP.Enums
 local AdminInternal = LifeRP.Internal.Admin
 local Diagnostics = LifeRP.Core.Diagnostics
 
-local REQUIRED_GAMEPLAY_MODULES = { "Storage", "Config", "Players", "Inventory", "economy" }
+-- Handle-based categories register under lowercase ids; keep this list in sync with them.
+local REQUIRED_GAMEPLAY_MODULES = { "storage", "config", "players", "inventory", "economy" }
 
 local function runPhase(record, phase)
     local fn = record.desc[phase]
