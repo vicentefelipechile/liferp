@@ -1,23 +1,50 @@
 -- =========================================================================================================
 -- LifeRP / server/inventory/delivery.lua
--- Item delivery, bag takes, request receipts and per-character notifications.
+-- Delivery and transfer primitives for the inventory category: purchases,
+-- crafted results, held/trade snapshots, bag takes, confiscation and counts.
 -- =========================================================================================================
 
-function deliverItemTx(characterId, def, quantity)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Delivery = LifeRP.Core.Extend("inventory").To("delivery")
+local Shared = Delivery.Category().Shared
+
+local LOCATION = Enums.InventoryLocation
+local POCKET_DEFINITION = "pocket"
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function deliverItemTx(characterId, def, quantity)
     quantity = U.ToInt(quantity, 1, 999)
-    if not quantity then throw("invalid_quantity", "Invalid quantity.") end
-    if not bagContainer(characterId) then throw("no_bag", "The character has no bag container.") end
+    if not quantity then Shared.throw("invalid_quantity", "Invalid quantity.") end
+    if not Shared.bagContainer(characterId) then Shared.throw("no_bag", "The character has no bag container.") end
 
     -- Fill stacks and free cells container by container (bag, worn, pocket)
     -- so a full bag spills into a backpack instead of aborting the purchase.
     local remaining = quantity
     local ids = {}
-    local max = maxStack(def)
+    local max = Shared.maxStack(def)
     local touched = {}
 
-    for _, container in ipairs(placementContainers(characterId)) do
+    for _, container in ipairs(Shared.placementContainers(characterId)) do
         if remaining <= 0 then break end
-        local rows = rowsToItems(gridItems(container.id))
+        local rows = Shared.rowsToItems(Shared.gridItems(container.id))
 
         for _, item in ipairs(rows) do
             if remaining <= 0 then break end
@@ -30,18 +57,18 @@ function deliverItemTx(characterId, def, quantity)
                     item.quantity = item.quantity + add
                     remaining = remaining - add
                     touched[container.id] = true
-                    Storage.Query("UPDATE liferp_items SET quantity = " .. item.quantity
-                        .. ", revision = revision + 1, updated_at = " .. now()
-                        .. " WHERE id = " .. Storage.Escape(item.id))
+                    Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. item.quantity
+                        .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                        .. " WHERE id = " .. Shared.Storage.Escape(item.id))
                 end
             end
         end
 
         while remaining > 0 do
             local chunk = math.min(remaining, max)
-            local rect, rotated = freeRect(container, rows, def.width, def.height)
+            local rect, rotated = Shared.freeRect(container, rows, def.width, def.height)
             if not rect then break end
-            local instanceId = insertItemTx(characterId, def, chunk, LOCATION.GRID, {
+            local instanceId = Shared.insertItemTx(characterId, def, chunk, LOCATION.GRID, {
                 containerId = container.id,
                 x = rect.x,
                 y = rect.y,
@@ -58,106 +85,391 @@ function deliverItemTx(characterId, def, quantity)
         end
     end
 
-    if remaining > 0 then throw("inventory_full", "Your containers have no space for that item.") end
-    for containerId in pairs(touched) do bumpContainer(containerId) end
+    if remaining > 0 then Shared.throw("inventory_full", "Your containers have no space for that item.") end
+    for containerId in pairs(touched) do Shared.bumpContainer(containerId) end
     return ids
 end
 
-function takeFromBagTx(characterId, instanceId, quantity)
-    local item = toItem(itemRow(instanceId))
-    if not item or item.characterId ~= characterId then throw("item_not_found", "The item was not found.") end
-    if item.location ~= LOCATION.GRID or not accessibleContainer(characterId, item.containerId) then
-        throw("item_unavailable", "The item is not in a carried container.")
+local function takeFromBagTx(characterId, instanceId, quantity)
+    local item = Shared.toItem(Shared.itemRow(instanceId))
+    if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
+    if item.location ~= LOCATION.GRID or not Shared.accessibleContainer(characterId, item.containerId) then
+        Shared.throw("item_unavailable", "The item is not in a carried container.")
     end
     quantity = U.ToInt(quantity, 1, item.quantity)
-    if not quantity then throw("invalid_quantity", "Invalid quantity.") end
+    if not quantity then Shared.throw("invalid_quantity", "Invalid quantity.") end
     if quantity >= item.quantity then
-        Storage.Query("DELETE FROM liferp_items WHERE id = " .. Storage.Escape(item.id))
+        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
     else
-        Storage.Query("UPDATE liferp_items SET quantity = quantity - " .. quantity
-            .. ", revision = revision + 1, updated_at = " .. now()
-            .. " WHERE id = " .. Storage.Escape(item.id))
+        Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity - " .. quantity
+            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+            .. " WHERE id = " .. Shared.Storage.Escape(item.id))
     end
-    bumpContainer(item.containerId)
+    Shared.bumpContainer(item.containerId)
     return item, quantity
 end
 
-function requestResult(requestId, kind)
-    local row = Storage.Row("SELECT kind, result FROM liferp_requests WHERE id = " .. Storage.Escape(requestId))
-    if not row then return nil end
-    if row.kind ~= kind then
-        return U.Err("request_conflict", "That request id was already used for another operation.")
-    end
-    return U.Ok(Storage.JsonDecode(row.result, {}))
-end
-
-function storeRequest(requestId, kind, actor, characterId, result)
-    Storage.Query(string.format(
-        "INSERT OR IGNORE INTO liferp_requests(id, kind, actor, character_id, result, created_at) VALUES(%s, %s, %s, %s, %s, %d)",
-        Storage.Escape(requestId), Storage.Escape(kind), Storage.Escape(actorLabel(actor)),
-        Storage.Escape(characterId), Storage.Escape(Storage.JsonEncode(result)), now()
+local function createCharacterContainers(characterId, bagCols, bagRows, confiscatedCols, confiscatedRows)
+    if Shared.containerRow(characterId, Shared.BAG_KIND) then Shared.throw("containers_exist", "The character already has containers.") end
+    local bagId = "bag_" .. characterId
+    local confiscatedId = "conf_" .. characterId
+    Shared.Storage.Query(string.format(
+        "INSERT INTO liferp_containers(id, character_id, kind, cols, rows, revision, updated_at) "
+            .. "VALUES(%s, %s, %s, %d, %d, 0, %d)",
+        Shared.Storage.Escape(bagId), Shared.Storage.Escape(characterId), Shared.Storage.Escape(Shared.BAG_KIND),
+        tonumber(bagCols) or 6, tonumber(bagRows) or 4, Shared.now()
     ))
+    Shared.Storage.Query(string.format(
+        "INSERT INTO liferp_containers(id, character_id, kind, cols, rows, revision, updated_at) "
+            .. "VALUES(%s, %s, %s, %d, %d, 0, %d)",
+        Shared.Storage.Escape(confiscatedId), Shared.Storage.Escape(characterId), Shared.Storage.Escape(Shared.CONFISCATED_KIND),
+        tonumber(confiscatedCols) or 8, tonumber(confiscatedRows) or 8, Shared.now()
+    ))
+    Shared.ensurePocketContainer(characterId)
+    return true
 end
 
-function notifyCharacter(characterId)
-    local players = Core.Service("Players")
-    if not players or not players.GetPlayerByCharacterId then return end
-    local ply = players.GetPlayerByCharacterId(characterId)
-    if IsValid(ply) then
-        local ok, state = pcall(snapshot, characterId)
-        if not ok then
-            Core.Diagnostics.Report("Inventory", "snapshot_push_failed", tostring(state))
-            Core.Push(ply, "inventory.changed", {})
-            return
+local function deliverPurchase(characterId, definitionId, quantity)
+    local def = Shared.definition(definitionId)
+    if not def or def.enabled == false then Shared.throw("item_unavailable", "That item is not available.") end
+    local ids = deliverItemTx(characterId, def, quantity)
+    return ids
+end
+
+local function takeFromBag(characterId, instanceId, quantity)
+    local item = takeFromBagTx(characterId, instanceId, quantity)
+    return item
+end
+
+local function hasItems(characterId, required)
+    if type(required) ~= "table" or #required == 0 then return true, {} end
+    local counts = {}
+    for _, container in ipairs(Shared.accessibleContainers(characterId)) do
+        for _, item in ipairs(Shared.rowsToItems(Shared.gridItems(container.id))) do
+            counts[item.definitionId] = (counts[item.definitionId] or 0) + (tonumber(item.quantity) or 1)
         end
-        Core.Push(ply, "inventory.changed", state)
     end
-end
-
-function notifyItemOwner(item)
-    if item and item.characterId then notifyCharacter(item.characterId) end
-end
-
-function findWeaponByInstance(ply, instanceId)
-    if not IsValid(ply) then return nil end
-    for _, weapon in ipairs(ply:GetWeapons()) do
-        if IsValid(weapon) and weapon.LifeRPInstanceId == instanceId then return weapon end
+    local missing = {}
+    for _, definitionId in ipairs(required) do
+        if (counts[definitionId] or 0) < 1 then missing[#missing + 1] = definitionId end
     end
-    return nil
+    return #missing == 0, missing
 end
 
-function adapterFor(item, def)
-    local adapterId = (def and def.adapter) or (item.metadata and item.metadata.adapter) or ""
-    if adapterId == "" then adapterId = "swep" end
-    return adapters[adapterId], adapterId
+-- Dry-run that delivers into a transaction which is always rolled back.
+local function canDeliver(characterId, definitionId, quantity)
+    local def = Shared.definition(definitionId)
+    if not def or def.enabled == false then return false, "item_unavailable" end
+    if not Shared.bagContainer(characterId) then return false, "no_bag" end
+    local resultOk, probeError = pcall(function()
+        Shared.Storage.Transaction(function()
+            deliverItemTx(characterId, def, quantity or 1)
+            error(U.Thrown("capacity_probe", "probe"), 0)
+        end)
+    end)
+    if resultOk then return false, "capacity_probe_failed" end
+    if U.IsThrown(probeError) and probeError.code == "capacity_probe" then return true end
+    if U.IsThrown(probeError) then return false, probeError.code end
+    return false, "capacity_probe_failed"
 end
 
-function weaponClassFor(item, def)
-    local class = def and def.weapon_class or nil
-    if type(class) ~= "string" or class == "" then
-        class = item.metadata and item.metadata.weapon_class
+local function returnToRecovery(characterId, snapshot)
+    if type(characterId) ~= "string" or type(snapshot) ~= "table" or type(snapshot.id) ~= "string" then
+        Shared.throw("invalid_snapshot", "Storage snapshot is invalid.")
     end
-    return class
+    if Shared.itemRow(snapshot.id) then return false end
+    local timestamp = Shared.now()
+    local quantity = math.max(1, tonumber(snapshot.quantity) or 1)
+    Shared.Storage.Query(string.format(
+        "INSERT INTO liferp_items(id, character_id, definition_id, quantity, location, container_id, "
+            .. "grid_x, grid_y, grid_w, grid_h, rotated, slot, world_x, world_y, world_z, world_ang, "
+            .. "world_map, world_entity, op_id, revision, metadata, created_at, updated_at) "
+            .. "VALUES(%s, %s, %s, %d, %s, NULL, 0, 0, %d, %d, %d, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, %s, %d, %d)",
+        Shared.Storage.Escape(snapshot.id), Shared.Storage.Escape(characterId), Shared.Storage.Escape(snapshot.definitionId), quantity,
+        Shared.Storage.Escape(LOCATION.RECOVERY), math.max(1, tonumber(snapshot.w) or 1), math.max(1, tonumber(snapshot.h) or 1),
+        snapshot.rotated and 1 or 0, Shared.Storage.Escape(Shared.Storage.JsonEncode(snapshot.metadata or {})),
+        tonumber(snapshot.createdAt) or timestamp, timestamp
+    ))
+    return true
 end
 
-function stripItemWeapon(ply, item)
-    if not IsValid(ply) then return end
-    local weapon = findWeaponByInstance(ply, item.id)
-    if IsValid(weapon) then
-        weapon.LifeRPInstanceId = nil
-        weapon:SetNWString("LifeRP.ItemInstance", "")
-        weapon:Remove()
-        return
+local function holdItem(characterId, instanceId)
+    local item = Shared.toItem(Shared.itemRow(instanceId))
+    if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
+    if item.location ~= LOCATION.GRID then Shared.throw("item_unavailable", "Only carried bag items can be stored.") end
+    if not Shared.accessibleContainer(characterId, item.containerId) then
+        Shared.throw("item_unavailable", "The item is not in a carried container.")
     end
-    local def = definition(item.definitionId)
-    local class = weaponClassFor(item, def)
-    if class and class ~= "" and ply:HasWeapon(class) then
-        ply:StripWeapon(class)
-    end
+    local snapshot = {
+        id = item.id, definitionId = item.definitionId, quantity = item.quantity,
+        w = item.w, h = item.h, rotated = item.rotated, metadata = item.metadata,
+        createdAt = item.createdAt, updatedAt = item.updatedAt,
+    }
+    Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+    Shared.bumpContainer(item.containerId)
+    return snapshot
 end
 
-function linkWeapon(ply, item, weapon)
-    if not IsValid(weapon) then return end
-    weapon.LifeRPInstanceId = item.id
-    weapon:SetNWString("LifeRP.ItemInstance", item.id)
+local function tradeItemSnapshot(characterId, instanceId)
+    local row = Shared.itemRow(instanceId)
+    local item = Shared.toItem(row)
+    if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The offered item does not exist.") end
+    if item.location ~= LOCATION.GRID then Shared.throw("item_unavailable", "Only bag items can be offered in a trade.") end
+    if not Shared.accessibleContainer(characterId, item.containerId) then
+        Shared.throw("item_unavailable", "The offered item is not in a carried container.")
+    end
+    if row.op_id ~= nil and tostring(row.op_id) ~= "" and tostring(row.op_id) ~= "NULL" then
+        Shared.throw("item_committed", "That item is committed to another pending operation.")
+    end
+    if Shared.isRestrictedDefinition(item.definitionId) then
+        Shared.throw("restricted_item", "Restricted merchandise cannot be exchanged in common trade or contracts.")
+    end
+    return {
+        id = item.id, definitionId = item.definitionId, quantity = item.quantity,
+        w = item.w, h = item.h, rotated = item.rotated, metadata = item.metadata,
+        createdAt = item.createdAt, updatedAt = item.updatedAt,
+    }
 end
+
+local function deliverHeldItem(characterId, snapshot)
+    if type(snapshot) ~= "table" or type(snapshot.id) ~= "string" then
+        Shared.throw("invalid_snapshot", "Trade item snapshot is invalid.")
+    end
+    if Shared.itemRow(snapshot.id) then Shared.throw("item_exists", "The traded item already exists.") end
+    local bag = Shared.bagContainer(characterId)
+    if not bag then Shared.throw("no_bag", "The character has no bag container.") end
+    local def = Shared.definition(snapshot.definitionId)
+    local width = math.max(1, (def and tonumber(def.width)) or (snapshot.rotated and snapshot.h or snapshot.w) or 1)
+    local height = math.max(1, (def and tonumber(def.height)) or (snapshot.rotated and snapshot.w or snapshot.h) or 1)
+    local placed = false
+    for _, container in ipairs(Shared.placementContainers(characterId)) do
+        local rows = Shared.rowsToItems(Shared.gridItems(container.id))
+        local rect, rotated = Shared.freeRect(container, rows, width, height)
+        if rect then
+            local timestamp = Shared.now()
+            local gridW, gridH = width, height
+            if rotated then gridW, gridH = height, width end
+            Shared.Storage.Query(string.format(
+                "INSERT INTO liferp_items(id, character_id, definition_id, quantity, location, container_id, "
+                    .. "grid_x, grid_y, grid_w, grid_h, rotated, slot, world_x, world_y, world_z, world_ang, "
+                    .. "world_map, world_entity, op_id, revision, metadata, created_at, updated_at) "
+                .. "VALUES(%s, %s, %s, %d, %s, %s, %d, %d, %d, %d, %d, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, %s, %s, %d)",
+                Shared.Storage.Escape(snapshot.id), Shared.Storage.Escape(characterId), Shared.Storage.Escape(snapshot.definitionId),
+                math.max(1, tonumber(snapshot.quantity) or 1), Shared.Storage.Escape(LOCATION.GRID),
+                Shared.Storage.Escape(container.id), rect.x, rect.y, gridW, gridH, rotated and 1 or 0,
+                Shared.Storage.Escape(Shared.Storage.JsonEncode(snapshot.metadata or {})),
+                Shared.Storage.Escape(snapshot.createdAt or timestamp), timestamp
+            ))
+            Shared.bumpContainer(container.id)
+            placed = true
+            break
+        end
+    end
+    if not placed then Shared.throw("inventory_full", "The receiving bag has no space for the traded items.") end
+    return snapshot.id
+end
+
+local function countItem(characterId, definitionId)
+    local total = 0
+    for _, container in ipairs(Shared.accessibleContainers(characterId)) do
+        for _, item in ipairs(Shared.rowsToItems(Shared.gridItems(container.id))) do
+            if item.definitionId == definitionId then total = total + (tonumber(item.quantity) or 0) end
+        end
+    end
+    return total
+end
+
+local function consumeItem(characterId, definitionId, quantity)
+    if Shared.isRestrictedDefinition(definitionId) then
+        Shared.throw("restricted_item", "Restricted merchandise cannot be consumed.")
+    end
+    quantity = math.max(1, math.floor(tonumber(quantity) or 1))
+    local remaining = quantity
+    local touched = {}
+    for _, container in ipairs(Shared.accessibleContainers(characterId)) do
+        if remaining <= 0 then break end
+        for _, item in ipairs(Shared.rowsToItems(Shared.gridItems(container.id))) do
+            if remaining <= 0 then break end
+            if item.definitionId == definitionId then
+                local take = math.min(remaining, tonumber(item.quantity) or 0)
+                if take > 0 then
+                    if take >= (tonumber(item.quantity) or 0) then
+                        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+                    else
+                        Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity - " .. take
+                            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                            .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+                    end
+                    remaining = remaining - take
+                    touched[container.id] = true
+                end
+            end
+        end
+    end
+    if remaining > 0 then Shared.throw("insufficient_material", "Not enough crafting materials in carried containers.") end
+    for containerId in pairs(touched) do Shared.bumpContainer(containerId) end
+    return true
+end
+
+local function deliverCrafted(characterId, results)
+    local ids = {}
+    for _, result in ipairs(results or {}) do
+        local def = Shared.definition(result.itemId)
+        if not def or def.enabled == false then Shared.throw("item_unavailable", "Craft result item is unavailable.") end
+        local delivered = deliverItemTx(characterId, def, math.max(1, tonumber(result.quantity) or 1))
+        for _, id in ipairs(delivered) do ids[#ids + 1] = id end
+    end
+    return ids
+end
+
+local function confiscateAll(actor, characterId)
+    local targetPlayer = nil
+    local players = Core.Service("Players")
+    if players and players.GetPlayerByCharacterId then targetPlayer = players.GetPlayerByCharacterId(characterId) end
+
+    local equipment = Shared.rowsToItems(Shared.equipmentItems(characterId))
+    for _, item in ipairs(equipment) do
+        if IsValid(targetPlayer) and item.definitionId ~= POCKET_DEFINITION then
+            Shared.stripItemWeapon(targetPlayer, item)
+        end
+    end
+
+    local moved, recovered = 0, 0
+    Shared.Storage.Transaction(function()
+        local confiscated = Shared.confiscatedContainer(characterId)
+        if not confiscated then Shared.throw("no_container", "The character has no confiscated container.") end
+        local bag = Shared.bagContainer(characterId)
+        local bagItems = {}
+        for _, container in ipairs(Shared.accessibleContainers(characterId)) do
+            for _, carried in ipairs(Shared.rowsToItems(Shared.gridItems(container.id))) do
+                bagItems[#bagItems + 1] = carried
+            end
+        end
+        local rows = Shared.rowsToItems(Shared.gridItems(confiscated.id))
+        for _, item in ipairs(bagItems) do
+            local rect, rotated = Shared.freeRect(confiscated, rows, item.w, item.h, nil)
+            if rect then
+                Shared.Storage.Query(string.format(
+                    "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                        .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d "
+                        .. "WHERE id = %s",
+                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(confiscated.id), rect.x, rect.y,
+                    rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
+                    Shared.now(), Shared.Storage.Escape(item.id)
+                ))
+                rows[#rows + 1] = { id = item.id, w = rect.w, h = rect.h }
+                moved = moved + 1
+            else
+                Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                    .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, revision = revision + 1, updated_at = "
+                    .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+                recovered = recovered + 1
+            end
+        end
+
+        for _, item in ipairs(equipment) do
+            if item.definitionId ~= POCKET_DEFINITION then
+                local rect, rotated = Shared.freeRect(confiscated, rows, item.w, item.h, nil)
+                if rect then
+                    Shared.Storage.Query(string.format(
+                        "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                            .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d "
+                            .. "WHERE id = %s",
+                        Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(confiscated.id), rect.x, rect.y,
+                        rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
+                        Shared.now(), Shared.Storage.Escape(item.id)
+                    ))
+                    rows[#rows + 1] = { id = item.id, w = rect.w, h = rect.h }
+                    moved = moved + 1
+                else
+                    Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                        .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, revision = revision + 1, updated_at = "
+                        .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+                    recovered = recovered + 1
+                end
+            end
+        end
+
+        if bag then Shared.bumpContainer(bag.id) end
+        Shared.bumpContainer(confiscated.id)
+    end)
+
+    Shared.notifyCharacter(characterId)
+    return U.Ok({ moved = moved, recovered = recovered })
+end
+
+local function restoreConfiscated(characterId)
+    local confiscated = Shared.confiscatedContainer(characterId)
+    local bag = Shared.bagContainer(characterId)
+    if not confiscated or not bag then return U.Ok({ moved = 0, remaining = 0 }) end
+
+    local moved, remaining = 0, 0
+    Shared.Storage.Transaction(function()
+        local rows = Shared.rowsToItems(Shared.gridItems(bag.id))
+        local confiscatedItems = Shared.rowsToItems(Shared.gridItems(confiscated.id))
+        for _, item in ipairs(confiscatedItems) do
+            local rect, rotated = Shared.freeRect(bag, rows, item.w, item.h, nil)
+            if rect then
+                Shared.Storage.Query(string.format(
+                    "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                        .. "grid_w = %d, grid_h = %d, rotated = %d, revision = revision + 1, updated_at = %d WHERE id = %s",
+                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(bag.id), rect.x, rect.y,
+                    rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
+                    Shared.now(), Shared.Storage.Escape(item.id)
+                ))
+                rows[#rows + 1] = { id = item.id, w = rect.w, h = rect.h }
+                moved = moved + 1
+            else
+                remaining = remaining + 1
+            end
+        end
+        Shared.bumpContainer(bag.id)
+        Shared.bumpContainer(confiscated.id)
+    end)
+    Shared.notifyCharacter(characterId)
+    return U.Ok({ moved = moved, remaining = remaining })
+end
+
+-- Addon API: trusted server modules can give a character an extra grid
+-- container. It appears in snapshots (and therefore in the inventory UI)
+-- like any other container, under the given kind label.
+local function createCharacterContainer(characterId, kind, cols, rows)
+    if type(kind) ~= "string" or not kind:match("^[a-z][a-z0-9_]*$") then
+        return U.Err("invalid_container", "Invalid container kind.")
+    end
+    cols, rows = U.ToInt(cols, 1, 16), U.ToInt(rows, 1, 16)
+    if not cols or not rows then return U.Err("invalid_container", "Invalid container size.") end
+    local id = kind .. "_" .. characterId
+    Shared.Storage.Query(string.format(
+        "INSERT OR IGNORE INTO liferp_containers(id, character_id, kind, cols, rows, revision, updated_at) "
+            .. "VALUES(%s, %s, %s, %d, %d, 0, %d)",
+        Shared.Storage.Escape(id), Shared.Storage.Escape(characterId), Shared.Storage.Escape(kind), cols, rows, Shared.now()
+    ))
+    Shared.notifyCharacter(characterId)
+    return U.Ok({ id = id, kind = kind, cols = cols, rows = rows })
+end
+
+Shared.deliverItemTx = deliverItemTx
+Shared.takeFromBagTx = takeFromBagTx
+Shared.CreateCharacterContainers = createCharacterContainers
+Shared.CreateCharacterContainer = createCharacterContainer
+Shared.DeliverPurchase = deliverPurchase
+Shared.TakeFromBag = takeFromBag
+Shared.HasItems = hasItems
+Shared.CanDeliver = canDeliver
+Shared.ReturnToRecovery = returnToRecovery
+Shared.HoldItem = holdItem
+Shared.TradeItemSnapshot = tradeItemSnapshot
+Shared.DeliverHeldItem = deliverHeldItem
+Shared.CountItem = countItem
+Shared.ConsumeItem = consumeItem
+Shared.DeliverCrafted = deliverCrafted
+Shared.ConfiscateAll = confiscateAll
+Shared.RestoreConfiscated = restoreConfiscated
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Delivery.Start(function()
+end)

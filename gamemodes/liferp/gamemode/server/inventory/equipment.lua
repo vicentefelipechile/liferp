@@ -1,13 +1,41 @@
 -- =========================================================================================================
 -- LifeRP / server/inventory/equipment.lua
--- Equipment sync, placement planning and attached-container handling.
+-- Equipment handling for the inventory category: equip/unequip, weapon sync,
+-- attached containers, item serialization and the character snapshot.
 -- =========================================================================================================
 
-function syncEquipment(ply)
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Equipment = LifeRP.Core.Extend("inventory").To("equipment")
+local Shared = Equipment.Category().Shared
+
+local LOCATION = Enums.InventoryLocation
+local ITEM_USE = Enums.ItemUse
+local POCKET_DEFINITION = "pocket"
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function syncEquipment(ply)
     if not IsValid(ply) then return false end
-    local characterId = currentCharacter(ply)
-    if characterId then ensureCharacterContainers(characterId) end
-    local rows = rowsToItems(equipmentItems(characterId))
+    local characterId = Shared.currentCharacter(ply)
+    if characterId then Shared.ensureCharacterContainers(characterId) end
+    local rows = Shared.rowsToItems(Shared.equipmentItems(characterId))
     local expected = {}
     for _, item in ipairs(rows) do expected[item.id] = item end
 
@@ -22,15 +50,15 @@ function syncEquipment(ply)
     end
 
     for _, item in ipairs(rows) do
-        if not IsValid(findWeaponByInstance(ply, item.id)) then
-            local def = definition(item.definitionId)
-            local class = weaponClassFor(item, def)
-            local contract = adapterFor(item, def)
+        if not IsValid(Shared.findWeaponByInstance(ply, item.id)) then
+            local def = Shared.definition(item.definitionId)
+            local class = Shared.weaponClassFor(item, def)
+            local contract = Shared.adapterFor(item, def)
             if class and class ~= "" and contract and contract.Equip then
                 if ply:HasWeapon(class) then ply:StripWeapon(class) end
                 local ok, weapon = pcall(contract.Equip, ply, item, def)
                 if ok and IsValid(weapon) then
-                    linkWeapon(ply, item, weapon)
+                    Shared.linkWeapon(ply, item, weapon)
                 else
                     Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(weapon))
                 end
@@ -46,42 +74,48 @@ end
 -- Lazily creates the pocket container, attached containers for worn holders
 -- and the pocket item itself (slot 2 SWEP) for characters created before
 -- those existed. Idempotent; called on every snapshot.
-function ensureCharacterContainers(characterId)
-    ensurePocketContainer(characterId)
-    for _, item in ipairs(rowsToItems(equipmentItems(characterId))) do
-        if containerDefOf(definition(item.definitionId)) then ensureAttachedContainer(characterId, item.id) end
+local function ensureCharacterContainers(characterId)
+    Shared.ensurePocketContainer(characterId)
+    for _, item in ipairs(Shared.rowsToItems(Shared.equipmentItems(characterId))) do
+        if Shared.containerDefOf(Shared.definition(item.definitionId)) then Shared.ensureAttachedContainer(characterId, item.id) end
     end
-    local existing = Storage.Row("SELECT id, location FROM liferp_items WHERE character_id = " .. Storage.Escape(characterId)
-        .. " AND definition_id = " .. Storage.Escape(POCKET_DEFINITION) .. " LIMIT 1")
+    local existing = Shared.Storage.Row("SELECT id, location FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(characterId)
+        .. " AND definition_id = " .. Shared.Storage.Escape(POCKET_DEFINITION) .. " LIMIT 1")
     if not existing then
-        local def = definition(POCKET_DEFINITION)
+        local def = Shared.definition(POCKET_DEFINITION)
         if def then
-            local instanceId = insertItemTx(characterId, def, 1, LOCATION.EQUIPMENT,
-                { containerId = equipmentContainerId(characterId) })
-            Storage.Query("UPDATE liferp_items SET slot = " .. Storage.Escape(instanceId)
-                .. " WHERE id = " .. Storage.Escape(instanceId))
+            local instanceId = Shared.insertItemTx(characterId, def, 1, LOCATION.EQUIPMENT,
+                { containerId = Shared.equipmentContainerId(characterId) })
+            Shared.Storage.Query("UPDATE liferp_items SET slot = " .. Shared.Storage.Escape(instanceId)
+                .. " WHERE id = " .. Shared.Storage.Escape(instanceId))
             local players = Core.Service("Players")
             local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
-            if IsValid(ply) then pcall(function() syncEquipment(ply) end) end
+            if IsValid(ply) then
+                local ok, err = pcall(syncEquipment, ply)
+                if not ok then Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(err)) end
+            end
         end
     elseif existing.location ~= LOCATION.EQUIPMENT then
         -- Self-heal: a stray pocket (bag/world/recovery) goes back to equipped
         -- so the player can never lose inventory access to it.
-        Storage.Query(string.format(
+        Shared.Storage.Query(string.format(
             "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = 0, grid_y = 0, "
                 .. "slot = %s, revision = revision + 1, updated_at = %d WHERE id = %s",
-            Storage.Escape(LOCATION.EQUIPMENT), Storage.Escape(equipmentContainerId(characterId)),
-            Storage.Escape(existing.id), now(), Storage.Escape(existing.id)))
+            Shared.Storage.Escape(LOCATION.EQUIPMENT), Shared.Storage.Escape(Shared.equipmentContainerId(characterId)),
+            Shared.Storage.Escape(existing.id), Shared.now(), Shared.Storage.Escape(existing.id)))
         local players = Core.Service("Players")
         local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
-        if IsValid(ply) then pcall(function() syncEquipment(ply) end) end
+        if IsValid(ply) then
+            local ok, err = pcall(syncEquipment, ply)
+            if not ok then Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(err)) end
+        end
     end
 end
 
-function choosePlacement(characterId, width, height, excludeId)
-    for _, container in ipairs(placementContainers(characterId)) do
-        local rows = rowsToItems(gridItems(container.id))
-        local rect, rotated = freeRect(container, rows, width, height, excludeId)
+local function choosePlacement(characterId, width, height, excludeId)
+    for _, container in ipairs(Shared.placementContainers(characterId)) do
+        local rows = Shared.rowsToItems(Shared.gridItems(container.id))
+        local rect, rotated = Shared.freeRect(container, rows, width, height, excludeId)
         if rect then return container, rect, rotated end
     end
     return nil
@@ -92,13 +126,13 @@ end
 -- when the target cannot fit all contents, or the container row, planned
 -- moves and the resulting packed rows when everything fits. No query mutates
 -- inventory state until the caller commits the whole plan.
-function planVacateAttached(characterId, holderItemId, target, initialRows)
-    local row = containerRow(characterId, attachedKind(holderItemId))
-    local rows = initialRows or rowsToItems(gridItems(target.id))
+local function planVacateAttached(characterId, holderItemId, target, initialRows)
+    local row = Shared.containerRow(characterId, Shared.attachedKind(holderItemId))
+    local rows = initialRows or Shared.rowsToItems(Shared.gridItems(target.id))
     if not row then return nil, {}, rows end
     local moves = {}
-    for _, item in ipairs(rowsToItems(gridItems(row.id))) do
-        local rect, rotated = freeRect(target, rows, item.w, item.h, nil)
+    for _, item in ipairs(Shared.rowsToItems(Shared.gridItems(row.id))) do
+        local rect, rotated = Shared.freeRect(target, rows, item.w, item.h, nil)
         if not rect then return false end
         moves[#moves + 1] = { item = item, rect = rect, rotated = rotated }
         rows[#rows + 1] = { id = item.id, w = rect.w, h = rect.h }
@@ -106,48 +140,41 @@ function planVacateAttached(characterId, holderItemId, target, initialRows)
     return row, moves, rows
 end
 
-function applyVacateMoves(target, row, moves)
+local function applyVacateMoves(target, row, moves)
     for _, move in ipairs(moves) do
-        Storage.Query(string.format(
+        Shared.Storage.Query(string.format(
             "UPDATE liferp_items SET container_id = %s, grid_x = %d, grid_y = %d, grid_w = %d, grid_h = %d, "
                 .. "rotated = %d, revision = revision + 1, updated_at = %d WHERE id = %s",
-            Storage.Escape(target.id), move.rect.x, move.rect.y, move.rect.w, move.rect.h,
-            move.rotated and 1 or 0, now(), Storage.Escape(move.item.id)
+            Shared.Storage.Escape(target.id), move.rect.x, move.rect.y, move.rect.w, move.rect.h,
+            move.rotated and 1 or 0, Shared.now(), Shared.Storage.Escape(move.item.id)
         ))
     end
-    if row then Storage.Query("DELETE FROM liferp_containers WHERE id = " .. Storage.Escape(row.id)) end
+    if row then Shared.Storage.Query("DELETE FROM liferp_containers WHERE id = " .. Shared.Storage.Escape(row.id)) end
 end
 
 -- Moves every item out of a worn holder's attached container into the bag.
 -- Returns false (moving nothing) when the bag cannot hold the contents.
-function vacateAttached(characterId, holderItemId)
-    local row = containerRow(characterId, attachedKind(holderItemId))
+local function vacateAttached(characterId, holderItemId)
+    local row = Shared.containerRow(characterId, Shared.attachedKind(holderItemId))
     if not row then return true end
-    local target = bagContainer(characterId)
+    local target = Shared.bagContainer(characterId)
     if not target then return false end
-    local contents = rowsToItems(gridItems(row.id))
+    local contents = Shared.rowsToItems(Shared.gridItems(row.id))
     if #contents == 0 then
-        Storage.Query("DELETE FROM liferp_containers WHERE id = " .. Storage.Escape(row.id))
+        Shared.Storage.Query("DELETE FROM liferp_containers WHERE id = " .. Shared.Storage.Escape(row.id))
         return true
     end
     local plannedRow, moves = planVacateAttached(characterId, holderItemId, target)
     if plannedRow == false or not plannedRow then return plannedRow ~= false end
-    Storage.Transaction(function()
+    Shared.Storage.Transaction(function()
         applyVacateMoves(target, plannedRow, moves)
-        bumpContainer(target.id)
+        Shared.bumpContainer(target.id)
     end)
     return true
 end
 
-function itemModel(def)
-    local model = def and def.model
-    if type(model) == "string" and util.IsValidModel(model) then return model end
-    Core.Diagnostics.Report("Inventory", "item_model_missing", tostring(model))
-    return "models/props_junk/cardboard_box004a.mdl"
-end
-
-function serializeItem(item)
-    local def = definition(item.definitionId)
+local function serializeItem(item)
+    local def = Shared.definition(item.definitionId)
     return {
         id = item.id,
         definitionId = item.definitionId,
@@ -155,9 +182,9 @@ function serializeItem(item)
         category = def and def.category or "Unknown",
         description = def and def.description
             or "Definition missing from active configuration. Restore the item definition or return this instance from the admin panel.",
-        model = itemModel(def),
+        model = Shared.itemModel(def),
         usable = def and def.usable or ITEM_USE.NONE,
-        weaponClass = weaponClassFor(item, def),
+        weaponClass = Shared.weaponClassFor(item, def),
         width = item.w,
         height = item.h,
         rotated = item.rotated,
@@ -177,16 +204,16 @@ function serializeItem(item)
     }
 end
 
-function serializeContainer(row)
-    local holderItemId = attachedHolderId(row.kind)
+local function serializeContainer(row)
+    local holderItemId = Shared.attachedHolderId(row.kind)
     local label
-    if row.kind == BAG_KIND then
+    if row.kind == Shared.BAG_KIND then
         label = "Bag"
-    elseif row.kind == POCKET_KIND then
+    elseif row.kind == Shared.POCKET_KIND then
         label = "Pocket"
     elseif holderItemId then
-        local holder = toItem(itemRow(holderItemId))
-        local def = holder and definition(holder.definitionId)
+        local holder = Shared.toItem(Shared.itemRow(holderItemId))
+        local def = holder and Shared.definition(holder.definitionId)
         label = (def and def.name) or "Container"
     else
         label = (row.kind:gsub("^%l", string.upper):gsub("_", " "))
@@ -202,33 +229,33 @@ function serializeContainer(row)
     }
 end
 
-snapshot = function(characterId)
+local function snapshot(characterId)
     ensureCharacterContainers(characterId)
-    local bag = bagContainer(characterId)
-    local confiscated = confiscatedContainer(characterId)
-    if not bag then throw("no_bag", "The character has no bag container.") end
+    local bag = Shared.bagContainer(characterId)
+    local confiscated = Shared.confiscatedContainer(characterId)
+    if not bag then Shared.throw("no_bag", "The character has no bag container.") end
 
     local containers = {}
     local items = {}
-    for _, row in ipairs(accessibleContainers(characterId)) do
+    for _, row in ipairs(Shared.accessibleContainers(characterId)) do
         containers[#containers + 1] = serializeContainer(row)
-        for _, item in ipairs(rowsToItems(gridItems(row.id))) do items[#items + 1] = serializeItem(item) end
+        for _, item in ipairs(Shared.rowsToItems(Shared.gridItems(row.id))) do items[#items + 1] = serializeItem(item) end
     end
     if confiscated then
-        for _, item in ipairs(rowsToItems(gridItems(confiscated.id))) do items[#items + 1] = serializeItem(item) end
+        for _, item in ipairs(Shared.rowsToItems(Shared.gridItems(confiscated.id))) do items[#items + 1] = serializeItem(item) end
     end
 
     local equipment = {}
-    for _, item in ipairs(rowsToItems(equipmentItems(characterId))) do
+    for _, item in ipairs(Shared.rowsToItems(Shared.equipmentItems(characterId))) do
         local serialized = serializeItem(item)
         serialized.location = LOCATION.EQUIPMENT
         equipment[#equipment + 1] = serialized
     end
 
     local recovery = {}
-    local recoveryRows = Storage.Query("SELECT * FROM liferp_items WHERE character_id = " .. Storage.Escape(characterId)
-        .. " AND location = " .. Storage.Escape(LOCATION.RECOVERY))
-    for _, item in ipairs(rowsToItems(recoveryRows)) do recovery[#recovery + 1] = serializeItem(item) end
+    local recoveryRows = Shared.Storage.Query("SELECT * FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(characterId)
+        .. " AND location = " .. Shared.Storage.Escape(LOCATION.RECOVERY))
+    for _, item in ipairs(Shared.rowsToItems(recoveryRows)) do recovery[#recovery + 1] = serializeItem(item) end
 
     return {
         bag = { id = bag.id, cols = tonumber(bag.cols), rows = tonumber(bag.rows), revision = tonumber(bag.revision) },
@@ -242,3 +269,205 @@ snapshot = function(characterId)
     }
 end
 
+local function equipItem(actor, itemId, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = Shared.requestResult(requestId, "inventory.equip")
+        if existing then return existing end
+
+        local characterId = Shared.currentCharacter(actor)
+        local item = Shared.toItem(Shared.itemRow(itemId))
+        if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
+        local def = Shared.definition(item.definitionId)
+        local class = Shared.weaponClassFor(item, def)
+        local isHolder = Shared.containerDefOf(def) ~= nil
+        if (not class or class == "") and not isHolder then
+            Shared.throw("not_equippable", "That item has no weapon class and grants no container.")
+        end
+        local contract = Shared.adapterFor(item, def)
+        if class and class ~= "" and not contract then Shared.throw("adapter_missing", "This item has no weapon adapter.") end
+
+        if item.location == LOCATION.EQUIPMENT then
+            syncEquipment(actor)
+            Shared.storeRequest(requestId, "inventory.equip", actor, characterId, { itemId = item.id })
+            return U.Ok({ itemId = item.id, alreadyEquipped = true })
+        end
+        local source = item.location == LOCATION.GRID and Shared.accessibleContainer(characterId, item.containerId)
+        if not source then
+            Shared.throw("item_unavailable", "The item is not in a carried container.")
+        end
+
+        local equipContainer = Shared.equipmentContainerId(characterId)
+        if class ~= "" and actor:HasWeapon(class) then Shared.throw("weapon_in_use", "That weapon class is already in use.") end
+
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query(string.format(
+                "UPDATE liferp_items SET location = %s, container_id = %s, slot = %s, grid_x = NULL, grid_y = NULL, "
+                    .. "revision = revision + 1, updated_at = %d WHERE id = %s",
+                Shared.Storage.Escape(LOCATION.EQUIPMENT), Shared.Storage.Escape(equipContainer), Shared.Storage.Escape(item.id),
+                Shared.now(), Shared.Storage.Escape(item.id)
+            ))
+            Shared.bumpContainer(source.id)
+        end)
+
+        if class == "" then
+            -- Container-only holder (backpack): wearing it opens its grid.
+            Shared.ensureAttachedContainer(characterId, item.id)
+            Shared.Storage.Transaction(function()
+                Shared.storeRequest(requestId, "inventory.equip", actor, characterId, { itemId = item.id })
+            end)
+            Shared.notifyCharacter(characterId)
+            return U.Ok({ itemId = item.id })
+        end
+
+        local ok, weapon = pcall(contract.Equip, actor, item, def)
+        if not ok or not IsValid(weapon) then
+            local rollbackOk, rollbackErr = pcall(function()
+                Shared.Storage.Transaction(function()
+                    Shared.Storage.Query(string.format(
+                        "UPDATE liferp_items SET location = %s, container_id = %s, slot = NULL, "
+                            .. "grid_x = %d, grid_y = %d, grid_w = %d, grid_h = %d, rotated = %d, "
+                            .. "revision = revision + 1, updated_at = %d WHERE id = %s",
+                        Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(source.id), tonumber(item.x) or 0,
+                        tonumber(item.y) or 0, item.w, item.h, item.rotated and 1 or 0,
+                        Shared.now(), Shared.Storage.Escape(item.id)
+                    ))
+                    Shared.bumpContainer(source.id)
+                end)
+            end)
+            if not rollbackOk then Core.Diagnostics.Report("Inventory", "equip_rollback_failed", tostring(rollbackErr)) end
+            return U.Err("equip_failed", "The weapon adapter rejected the equip: " .. tostring(weapon))
+        end
+
+        Shared.linkWeapon(actor, item, weapon)
+        Shared.Storage.Transaction(function()
+            Shared.storeRequest(requestId, "inventory.equip", actor, characterId, { itemId = item.id })
+        end)
+        Shared.notifyCharacter(characterId)
+        return U.Ok({ itemId = item.id })
+    end)
+end
+
+local function unequipItem(actor, itemId, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = Shared.requestResult(requestId, "inventory.unequip")
+        if existing then return existing end
+
+        local characterId = Shared.currentCharacter(actor)
+        local item = Shared.toItem(Shared.itemRow(itemId))
+        if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
+        if item.definitionId == POCKET_DEFINITION then
+            Shared.throw("pocket_permanent", "Your pocket cannot be removed.")
+        end
+        local bag = Shared.bagContainer(characterId)
+        if item.location ~= LOCATION.EQUIPMENT then
+            if item.location == LOCATION.GRID and Shared.accessibleContainer(characterId, item.containerId) then
+                return U.Ok({ itemId = item.id, alreadyInBag = true })
+            end
+            Shared.throw("item_unavailable", "The item is not equipped.")
+        end
+        if not bag then Shared.throw("no_bag", "The character has no bag container.") end
+        local rows = Shared.rowsToItems(Shared.gridItems(bag.id))
+        local holderRow, holderMoves
+        if Shared.containerDefOf(Shared.definition(item.definitionId)) then
+            local plannedRow, moves, packedRows = planVacateAttached(characterId, item.id, bag, rows)
+            if plannedRow == false then
+                Shared.throw("container_full", "The bag has no space for this container and all of its contents.")
+            end
+            holderRow, holderMoves = plannedRow, moves
+            rows = packedRows or rows
+        end
+
+        local rect, rotated = Shared.freeRect(bag, rows, item.w, item.h, nil)
+        if not rect then Shared.throw("inventory_full", "The bag has no space for that item.") end
+
+        Shared.stripItemWeapon(actor, item)
+
+        Shared.Storage.Transaction(function()
+            if holderRow then applyVacateMoves(bag, holderRow, holderMoves) end
+            Shared.Storage.Query(string.format(
+                "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                    .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d "
+                    .. "WHERE id = %s",
+                Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(bag.id), rect.x, rect.y,
+                rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
+                Shared.now(), Shared.Storage.Escape(item.id)
+            ))
+            Shared.bumpContainer(bag.id)
+            Shared.storeRequest(requestId, "inventory.unequip", actor, characterId, {
+                itemId = item.id, x = rect.x, y = rect.y, width = rect.w, height = rect.h,
+            })
+        end)
+
+        Shared.notifyCharacter(characterId)
+        return U.Ok({ itemId = item.id, x = rect.x, y = rect.y })
+    end)
+end
+
+local function snapshotApi(actor)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    return U.Try(function()
+        local characterId = Shared.currentCharacter(actor)
+        return U.Ok(snapshot(characterId))
+    end)
+end
+
+local function syncEquipmentApi(actor)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    return U.Try(function()
+        if not Shared.currentCharacter(actor) then Shared.throw("no_character", "Select a character first.") end
+        syncEquipment(actor)
+        return U.Ok(true)
+    end)
+end
+
+local function sessionCleanup(ply)
+    if not IsValid(ply) then return end
+    for _, weapon in ipairs(ply:GetWeapons()) do
+        if IsValid(weapon) and weapon.LifeRPInstanceId then
+            weapon.LifeRPInstanceId = nil
+            weapon:SetNWString("LifeRP.ItemInstance", "")
+            weapon:Remove()
+        end
+    end
+end
+
+Shared.syncEquipment = syncEquipment
+Shared.SyncEquipment = syncEquipment
+Shared.ensureCharacterContainers = ensureCharacterContainers
+Shared.choosePlacement = choosePlacement
+Shared.planVacateAttached = planVacateAttached
+Shared.applyVacateMoves = applyVacateMoves
+Shared.vacateAttached = vacateAttached
+Shared.serializeItem = serializeItem
+Shared.serializeContainer = serializeContainer
+Shared.snapshot = snapshot
+Shared.SessionCleanup = sessionCleanup
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Equipment.Api("Equip", equipItem)
+Equipment.Api("Unequip", unequipItem)
+Equipment.Api("Snapshot", snapshotApi)
+Equipment.Api("SyncEquipment", syncEquipmentApi)
+
+Equipment.Start(function()
+    Equipment.Action("inventory.snapshot", function(ply)
+        return snapshotApi(ply)
+    end, { rate = { max = 10, window = 10 } })
+
+    Equipment.Action("inventory.equip", function(ply, data)
+        return equipItem(ply, data.itemId, data.requestId)
+    end, { rate = { max = 10, window = 10 } })
+
+    Equipment.Action("inventory.unequip", function(ply, data)
+        return unequipItem(ply, data.itemId, data.requestId)
+    end, { rate = { max = 10, window = 10 } })
+end)

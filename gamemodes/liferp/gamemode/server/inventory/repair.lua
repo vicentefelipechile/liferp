@@ -1,19 +1,42 @@
 -- =========================================================================================================
 -- LifeRP / server/inventory/repair.lua
--- Repair without SQL: search, preview and token-checked commit with audit.
+-- Admin repair for the inventory category: search, preview and token-checked
+-- commit without SQL, plus item inspection and return-to-bag recovery.
 -- =========================================================================================================
 
-ITEM_FINGERPRINT_FIELDS = {
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
+
+local Core = LifeRP.Core
+local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+local A = LifeRP.Internal.Admin
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Repair = LifeRP.Core.Extend("inventory").To("repair")
+local Shared = Repair.Category().Shared
+
+local LOCATION = Enums.InventoryLocation
+
+local ITEM_FINGERPRINT_FIELDS = {
     "id", "character_id", "definition_id", "quantity", "location", "container_id",
     "grid_x", "grid_y", "grid_w", "grid_h", "rotated", "slot",
     "world_x", "world_y", "world_z", "world_ang", "world_map", "world_entity", "op_id", "revision",
 }
-OPERATION_FINGERPRINT_FIELDS = {
+local OPERATION_FINGERPRINT_FIELDS = {
     "id", "kind", "character_id", "payload", "status", "error", "created_at", "updated_at",
 }
-CONTAINER_FINGERPRINT_FIELDS = { "id", "character_id", "kind", "cols", "rows", "revision" }
+local CONTAINER_FINGERPRINT_FIELDS = { "id", "character_id", "kind", "cols", "rows", "revision" }
 
-function repairRowString(row, fields)
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function repairRowString(row, fields)
     local parts = {}
     for _, key in ipairs(fields) do
         local value = row and row[key]
@@ -23,15 +46,15 @@ function repairRowString(row, fields)
     return table.concat(parts, "|")
 end
 
-function repairToken(text)
+local function repairToken(text)
     local ok, hash = pcall(util.SHA1, tostring(text))
     if ok and type(hash) == "string" and #hash == 40 then return hash end
     return string.format("%08x%08x", #text, os.time())
 end
 
-function repairHistory(targetId)
-    local rows = Storage.Query("SELECT ts, actor, action, target, details FROM liferp_audit WHERE target = "
-        .. Storage.Escape(targetId) .. " ORDER BY id DESC LIMIT 10")
+local function repairHistory(targetId)
+    local rows = Shared.Storage.Query("SELECT ts, actor, action, target, details FROM liferp_audit WHERE target = "
+        .. Shared.Storage.Escape(targetId) .. " ORDER BY id DESC LIMIT 10")
     local list = {}
     for _, row in ipairs(rows) do
         list[#list + 1] = {
@@ -45,24 +68,24 @@ function repairHistory(targetId)
     return list
 end
 
-function repairFindCharacter(characterId)
-    return Storage.Row("SELECT * FROM liferp_characters WHERE id = " .. Storage.Escape(characterId))
+local function repairFindCharacter(characterId)
+    return Shared.Storage.Row("SELECT * FROM liferp_characters WHERE id = " .. Shared.Storage.Escape(characterId))
 end
 
-function repairFindItem(itemId)
-    return Storage.Row("SELECT * FROM liferp_items WHERE id = " .. Storage.Escape(itemId))
+local function repairFindItem(itemId)
+    return Shared.Storage.Row("SELECT * FROM liferp_items WHERE id = " .. Shared.Storage.Escape(itemId))
 end
 
-function repairNull(value)
+local function repairNull(value)
     return value == nil or value == "NULL" or value == ""
 end
 
-function repairPreviewItem(itemId)
+local function repairPreviewItem(itemId)
     local item = repairFindItem(itemId)
     if not item then return U.Err("not_found", "No item instance matches that identifier.") end
     local character = repairFindCharacter(item.character_id)
-    local bag = bagContainer(item.character_id)
-    local op = (not repairNull(item.op_id)) and operationRow(item.op_id) or nil
+    local bag = Shared.bagContainer(item.character_id)
+    local op = (not repairNull(item.op_id)) and Shared.operationRow(item.op_id) or nil
     local action, canRepair, effect, operationId = "none", false, "", nil
     local location = tostring(item.location or "unknown")
     if not repairNull(item.container_id) then
@@ -90,10 +113,10 @@ function repairPreviewItem(itemId)
         if not bag then
             effect = "The owner has no bag container; automatic return is unavailable."
         else
-            local rows = rowsToItems(gridItems(bag.id))
+            local rows = Shared.rowsToItems(Shared.gridItems(bag.id))
             local width = tonumber(item.grid_w) or 1
             local height = tonumber(item.grid_h) or 1
-            local rect, rotated = freeRect(bag, rows, width, height, nil)
+            local rect, rotated = Shared.freeRect(bag, rows, width, height, nil)
             if rect then
                 canRepair = true
                 effect = string.format("Move %s x%s from %s to owner's bag %s at (%d,%d)%s.",
@@ -134,13 +157,13 @@ function repairPreviewItem(itemId)
     })
 end
 
-function repairPreviewOperation(operationId)
-    local op = operationRow(operationId)
+local function repairPreviewOperation(operationId)
+    local op = Shared.operationRow(operationId)
     if not op then return U.Err("not_found", "No operation matches that identifier.") end
-    local payload = Storage.JsonDecode(op.payload, {}) or {}
+    local payload = Shared.Storage.JsonDecode(op.payload, {}) or {}
     local item = payload.itemId and repairFindItem(payload.itemId) or nil
     local character = repairFindCharacter(op.character_id)
-    local bag = bagContainer(op.character_id)
+    local bag = Shared.bagContainer(op.character_id)
     local pending = op.status == Enums.OperationStatus.PENDING
     local effect
     if pending then
@@ -178,15 +201,15 @@ function repairPreviewOperation(operationId)
     })
 end
 
-function repairPreviewCharacter(characterId)
+local function repairPreviewCharacter(characterId)
     local character = repairFindCharacter(characterId)
     if not character then return U.Err("not_found", "No character matches that identifier.") end
-    local account = Storage.Row("SELECT balance, revision FROM liferp_accounts WHERE character_id = "
-        .. Storage.Escape(characterId))
-    local items = Storage.Query("SELECT id, definition_id, quantity, location, container_id, grid_x, grid_y, revision "
-        .. "FROM liferp_items WHERE character_id = " .. Storage.Escape(characterId) .. " ORDER BY id LIMIT 100")
-    local operations = Storage.Query("SELECT id, kind, status, error, updated_at FROM liferp_operations WHERE character_id = "
-        .. Storage.Escape(characterId) .. " ORDER BY updated_at DESC LIMIT 20")
+    local account = Shared.Storage.Row("SELECT balance, revision FROM liferp_accounts WHERE character_id = "
+        .. Shared.Storage.Escape(characterId))
+    local items = Shared.Storage.Query("SELECT id, definition_id, quantity, location, container_id, grid_x, grid_y, revision "
+        .. "FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(characterId) .. " ORDER BY id LIMIT 100")
+    local operations = Shared.Storage.Query("SELECT id, kind, status, error, updated_at FROM liferp_operations WHERE character_id = "
+        .. Shared.Storage.Escape(characterId) .. " ORDER BY updated_at DESC LIMIT 20")
     local itemList, opList, fingerprint = {}, {}, repairRowString(character, { "id", "steamid", "name", "job_id", "revision" })
     fingerprint = fingerprint .. "|account:" .. repairRowString(account, { "balance", "revision" })
     for _, item in ipairs(items) do
@@ -220,23 +243,80 @@ function repairPreviewCharacter(characterId)
     })
 end
 
-SERVICE.RepairSearch = function(query)
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function inspectItem(instanceId)
+    local row = Shared.itemRow(instanceId)
+    if not row then return U.Err("item_not_found", "The item was not found.") end
+    local item = Shared.toItem(row)
+    return U.Ok({
+        item = item,
+        definition = Shared.copyDefinition(Shared.definition(item.definitionId)),
+        character = (function()
+            local players = Core.Service("Players")
+            return players and players.GetCharacterById and players.GetCharacterById(item.characterId) or nil
+        end)(),
+    })
+end
+
+local function returnItemToBag(instanceId)
+    local item = Shared.toItem(Shared.itemRow(instanceId))
+    if not item then return U.Err("item_not_found", "The item was not found.") end
+    if item.location == LOCATION.TRANSIT then return U.Err("item_pending", "The item has a pending operation.") end
+
+    local bag = Shared.bagContainer(item.characterId)
+    if not bag then return U.Err("no_bag", "The owning character has no bag.") end
+    local rows = Shared.rowsToItems(Shared.gridItems(bag.id))
+    local rect, rotated = Shared.freeRect(bag, rows, item.w, item.h, nil)
+    if not rect then return U.Err("inventory_full", "The owner's bag is full.") end
+
+    if item.location == LOCATION.EQUIPMENT then
+        local players = Core.Service("Players")
+        local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(item.characterId) or nil
+        if IsValid(ply) then Shared.stripItemWeapon(ply, item) end
+    elseif item.location == LOCATION.WORLD then
+        local ent = Shared.worldEntities[item.id]
+        if IsValid(ent) then
+            ent._lrpRemoving = true
+            Shared.worldEntities[item.id] = nil
+            ent:Remove()
+        end
+    end
+
+    Shared.Storage.Transaction(function()
+        Shared.Storage.Query(string.format(
+            "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, grid_w = %d, "
+                .. "grid_h = %d, rotated = %d, slot = NULL, world_x = NULL, world_y = NULL, world_z = NULL, "
+                .. "world_ang = NULL, world_map = NULL, world_entity = NULL, op_id = NULL, revision = revision + 1, "
+                .. "updated_at = %d WHERE id = %s",
+            Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(bag.id), rect.x, rect.y, rect.w, rect.h,
+            rotated and 1 or 0, Shared.now(), Shared.Storage.Escape(item.id)
+        ))
+        Shared.bumpContainer(bag.id)
+    end)
+    Shared.notifyCharacter(item.characterId)
+    return U.Ok({ itemId = item.id, containerId = bag.id, x = rect.x, y = rect.y })
+end
+
+local function repairSearch(query)
     query = U.Trim(tostring(query or ""))
     if #query < 2 or #query > 80 then
         return U.Err("invalid_query", "Enter 2-80 characters to search characters, item instances or operations.")
     end
-    local q = Storage.Escape(query)
+    local q = Shared.Storage.Escape(query)
     local results = {}
-    for _, row in ipairs(Storage.Query("SELECT id, name, job_id FROM liferp_characters WHERE instr(lower(id), lower("
+    for _, row in ipairs(Shared.Storage.Query("SELECT id, name, job_id FROM liferp_characters WHERE instr(lower(id), lower("
         .. q .. ")) > 0 OR instr(lower(name), lower(" .. q .. ")) > 0 OR steamid = " .. q .. " ORDER BY id LIMIT 10")) do
-        local itemCount = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE character_id = " .. Storage.Escape(row.id))) or 0
-        local opCount = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE character_id = " .. Storage.Escape(row.id) .. " AND status = '" .. Enums.OperationStatus.PENDING .. "'")) or 0
+        local itemCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(row.id))) or 0
+        local opCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE character_id = " .. Shared.Storage.Escape(row.id) .. " AND status = '" .. Enums.OperationStatus.PENDING .. "'")) or 0
         results[#results + 1] = {
             kind = "character", id = row.id,
             summary = string.format("%s | job %s | %d item(s) | %d pending operation(s)", tostring(row.name), tostring(row.job_id), itemCount, opCount),
         }
     end
-    for _, row in ipairs(Storage.Query("SELECT id, character_id, definition_id, quantity, location, container_id, grid_x, grid_y "
+    for _, row in ipairs(Shared.Storage.Query("SELECT id, character_id, definition_id, quantity, location, container_id, grid_x, grid_y "
         .. "FROM liferp_items WHERE instr(lower(id), lower(" .. q .. ")) > 0 OR instr(lower(character_id), lower(" .. q
         .. ")) > 0 OR instr(lower(definition_id), lower(" .. q .. ")) > 0 ORDER BY id LIMIT 20")) do
         local where = tostring(row.location)
@@ -247,7 +327,7 @@ SERVICE.RepairSearch = function(query)
             summary = string.format("%s x%s | %s | character %s", tostring(row.definition_id), tostring(row.quantity), where, tostring(row.character_id)),
         }
     end
-    for _, row in ipairs(Storage.Query("SELECT id, kind, character_id, status, error, updated_at FROM liferp_operations WHERE instr(lower(id), lower("
+    for _, row in ipairs(Shared.Storage.Query("SELECT id, kind, character_id, status, error, updated_at FROM liferp_operations WHERE instr(lower(id), lower("
         .. q .. ")) > 0 OR instr(lower(character_id), lower(" .. q .. ")) > 0 OR instr(lower(kind), lower(" .. q
         .. ")) > 0 ORDER BY updated_at DESC LIMIT 20")) do
         results[#results + 1] = {
@@ -259,7 +339,7 @@ SERVICE.RepairSearch = function(query)
     return U.Ok({ query = query, results = results })
 end
 
-SERVICE.RepairPreview = function(_, request)
+local function repairPreview(_, request)
     if type(request) ~= "table" then return U.Err("invalid_request", "Invalid repair preview request.") end
     local id = type(request.id) == "string" and string.Trim(request.id) or ""
     if id == "" or #id > 128 then return U.Err("invalid_target", "A character, item instance or operation id is required.") end
@@ -267,7 +347,7 @@ SERVICE.RepairPreview = function(_, request)
     if kind == "auto" or kind == "" then
         if repairFindCharacter(id) then kind = "character"
         elseif repairFindItem(id) then kind = "item"
-        elseif operationRow(id) then kind = "operation"
+        elseif Shared.operationRow(id) then kind = "operation"
         else return U.Err("not_found", "No character, item instance or operation matches that identifier.") end
     end
     if kind == "character" then return repairPreviewCharacter(id) end
@@ -276,17 +356,17 @@ SERVICE.RepairPreview = function(_, request)
     return U.Err("invalid_target", "Target kind must be character, item, operation or auto.")
 end
 
-SERVICE.RepairCommit = function(actor, data)
+local function repairCommit(actor, data)
     if type(data) ~= "table" then return U.Err("invalid_request", "Invalid repair request.") end
     if not U.ValidateRequestId(data.requestId) then return U.Err("invalid_request", "A valid request id is required.") end
-    local existing = requestResult(data.requestId, "admin.repair")
+    local existing = Shared.requestResult(data.requestId, "admin.repair")
     if existing then return existing end
     local reason = U.SanitizeChat(tostring(data.reason or ""), 160)
     if type(reason) ~= "string" or #string.Trim(reason) < 3 then
         return U.Err("invalid_reason", "Enter a repair reason (3-160 characters).")
     end
     reason = string.Trim(reason)
-    local preview = SERVICE.RepairPreview(actor, { kind = data.kind, id = data.id })
+    local preview = repairPreview(actor, { kind = data.kind, id = data.id })
     if not preview.ok then return preview end
     local plan = preview.data
     if data.token ~= plan.revisionToken then
@@ -301,18 +381,22 @@ SERVICE.RepairCommit = function(actor, data)
 
     local result
     if plan.action == "return_to_bag" then
-        local ok, response = pcall(SERVICE.ReturnItemToBag, plan.id)
+        local ok, response = pcall(returnItemToBag, plan.id)
         if ok then result = response else
             result = U.IsThrown(response) and U.FromThrown(response) or U.Err("internal_error", tostring(response))
         end
     elseif plan.action == "reconcile" then
         local opId = plan.operationId or plan.id
-        local op = operationRow(opId)
+        local op = Shared.operationRow(opId)
         if not op or op.status ~= Enums.OperationStatus.PENDING then
             result = U.Err("state_changed", "The operation is no longer pending; preview again before repairing.")
         else
-            local ok = pcall(SERVICE.ReconcileOperation, op)
-            local after = operationRow(opId)
+            local reconcile = Shared.ReconcileOperation
+            local ok = reconcile and pcall(reconcile, op) or false
+            if not ok and reconcile then
+                Core.Diagnostics.Report("Inventory", "repair_reconcile_failed", opId)
+            end
+            local after = Shared.operationRow(opId)
             if ok and after and after.status == Enums.OperationStatus.DONE then
                 result = U.Ok({ kind = plan.kind, targetId = plan.id, operationId = opId, action = plan.action, status = "done" })
             else
@@ -330,8 +414,8 @@ SERVICE.RepairCommit = function(actor, data)
             result.data.action = plan.action
             result.data.reason = reason
         end
-        if not requestResult(data.requestId, "admin.repair") then
-            storeRequest(data.requestId, "admin.repair", actor, plan.characterId or "", result.data)
+        if not Shared.requestResult(data.requestId, "admin.repair") then
+            Shared.storeRequest(data.requestId, "admin.repair", actor, plan.characterId or "", result.data)
         end
         if LifeRP.Admin and LifeRP.Admin.Audit then
             pcall(LifeRP.Admin.Audit, actor, "inventory.repair", plan.id, {
@@ -339,7 +423,92 @@ SERVICE.RepairCommit = function(actor, data)
                 requestId = data.requestId, ok = true,
             })
         end
-        if plan.characterId then notifyCharacter(plan.characterId) end
+        if plan.characterId then Shared.notifyCharacter(plan.characterId) end
     end
     return result
 end
+
+local function recoverItem(actor, instanceId)
+    if not A.Can(actor, Enums.Privilege.INVENTORY_REPAIR) then
+        return U.Err("not_authorized", "You are not allowed to repair inventory state.")
+    end
+    return U.Try(function() return returnItemToBag(instanceId) end)
+end
+
+local function inspect(actor, instanceId)
+    if not A.Can(actor, Enums.Privilege.INVENTORY_INSPECT) then
+        return U.Err("not_authorized", "You are not allowed to inspect inventory state.")
+    end
+    return U.Try(function() return inspectItem(instanceId) end)
+end
+
+Shared.InspectItem = inspectItem
+Shared.ReturnItemToBag = returnItemToBag
+Shared.RepairSearch = repairSearch
+Shared.RepairPreview = repairPreview
+Shared.RepairCommit = repairCommit
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Repair.Api("Recover", recoverItem)
+Repair.Api("Inspect", inspect)
+
+Repair.Start(function()
+    Repair.Action("admin.inspectItem", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.INVENTORY_INSPECT, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to inspect items.")) return end
+                done(inspectItem(data.itemId))
+            end)
+        end
+    end, { rate = { max = 8, window = 10 } })
+
+    Repair.Action("admin.returnItem", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to repair items.")) return end
+                local ok, result = pcall(returnItemToBag, data.itemId)
+                if not ok then
+                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                end
+                if LifeRP.Admin and LifeRP.Admin.Audit then
+                    pcall(LifeRP.Admin.Audit, ply, "inventory.return", data.itemId, { ok = result.ok })
+                end
+                done(result)
+            end)
+        end
+    end, { rate = { max = 6, window = 10 } })
+
+    Repair.Action("admin.repairSearch", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.INVENTORY_INSPECT, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to inspect inventory.")) return end
+                done(repairSearch(data and data.query))
+            end)
+        end
+    end, { rate = { max = 10, window = 10 } })
+
+    Repair.Action("admin.repairPreview", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.INVENTORY_INSPECT, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to inspect inventory.")) return end
+                done(repairPreview(ply, data))
+            end)
+        end
+    end, { rate = { max = 10, window = 10 } })
+
+    Repair.Action("admin.repairCommit", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to repair items.")) return end
+                local ok, result = pcall(repairCommit, ply, data)
+                if not ok then
+                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                end
+                done(result)
+            end)
+        end
+    end, { rate = { max = 4, window = 10 } })
+end)
