@@ -1,10 +1,7 @@
 -- =========================================================================================================
 -- LifeRP / server/police.lua
--- Arrest records, jail state, confiscation restoration and expiry.
+-- Arrest records, jail state, confiscation restoration and expiry for the police category.
 -- =========================================================================================================
-
-LifeRP = LifeRP or {}
-LifeRP.Internal = LifeRP.Internal or {}
 
 -- =========================================================================================================
 -- Imports
@@ -19,9 +16,14 @@ local A = LifeRP.Internal.Admin
 -- Constants
 -- =========================================================================================================
 
-local POLICE = {}
-local SERVICE = {}
-local Storage
+local Police = LifeRP.Core.Extend("police")
+local Shared = Police.Shared
+
+Police.Requires("Storage", "Config", "Players", "Inventory")
+
+local EXPIRY_TICK = 5
+local JAIL_RADIUS = 500
+local EXPIRY_BATCH = 50
 
 -- =========================================================================================================
 -- Helpers
@@ -42,12 +44,12 @@ local function actorLabel(actor)
 end
 
 local function activeRecord(characterId)
-    return Storage.Row("SELECT * FROM liferp_police WHERE character_id = " .. Storage.Escape(characterId)
-        .. " AND status = " .. Storage.Escape(Enums.PoliceStatus.ACTIVE) .. " ORDER BY id DESC LIMIT 1")
+    return Shared.Storage.Row("SELECT * FROM liferp_police WHERE character_id = " .. Shared.Storage.Escape(characterId)
+        .. " AND status = " .. Shared.Storage.Escape(Enums.PoliceStatus.ACTIVE) .. " ORDER BY id DESC LIMIT 1")
 end
 
 local function recordById(recordId)
-    return Storage.Row("SELECT * FROM liferp_police WHERE id = " .. tonumber(recordId))
+    return Shared.Storage.Row("SELECT * FROM liferp_police WHERE id = " .. tonumber(recordId))
 end
 
 local function hasPolicePower(actor)
@@ -58,19 +60,19 @@ local function hasPolicePower(actor)
 end
 
 local function requestResult(requestId, kind)
-    local row = Storage.Row("SELECT kind, result FROM liferp_requests WHERE id = " .. Storage.Escape(requestId))
+    local row = Shared.Storage.Row("SELECT kind, result FROM liferp_requests WHERE id = " .. Shared.Storage.Escape(requestId))
     if not row then return nil end
     if row.kind ~= kind then
         return U.Err("request_conflict", "That request id was already used for another operation.")
     end
-    return U.Ok(Storage.JsonDecode(row.result, {}))
+    return U.Ok(Shared.Storage.JsonDecode(row.result, {}))
 end
 
 local function storeRequest(requestId, kind, actor, characterId, result)
-    Storage.Query(string.format(
+    Shared.Storage.Query(string.format(
         "INSERT INTO liferp_requests(id, kind, actor, character_id, result, created_at) VALUES(%s, %s, %s, %s, %s, %d)",
-        Storage.Escape(requestId), Storage.Escape(kind), Storage.Escape(actorLabel(actor)),
-        Storage.Escape(characterId), Storage.Escape(Storage.JsonEncode(result)), now()
+        Shared.Storage.Escape(requestId), Shared.Storage.Escape(kind), Shared.Storage.Escape(actorLabel(actor)),
+        Shared.Storage.Escape(characterId), Shared.Storage.Escape(Shared.Storage.JsonEncode(result)), now()
     ))
 end
 
@@ -118,7 +120,10 @@ local function stripArrestedTools(ply)
     if not IsValid(ply) then return end
     ply:StripWeapons()
     local inventory = Core.Service("Inventory")
-    if inventory and inventory.SyncEquipment then pcall(inventory.SyncEquipment, ply) end
+    if inventory and inventory.SyncEquipment then
+        local ok, err = pcall(inventory.SyncEquipment, ply)
+        if not ok then Core.Diagnostics.Report("Police", "sync_equipment_failed", tostring(err)) end
+    end
 end
 
 local function releasePosition(ply)
@@ -143,14 +148,14 @@ local function releaseRecord(record, actor, requestId, status, reason)
     local restored = nil
 
     local ok, errorValue = pcall(function()
-        Storage.Transaction(function()
+        Shared.Storage.Transaction(function()
             local live = recordById(record.id)
             if not live or live.status ~= Enums.PoliceStatus.ACTIVE then
                 throw("not_arrested", "That character is no longer arrested.")
             end
-            Storage.Query("UPDATE liferp_police SET status = " .. Storage.Escape(status)
+            Shared.Storage.Query("UPDATE liferp_police SET status = " .. Shared.Storage.Escape(status)
                 .. ", released_at = " .. now()
-                .. ", release_actor = " .. Storage.Escape(actorLabel(actor))
+                .. ", release_actor = " .. Shared.Storage.Escape(actorLabel(actor))
                 .. " WHERE id = " .. tonumber(record.id))
 
             if LifeRP.Config.Get("general.arrest_confiscate") and inventory and inventory.RestoreConfiscated then
@@ -188,13 +193,13 @@ local function releaseRecord(record, actor, requestId, status, reason)
 end
 
 -- =========================================================================================================
--- Public API
+-- Main logic
 -- =========================================================================================================
 
-function POLICE.Arrest(actor, targetPly, reason, requestId)
+local function arrest(actor, targetPly, reason, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
-    requestId = requestId or Storage.GenerateId("arrest")
+    requestId = requestId or Shared.Storage.GenerateId("arrest")
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
 
     return U.Try(function()
@@ -229,15 +234,15 @@ function POLICE.Arrest(actor, targetPly, reason, requestId)
         local confiscated = nil
 
         local ok, errorValue = pcall(function()
-            Storage.Transaction(function()
-                Storage.Query(string.format(
+            Shared.Storage.Transaction(function()
+                Shared.Storage.Query(string.format(
                     "INSERT INTO liferp_police(character_id, reason, actor_steamid, actor_character_id, "
                         .. "started_at, expires_at, status) VALUES(%s, %s, %s, %s, %d, %d, %s)",
-                    Storage.Escape(targetCharacter.id), Storage.Escape(safeReason),
-                    Storage.Escape(actorLabel(actor)), Storage.Escape(actorCharacter.id),
-                    now(), expiresAt, Storage.Escape(Enums.PoliceStatus.ACTIVE)
+                    Shared.Storage.Escape(targetCharacter.id), Shared.Storage.Escape(safeReason),
+                    Shared.Storage.Escape(actorLabel(actor)), Shared.Storage.Escape(actorCharacter.id),
+                    now(), expiresAt, Shared.Storage.Escape(Enums.PoliceStatus.ACTIVE)
                 ))
-                recordId = tonumber(Storage.Scalar("SELECT last_insert_rowid() AS id"))
+                recordId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
 
                 if LifeRP.Config.Get("general.arrest_confiscate") then
                     local inventory = Core.Service("Inventory")
@@ -275,13 +280,14 @@ function POLICE.Arrest(actor, targetPly, reason, requestId)
         Core.Notify(actor, "Arrested " .. targetPly:Nick() .. ".", "success")
         Core.Notify(targetPly, "You were arrested: " .. safeReason, "warning")
         if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
+            local auditOk, auditErr = pcall(LifeRP.Admin.Audit, actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
+            if not auditOk then Core.Diagnostics.Report("Police", "audit_failed", tostring(auditErr)) end
         end
         return U.Ok({ recordId = recordId, expiresAt = expiresAt, confiscated = confiscated })
     end)
 end
 
-function POLICE.Release(actor, targetPly, reason, requestId)
+local function release(actor, targetPly, reason, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
     if not hasPolicePower(actor) then return U.Err("not_authorized", "You are not on police duty.") end
@@ -292,27 +298,27 @@ function POLICE.Release(actor, targetPly, reason, requestId)
     local record = activeRecord(targetCharacter.id)
     if not record then return U.Err("not_arrested", "That character is not arrested.") end
 
-    requestId = requestId or Storage.GenerateId("release")
+    requestId = requestId or Shared.Storage.GenerateId("release")
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return releaseRecord(record, actor, requestId, Enums.PoliceStatus.RELEASED, reason or "Released by police")
 end
 
-function POLICE.ReleaseCharacter(actor, characterId, reason, requestId)
-    if actor ~= Core.Console and not hasPolicePower(actor) then
-        return U.Err("not_authorized", "You are not allowed to release this character.")
-    end
-    return SERVICE.ForceReleaseCharacter(characterId, actor, reason, requestId)
-end
-
-SERVICE.ForceReleaseCharacter = function(characterId, actor, reason, requestId)
+local function forceReleaseCharacter(characterId, actor, reason, requestId)
     local record = activeRecord(characterId)
     if not record then return U.Err("not_arrested", "That character is not arrested.") end
-    requestId = requestId or Storage.GenerateId("release")
+    requestId = requestId or Shared.Storage.GenerateId("release")
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return releaseRecord(record, actor, requestId, Enums.PoliceStatus.RELEASED, reason or "Released by administration")
 end
 
-function POLICE.GetActiveRecord(characterId)
+local function releaseCharacter(actor, characterId, reason, requestId)
+    if actor ~= Core.Console and not hasPolicePower(actor) then
+        return U.Err("not_authorized", "You are not allowed to release this character.")
+    end
+    return forceReleaseCharacter(characterId, actor, reason, requestId)
+end
+
+local function getActiveRecord(characterId)
     local record = activeRecord(characterId)
     if not record then return nil end
     return {
@@ -325,32 +331,21 @@ function POLICE.GetActiveRecord(characterId)
     }
 end
 
-function POLICE.SendState(ply)
-    return sendState(ply)
-end
-
--- =========================================================================================================
--- Service
--- =========================================================================================================
-
-SERVICE.GetActiveRecord = function(characterId) return POLICE.GetActiveRecord(characterId) end
-SERVICE.SendState = function(ply) return sendState(ply) end
-
-SERVICE.PrepareCharacter = function(characterId)
+local function prepareCharacter(characterId)
     local record = activeRecord(characterId)
     if not record then return nil end
     if tonumber(record.expires_at) <= now() then
         local result = releaseRecord(record, Core.Console, "expire_" .. record.id, Enums.PoliceStatus.EXPIRED, "Sentence expired")
         if result.ok then return nil end
         Core.Diagnostics.Report("Police", "prepare_release_failed", result.error and result.error.message or "unknown")
-        return POLICE.GetActiveRecord(characterId)
+        return getActiveRecord(characterId)
     end
-    return POLICE.GetActiveRecord(characterId)
+    return getActiveRecord(characterId)
 end
 
-SERVICE.ExpireAll = function()
-    local expired = Storage.Query("SELECT * FROM liferp_police WHERE status = "
-        .. Storage.Escape(Enums.PoliceStatus.ACTIVE) .. " AND expires_at <= " .. now() .. " ORDER BY id ASC LIMIT 50")
+local function expireAll()
+    local expired = Shared.Storage.Query("SELECT * FROM liferp_police WHERE status = "
+        .. Shared.Storage.Escape(Enums.PoliceStatus.ACTIVE) .. " AND expires_at <= " .. now() .. " ORDER BY id ASC LIMIT " .. EXPIRY_BATCH)
     for _, record in ipairs(expired) do
         local requestId = "expire_" .. record.id
         local existing = requestResult(requestId, "police.release")
@@ -361,114 +356,116 @@ SERVICE.ExpireAll = function()
     end
 end
 
+Shared.Arrest = arrest
+Shared.Release = release
+Shared.ReleaseCharacter = releaseCharacter
+Shared.ForceReleaseCharacter = forceReleaseCharacter
+Shared.GetActiveRecord = getActiveRecord
+Shared.SendState = sendState
+Shared.PrepareCharacter = prepareCharacter
+Shared.ExpireAll = expireAll
+
 -- =========================================================================================================
--- Module
+-- Registration
 -- =========================================================================================================
 
-LifeRP.Core.Module("Police", {
-    version = "0.2.0",
-    realm = Enums.Realm.SERVER,
-    dependencies = { "Storage", "Config", "Players", "Inventory" },
-    api = {
-        "Arrest", "Release", "ReleaseCharacter", "GetActiveRecord", "SendState",
-    },
-    rawApi = { "GetActiveRecord", "SendState" },
-    reload = "server/police.lua",
-    description = "Arrest records, jail state, confiscation and release.",
+Police.Api("Arrest", arrest)
+Police.Api("Release", release)
+Police.Api("ReleaseCharacter", releaseCharacter)
+Police.RawApi("GetActiveRecord")
+Police.Api("GetActiveRecord", getActiveRecord)
+Police.RawApi("SendState")
+Police.Api("SendState", sendState)
 
-    init = function(ctx)
-        Storage = ctx.Service("Storage")
-        for _, name in ipairs({ "Arrest", "Release", "ReleaseCharacter", "GetActiveRecord", "SendState" }) do
-            ctx.Api[name] = POLICE[name]
-        end
-        ctx.SetService(SERVICE)
-    end,
+Police.Init(function(ctx)
+    Shared.Storage = ctx.Service("Storage")
+    ctx.SetService(Shared)
+end)
 
-    start = function(ctx)
-        ctx.Timer(5, 0, function()
-            SERVICE.ExpireAll()
+Police.Health(function()
+    return {
+        active = (Shared.Storage and tonumber(Shared.Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_police WHERE status = '"
+            .. Enums.PoliceStatus.ACTIVE .. "'"))) or 0,
+    }
+end)
 
-            local players = Core.Service("Players")
-            if not players then return end
-            for _, ply in ipairs(player.GetAll()) do
-                if IsValid(ply) and ply:Alive() then
-                    local character = players.GetCharacter(ply)
-                    local record = character and activeRecord(character.id)
-                    if record then
-                        local jail = players.GetMapPosition and players.GetMapPosition("jail") or nil
-                        if jail and ply:GetPos():Distance(jail) > 500 then
-                            players.TeleportTo(ply, "jail")
-                            Core.Notify(ply, "You cannot leave the jail area while arrested.", "warning")
-                        end
+Police.Start(function()
+    Police.Timer(EXPIRY_TICK, 0, function()
+        expireAll()
+
+        local players = Core.Service("Players")
+        if not players then return end
+        for _, ply in ipairs(player.GetAll()) do
+            if IsValid(ply) and ply:Alive() then
+                local character = players.GetCharacter(ply)
+                local record = character and activeRecord(character.id)
+                if record then
+                    local jail = players.GetMapPosition and players.GetMapPosition("jail") or nil
+                    if jail and ply:GetPos():Distance(jail) > JAIL_RADIUS then
+                        players.TeleportTo(ply, "jail")
+                        Core.Notify(ply, "You cannot leave the jail area while arrested.", "warning")
                     end
                 end
             end
-        end)
+        end
+    end)
 
-        ctx.Command("arrest", "Arrest a player (police only).", function(ply, args)
-            local query = table.concat(args or {}, " ")
-            local target, message = findPlayer(ply, query)
-            if not target then
-                Core.Notify(ply, message or "Player not found.", "error")
-                return
-            end
-            local result = POLICE.Arrest(ply, target, nil, Storage.GenerateId("arrest"))
-            if not result.ok then Core.Notify(ply, result.error.message, "error") end
-        end)
+    Police.Command("arrest", "Arrest a player (police only).", function(ply, args)
+        local query = table.concat(args or {}, " ")
+        local target, message = findPlayer(ply, query)
+        if not target then
+            Core.Notify(ply, message or "Player not found.", "error")
+            return
+        end
+        local result = arrest(ply, target, nil, Shared.Storage.GenerateId("arrest"))
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
 
-        ctx.Command("release", "Release an arrested player (police only).", function(ply, args)
-            local query = table.concat(args or {}, " ")
-            local target, message = findPlayer(ply, query)
-            if not target then
-                Core.Notify(ply, message or "Player not found.", "error")
-                return
-            end
-            local result = POLICE.Release(ply, target, nil, Storage.GenerateId("release"))
-            if not result.ok then Core.Notify(ply, result.error.message, "error") end
-        end)
+    Police.Command("release", "Release an arrested player (police only).", function(ply, args)
+        local query = table.concat(args or {}, " ")
+        local target, message = findPlayer(ply, query)
+        if not target then
+            Core.Notify(ply, message or "Player not found.", "error")
+            return
+        end
+        local result = release(ply, target, nil, Shared.Storage.GenerateId("release"))
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
 
-        ctx.Command("police", "Show your arrest status.", function(ply)
-            local players = Core.Service("Players")
-            local character = players and players.GetCharacter(ply)
-            local record = character and activeRecord(character.id)
-            if record then
-                Core.Notify(ply, string.format("Arrested: %s. Release in %d seconds.", record.reason,
-                    math.max(0, tonumber(record.expires_at) - now())), "warning")
-            else
-                Core.Notify(ply, "You are not arrested.", "info")
-            end
-        end)
+    Police.Command("police", "Show your arrest status.", function(ply)
+        local players = Core.Service("Players")
+        local character = players and players.GetCharacter(ply)
+        local record = character and activeRecord(character.id)
+        if record then
+            Core.Notify(ply, string.format("Arrested: %s. Release in %d seconds.", record.reason,
+                math.max(0, tonumber(record.expires_at) - now())), "warning")
+        else
+            Core.Notify(ply, "You are not arrested.", "info")
+        end
+    end)
 
-        ctx.Action("police.state", function(ply)
-            local players = Core.Service("Players")
-            local character = players and players.GetCharacter(ply)
-            local record = character and activeRecord(character.id)
-            return U.Ok({
-                arrested = record ~= nil,
-                reason = record and record.reason or nil,
-                expiresAt = record and tonumber(record.expires_at) or nil,
-            })
-        end, { rate = { max = 8, window = 10 } })
+    Police.Action("police.state", function(ply)
+        local players = Core.Service("Players")
+        local character = players and players.GetCharacter(ply)
+        local record = character and activeRecord(character.id)
+        return U.Ok({
+            arrested = record ~= nil,
+            reason = record and record.reason or nil,
+            expiresAt = record and tonumber(record.expires_at) or nil,
+        })
+    end, { rate = { max = 8, window = 10 } })
 
-        ctx.Action("admin.policeRelease", function(ply, data)
-            return function(done)
-                A.Check(ply, Enums.Privilege.POLICE_MANAGE, function(allowed)
-                    if not allowed then done(U.Err("not_authorized", "You are not allowed to release characters.")) return end
-                    local requestId = data.requestId or Storage.GenerateId("release")
-                    local ok, result = pcall(SERVICE.ForceReleaseCharacter, data.characterId, ply, data.reason, requestId)
-                    if not ok then
-                        result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
-                    end
-                    done(result)
-                end)
-            end
-        end, { rate = { max = 4, window = 10 } })
-    end,
-
-    health = function()
-        return {
-            active = tonumber(Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_police WHERE status = '"
-                .. Enums.PoliceStatus.ACTIVE .. "'")) or 0,
-        }
-    end,
-})
+    Police.Action("admin.policeRelease", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.POLICE_MANAGE, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to release characters.")) return end
+                local requestId = data.requestId or Shared.Storage.GenerateId("release")
+                local ok, result = pcall(forceReleaseCharacter, data.characterId, ply, data.reason, requestId)
+                if not ok then
+                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                end
+                done(result)
+            end)
+        end
+    end, { rate = { max = 4, window = 10 } })
+end)
