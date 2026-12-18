@@ -1,19 +1,33 @@
 -- =========================================================================================================
 -- LifeRP / server/properties/zones.lua
--- Spatial zone validation, draft publishing and zone state pushes.
+-- Spatial zone validation, draft publishing and zone state pushes for the properties category.
+-- =========================================================================================================
+
+-- =========================================================================================================
+-- Imports
 -- =========================================================================================================
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 local A = LifeRP.Internal.Admin
-local Internal = LifeRP.Modules.Folder("properties")
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Zones = LifeRP.Core.Extend("properties").To("zones")
+local Shared = Zones.Category().Shared
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 
 local function loadDraftZones(map)
-    local value = Internal.readZoneMeta(Internal.zoneDraftMetaKey(map))
+    local value = Shared.readZoneMeta(Shared.zoneDraftMetaKey(map))
     if value == nil then return nil end
     if type(value) ~= "table" then return {} end
-    return Internal.copyZones(value)
+    return Shared.copyZones(value)
 end
 
 local function zoneBoundsValid(zone)
@@ -21,13 +35,13 @@ local function zoneBoundsValid(zone)
     for _, axis in ipairs({ "x", "y", "z" }) do
         local low, high = tonumber(zone.min[axis]), tonumber(zone.max[axis])
         if not low or not high or low ~= low or high ~= high then return false, "Zone bounds must be finite numbers." end
-        if low < Internal.ZONE_LIMITS.minCoord or high > Internal.ZONE_LIMITS.maxCoord then
-            return false, string.format("Zone coordinates must stay within %d..%d.", Internal.ZONE_LIMITS.minCoord, Internal.ZONE_LIMITS.maxCoord)
+        if low < Shared.ZONE_LIMITS.minCoord or high > Shared.ZONE_LIMITS.maxCoord then
+            return false, string.format("Zone coordinates must stay within %d..%d.", Shared.ZONE_LIMITS.minCoord, Shared.ZONE_LIMITS.maxCoord)
         end
         if high <= low then return false, "Zone maximum must be greater than minimum on every axis." end
         local size = high - low
-        if size < Internal.ZONE_LIMITS.minSize then return false, string.format("Zone size must be at least %d units.", Internal.ZONE_LIMITS.minSize) end
-        if size > Internal.ZONE_LIMITS.maxSize then return false, string.format("Zone size must be at most %d units.", Internal.ZONE_LIMITS.maxSize) end
+        if size < Shared.ZONE_LIMITS.minSize then return false, string.format("Zone size must be at least %d units.", Shared.ZONE_LIMITS.minSize) end
+        if size > Shared.ZONE_LIMITS.maxSize then return false, string.format("Zone size must be at most %d units.", Shared.ZONE_LIMITS.maxSize) end
     end
     return true
 end
@@ -71,18 +85,18 @@ local function normaliseDoors(doors, actor, linkLookedDoor)
     if linkLookedDoor and IsValid(actor) then
         local trace = actor:GetEyeTrace()
         local ent = trace and trace.Entity
-        if not Internal.isDoor(ent) then return nil, "Look at a door to link it." end
-        local key = Internal.ensureDoor(ent)
+        if not Shared.isDoor(ent) then return nil, "Look at a door to link it." end
+        local key = Shared.ensureDoor(ent)
         if not key then return nil, "That door cannot be linked." end
         if not seen[key] then seen[key] = true; list[#list + 1] = key end
     end
-    if #list > Internal.ZONE_LIMITS.maxDoors then return nil, "Too many linked doors (maximum 64)." end
+    if #list > Shared.ZONE_LIMITS.maxDoors then return nil, "Too many linked doors (maximum 64)." end
     return list
 end
 
 local function buildZone(data, actor, existing)
     if type(data) ~= "table" then return nil, "Zone data is required." end
-    local zone = existing and Internal.copyZone(existing) or {}
+    local zone = existing and Shared.copyZone(existing) or {}
     local name = data.name ~= nil and U.Trim(tostring(data.name)) or tostring(zone.name or "")
     if #name < 1 or #name > 48 or U.HasControlCharacters(name) then
         return nil, "Zone name must be 1-48 visible characters."
@@ -102,7 +116,7 @@ local function buildZone(data, actor, existing)
     zone.min, zone.max, zone.doors = minTable, maxTable, doors
     local ok, message = zoneBoundsValid(zone)
     if not ok then return nil, message end
-    zone.updatedAt = Internal.now()
+    zone.updatedAt = Shared.now()
     return zone
 end
 
@@ -118,7 +132,7 @@ local function validateZoneList(zones)
         errors[#errors + 1] = { key = "zones", message = "Zones must be a list." }
         return errors, warnings, overlaps
     end
-    if #zones > Internal.ZONE_LIMITS.maxZones then
+    if #zones > Shared.ZONE_LIMITS.maxZones then
         errors[#errors + 1] = { key = "zones", message = "Too many zones on this map (maximum 200)." }
     end
     local ids, names, valid = {}, {}, {}
@@ -151,7 +165,7 @@ local function validateZoneList(zones)
             if not okBounds then
                 errors[#errors + 1] = { key = prefix .. ".bounds", zoneId = zone.id, message = boundsMessage }
             end
-            local doorsOk = type(zone.doors) == "table" and #zone.doors <= Internal.ZONE_LIMITS.maxDoors
+            local doorsOk = type(zone.doors) == "table" and #zone.doors <= Shared.ZONE_LIMITS.maxDoors
             local seenDoors = {}
             if doorsOk then
                 for _, key in ipairs(zone.doors) do
@@ -189,7 +203,7 @@ local function validateZoneList(zones)
 end
 
 local function zoneStatePayload(map, includeDraft)
-    local active = Internal.loadActiveZones(map)
+    local active = Shared.loadActiveZones(map)
     local draft = includeDraft and loadDraftZones(map) or nil
     local view = draft or active
     local errors, warnings, overlaps = validateZoneList(view)
@@ -197,9 +211,9 @@ local function zoneStatePayload(map, includeDraft)
         map = map,
         active = active,
         draft = draft,
-        preview = Internal.zonePreviewEnabled,
+        preview = Shared.zonePreviewEnabled,
         validation = { ok = #errors == 0, errors = errors, warnings = warnings, overlaps = overlaps },
-        limits = Internal.ZONE_LIMITS,
+        limits = Shared.ZONE_LIMITS,
     }
 end
 
@@ -207,9 +221,9 @@ local function broadcastZoneState()
     local map = game.GetMap()
     local publicPayload = {
         map = map,
-        active = Internal.loadActiveZones(map),
-        preview = Internal.zonePreviewEnabled,
-        previewZones = Internal.zonePreviewEnabled and loadDraftZones(map) or nil,
+        active = Shared.loadActiveZones(map),
+        preview = Shared.zonePreviewEnabled,
+        previewZones = Shared.zonePreviewEnabled and loadDraftZones(map) or nil,
     }
     for _, ply in ipairs(player.GetAll()) do
         if IsValid(ply) then Core.Push(ply, "zones.state", publicPayload) end
@@ -223,12 +237,177 @@ local function requireZoneEditor(actor)
     return nil
 end
 
-LifeRP.Modules.Define("properties", {
-    loadDraftZones = loadDraftZones,
-    buildZone = buildZone,
-    validateZoneList = validateZoneList,
-    zoneStatePayload = zoneStatePayload,
-    broadcastZoneState = broadcastZoneState,
-    requireZoneEditor = requireZoneEditor,
-})
+local function audit(actor, action, target, data)
+    if not (LifeRP.Admin and LifeRP.Admin.Audit) then return end
+    local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
+    if not ok then Core.Diagnostics.Report("properties.zones", "audit_failed", tostring(err)) end
+end
 
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function zonesList(actor)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    return U.Ok(zoneStatePayload(game.GetMap(), true))
+end
+
+local function zonesDraftAdd(actor, data)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    local map = game.GetMap()
+    local zone, message = buildZone(data, actor, nil)
+    if not zone then return U.Err("invalid_zone", message) end
+    local draft = loadDraftZones(map) or Shared.loadActiveZones(map)
+    repeat
+        zone.id = "zone_" .. util.SHA1(string.format("%s|%s|%.2f|%.2f|%.2f|%d|%d", map, zone.name,
+            zone.min.x, zone.min.y, zone.min.z, Shared.now(), math.random(1, 1000000000))):sub(1, 16)
+    until true
+    local exists = false
+    for _, existing in ipairs(draft) do if existing.id == zone.id then exists = true end end
+    if exists then zone.id = zone.id .. "_" .. tostring(#draft + 1) end
+    draft[#draft + 1] = zone
+    Shared.Storage.Transaction(function() Shared.writeZoneMeta(Shared.zoneDraftMetaKey(map), draft) end)
+    broadcastZoneState()
+    return U.Ok(zoneStatePayload(map, true))
+end
+
+local function zonesDraftUpdate(actor, zoneId, data)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    if type(zoneId) ~= "string" or zoneId == "" then return U.Err("invalid_zone", "Zone id is required.") end
+    local map = game.GetMap()
+    local draft = loadDraftZones(map) or Shared.loadActiveZones(map)
+    local targetIndex
+    for index, existing in ipairs(draft) do if existing.id == zoneId then targetIndex = index break end end
+    if not targetIndex then return U.Err("zone_not_found", "That zone is not in the draft.") end
+    local zone, message = buildZone(data, actor, draft[targetIndex])
+    if not zone then return U.Err("invalid_zone", message) end
+    zone.id = zoneId
+    draft[targetIndex] = zone
+    Shared.Storage.Transaction(function() Shared.writeZoneMeta(Shared.zoneDraftMetaKey(map), draft) end)
+    broadcastZoneState()
+    return U.Ok(zoneStatePayload(map, true))
+end
+
+local function zonesDraftRemove(actor, zoneId)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    if type(zoneId) ~= "string" or zoneId == "" then return U.Err("invalid_zone", "Zone id is required.") end
+    local map = game.GetMap()
+    local draft = loadDraftZones(map) or Shared.loadActiveZones(map)
+    local found, kept = false, {}
+    for _, existing in ipairs(draft) do
+        if existing.id == zoneId then found = true else kept[#kept + 1] = existing end
+    end
+    if not found then return U.Err("zone_not_found", "That zone is not in the draft.") end
+    Shared.Storage.Transaction(function() Shared.writeZoneMeta(Shared.zoneDraftMetaKey(map), kept) end)
+    broadcastZoneState()
+    return U.Ok(zoneStatePayload(map, true))
+end
+
+local function zonesDraftDiscard(actor)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    local map = game.GetMap()
+    Shared.Storage.Transaction(function() Shared.deleteZoneMeta(Shared.zoneDraftMetaKey(map)) end)
+    broadcastZoneState()
+    return U.Ok(zoneStatePayload(map, true))
+end
+
+local function zonesPreview(actor)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    return U.Ok(zoneStatePayload(game.GetMap(), true))
+end
+
+local function zonesSetPreview(actor, enabled)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    Shared.zonePreviewEnabled = enabled == true
+    broadcastZoneState()
+    return U.Ok(zoneStatePayload(game.GetMap(), true))
+end
+
+local function zonesPublish(actor)
+    local denied = requireZoneEditor(actor)
+    if denied then return denied end
+    local map = game.GetMap()
+    local draft = loadDraftZones(map)
+    if draft == nil then return U.Err("no_zone_draft", "There is no zone draft to publish.") end
+    local errors, warnings, overlaps = validateZoneList(draft)
+    if #errors > 0 then
+        return U.Err("invalid_zones", "Zone draft is invalid; active zones were not replaced.", errors)
+    end
+    Shared.Storage.Transaction(function()
+        Shared.writeZoneMeta(Shared.zoneMetaKey(map), draft)
+        Shared.deleteZoneMeta(Shared.zoneDraftMetaKey(map))
+    end)
+    audit(actor, "zones.publish", map, {
+        count = #draft, warnings = #warnings, overlaps = #overlaps,
+    })
+    broadcastZoneState()
+    return U.Ok({
+        map = map, zones = draft, count = #draft, warnings = warnings, overlaps = overlaps,
+        active = Shared.copyZones(draft),
+    })
+end
+
+local function zonesActive(map)
+    return Shared.loadActiveZones(map or game.GetMap())
+end
+
+Shared.ZonesList = zonesList
+Shared.ZonesDraftAdd = zonesDraftAdd
+Shared.ZonesDraftUpdate = zonesDraftUpdate
+Shared.ZonesDraftRemove = zonesDraftRemove
+Shared.ZonesDraftDiscard = zonesDraftDiscard
+Shared.ZonesPreview = zonesPreview
+Shared.ZonesSetPreview = zonesSetPreview
+Shared.ZonesPublish = zonesPublish
+Shared.ZonesActive = zonesActive
+Shared.loadDraftZones = loadDraftZones
+Shared.buildZone = buildZone
+Shared.validateZoneList = validateZoneList
+Shared.zoneStatePayload = zoneStatePayload
+Shared.broadcastZoneState = broadcastZoneState
+Shared.requireZoneEditor = requireZoneEditor
+
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
+
+Zones.Start(function()
+    Zones.Action("zones.list", function(ply)
+        return zonesList(ply)
+    end, { rate = { max = 8, window = 10 } })
+
+    Zones.Action("zones.preview", function(ply)
+        return zonesPreview(ply)
+    end, { rate = { max = 8, window = 10 } })
+
+    Zones.Action("zones.draftAdd", function(ply, data)
+        return zonesDraftAdd(ply, data)
+    end, { rate = { max = 8, window = 10 } })
+
+    Zones.Action("zones.draftUpdate", function(ply, data)
+        return zonesDraftUpdate(ply, data and data.id, data)
+    end, { rate = { max = 8, window = 10 } })
+
+    Zones.Action("zones.draftRemove", function(ply, data)
+        return zonesDraftRemove(ply, data and data.id)
+    end, { rate = { max = 8, window = 10 } })
+
+    Zones.Action("zones.draftDiscard", function(ply)
+        return zonesDraftDiscard(ply)
+    end, { rate = { max = 4, window = 10 } })
+
+    Zones.Action("zones.setPreview", function(ply, data)
+        return zonesSetPreview(ply, data and data.enabled == true)
+    end, { rate = { max = 6, window = 10 } })
+
+    Zones.Action("zones.publish", function(ply)
+        return zonesPublish(ply)
+    end, { rate = { max = 3, window = 10 } })
+end)
