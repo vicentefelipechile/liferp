@@ -1,10 +1,7 @@
 -- =========================================================================================================
 -- LifeRP / server/chat.lua
--- IC, OOC and emote channels plus slash-command dispatch and rate limiting.
+-- IC, OOC and emote channels plus slash-command dispatch and rate limiting for the chat category.
 -- =========================================================================================================
-
-LifeRP = LifeRP or {}
-LifeRP.Internal = LifeRP.Internal or {}
 
 -- =========================================================================================================
 -- Imports
@@ -18,7 +15,11 @@ local Enums = LifeRP.Enums
 -- Constants
 -- =========================================================================================================
 
-local CHAT = {}
+local Chat = LifeRP.Core.Extend("chat")
+local Shared = Chat.Shared
+
+Chat.Requires("Config", "Players")
+
 local buckets = {}
 
 -- =========================================================================================================
@@ -109,10 +110,10 @@ local function dispatchCommand(ply, name, raw)
 end
 
 -- =========================================================================================================
--- Public API
+-- Main logic
 -- =========================================================================================================
 
-function CHAT.Send(actor, channel, text)
+local function send(actor, channel, text)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not Enums.Is(Enums.ChatChannel, channel) then return U.Err("invalid_channel", "Invalid channel.") end
     if not channelEnabled(channel) then return U.Err("channel_disabled", "That channel is disabled.") end
@@ -125,112 +126,107 @@ function CHAT.Send(actor, channel, text)
     return U.Ok(true)
 end
 
-function CHAT.SendSystem(actor, text)
+local function sendSystem(actor, text)
     if not IsValid(actor) then return false end
     Core.Notify(actor, tostring(text), "info")
     return true
 end
 
+Shared.Send = send
+Shared.SendSystem = sendSystem
+
 -- =========================================================================================================
--- Module
+-- Registration
 -- =========================================================================================================
 
-LifeRP.Core.Module("Chat", {
-    version = "0.2.0",
-    realm = Enums.Realm.SERVER,
-    dependencies = { "Config", "Players" },
-    api = { "Send", "SendSystem" },
-    rawApi = { "SendSystem" },
-    reload = "server/chat.lua",
-    description = "Chat channels, commands and rate limiting.",
+Chat.Api("Send", send)
+Chat.RawApi("SendSystem")
+Chat.Api("SendSystem", sendSystem)
 
-    init = function(ctx)
-        ctx.Api.Send = CHAT.Send
-        ctx.Api.SendSystem = CHAT.SendSystem
-        ctx.SetService(CHAT)
-    end,
+Chat.Init(function(ctx)
+    ctx.SetService(Shared)
+end)
 
-    start = function(ctx)
-        ctx.Command("help", "List available commands.", function(ply)
-            printHelp(ply)
-        end)
+Chat.Health(function()
+    return {
+        channels = LifeRP.Config.Get("chat.enabled_channels"),
+        rateMax = LifeRP.Config.Get("chat.rate_max"),
+        rateWindow = LifeRP.Config.Get("chat.rate_window"),
+    }
+end)
 
-        ctx.Hook("PlayerSay", function(ply, text)
-            text = U.Trim(text or "")
-            if text == "" then return "" end
+Chat.Start(function()
+    Chat.Command("help", "List available commands.", function(ply)
+        printHelp(ply)
+    end)
 
-            local commandName, raw = text:match("^[/!]([%w_%-]+)%s*(.*)$")
-            if commandName then
-                if not allowMessage(ply) then return "" end
-                commandName = string.lower(commandName)
+    Chat.Hook("PlayerSay", function(ply, text)
+        text = U.Trim(text or "")
+        if text == "" then return "" end
 
-                if commandName == "ooc" then
-                    local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
-                    if not message then
-                        Core.Notify(ply, "Write a message after /ooc.", "error")
-                    elseif not channelEnabled(Enums.ChatChannel.OOC) then
-                        Core.Notify(ply, "OOC chat is disabled.", "error")
-                    else
-                        broadcast(Enums.ChatChannel.OOC, ply, message)
-                    end
-                    return ""
-                end
-
-                if commandName == "me" then
-                    local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
-                    if not message then
-                        Core.Notify(ply, "Write an action after /me.", "error")
-                    elseif not channelEnabled(Enums.ChatChannel.ME) then
-                        Core.Notify(ply, "Emotes are disabled.", "error")
-                    elseif not characterName(ply) then
-                        Core.Notify(ply, "Select a character first.", "error")
-                    else
-                        broadcast(Enums.ChatChannel.ME, ply, message)
-                    end
-                    return ""
-                end
-
-                dispatchCommand(ply, commandName, raw)
-                return ""
-            end
-
+        local commandName, raw = text:match("^[/!]([%w_%-]+)%s*(.*)$")
+        if commandName then
             if not allowMessage(ply) then return "" end
-            if not channelEnabled(Enums.ChatChannel.IC) then
-                Core.Notify(ply, "IC chat is disabled.", "error")
-                return ""
-            end
-            if not characterName(ply) then
-                Core.Notify(ply, "Select a character before speaking in character.", "error")
-                return ""
-            end
+            commandName = string.lower(commandName)
 
-            local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length") or 200)
-            if not message then return "" end
-            sentBy(ply)
-            broadcast(Enums.ChatChannel.IC, ply, message)
-            return ""
-        end)
-
-        ctx.Action("chat.commands", function(ply)
-            local list = {}
-            for _, command in ipairs(Core.GetCommands()) do
-                if not command.options.hidden then
-                    list[#list + 1] = { name = command.name, help = command.help }
+            if commandName == "ooc" then
+                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
+                if not message then
+                    Core.Notify(ply, "Write a message after /ooc.", "error")
+                elseif not channelEnabled(Enums.ChatChannel.OOC) then
+                    Core.Notify(ply, "OOC chat is disabled.", "error")
+                else
+                    broadcast(Enums.ChatChannel.OOC, ply, message)
                 end
+                return ""
             end
-            return U.Ok(list)
-        end, { rate = { max = 2, window = 10 } })
 
-        ctx.Hook("PlayerDisconnected", function(ply)
-            buckets[ply] = nil
-        end)
-    end,
+            if commandName == "me" then
+                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
+                if not message then
+                    Core.Notify(ply, "Write an action after /me.", "error")
+                elseif not channelEnabled(Enums.ChatChannel.ME) then
+                    Core.Notify(ply, "Emotes are disabled.", "error")
+                elseif not characterName(ply) then
+                    Core.Notify(ply, "Select a character first.", "error")
+                else
+                    broadcast(Enums.ChatChannel.ME, ply, message)
+                end
+                return ""
+            end
 
-    health = function()
-        return {
-            channels = LifeRP.Config.Get("chat.enabled_channels"),
-            rateMax = LifeRP.Config.Get("chat.rate_max"),
-            rateWindow = LifeRP.Config.Get("chat.rate_window"),
-        }
-    end,
-})
+            dispatchCommand(ply, commandName, raw)
+            return ""
+        end
+
+        if not allowMessage(ply) then return "" end
+        if not channelEnabled(Enums.ChatChannel.IC) then
+            Core.Notify(ply, "IC chat is disabled.", "error")
+            return ""
+        end
+        if not characterName(ply) then
+            Core.Notify(ply, "Select a character before speaking in character.", "error")
+            return ""
+        end
+
+        local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length") or 200)
+        if not message then return "" end
+        sentBy(ply)
+        broadcast(Enums.ChatChannel.IC, ply, message)
+        return ""
+    end)
+
+    Chat.Action("chat.commands", function(ply)
+        local list = {}
+        for _, command in ipairs(Core.GetCommands()) do
+            if not command.options.hidden then
+                list[#list + 1] = { name = command.name, help = command.help }
+            end
+        end
+        return U.Ok(list)
+    end, { rate = { max = 2, window = 10 } })
+
+    Chat.Hook("PlayerDisconnected", function(ply)
+        buckets[ply] = nil
+    end)
+end)

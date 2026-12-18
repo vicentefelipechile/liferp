@@ -71,15 +71,70 @@ end
 -- =========================================================================================================
 
 local pushed, rendered, hooks, handlers = {}, {}, {}, {}
-local serverSpec
 local function position(x)
     return { x = x, DistToSqr = function(self, other) return (self.x - other.x) ^ 2 end }
 end
 local player = { Nick = function() return "Steam name" end, GetPos = function() return position(0) end }
 local near = { GetPos = function() return position(300) end }
 local far = { GetPos = function() return position(800) end }
+
+-- Handle stub mirroring the dot-call handle API (Extend/To/Api/Init/Start/...).
+local function makeHandle(capture)
+    local handle = { Shared = {}, Service = {} }
+    function handle.Requires() end
+    function handle.Protected() end
+    function handle.Api(name, fn) capture.api[name] = fn end
+    function handle.RawApi() end
+    function handle.Init(fn) capture.init = fn end
+    function handle.Start(fn) capture.start = fn end
+    function handle.Stop(fn) capture.stop = fn end
+    function handle.Health(fn) capture.health = fn end
+    function handle.Action() end
+    function handle.Command() end
+    function handle.Hook(event, fn) hooks[event] = fn end
+    function handle.OnPush(action, fn) handlers[action] = fn end
+    function handle.Timer() end
+    function handle.TimerSimple() end
+    function handle.To() return makeHandle(capture) end
+    function handle.Category() return handle end
+    function handle.Parent() return handle end
+    return handle
+end
+
+-- Factory handle for multi-file loads: To/Category share one root Shared per category.
+local function makeFactoryHandle(capture, name, rootShared)
+    local handle = { Name = name, Shared = rootShared, Service = {} }
+    function handle.Requires() end
+    function handle.Protected() end
+    function handle.Api(apiName, fn) capture.api[apiName] = fn end
+    function handle.RawApi() end
+    function handle.Init(fn) capture.inits[name] = fn end
+    function handle.Start(fn) capture.starts[name] = fn end
+    function handle.Stop(fn) capture.stops[name] = fn end
+    function handle.Health(fn) capture.healths[name] = fn end
+    function handle.Action() end
+    function handle.Command() end
+    function handle.Hook(event, fn) hooks[event] = fn end
+    function handle.OnPush(action, fn) handlers[action] = fn end
+    function handle.Timer() end
+    function handle.TimerSimple() end
+    function handle.OnCleanup() end
+    function handle.Log() end
+    function handle.Report() end
+    function handle.To(child) return makeFactoryHandle(capture, name .. "." .. child, rootShared) end
+    function handle.Category()
+        local rootName = name:match("^[^.]+")
+        capture.roots[rootName] = capture.roots[rootName] or makeFactoryHandle(capture, rootName, rootShared)
+        return capture.roots[rootName]
+    end
+    function handle.Parent() return handle.Category() end
+    return handle
+end
+
+local serverCapture = { api = {} }
+local serverHandle = makeHandle(serverCapture)
 local serverCore = {
-    Module = function(_, spec) serverSpec = spec end,
+    Extend = function() return serverHandle end,
     Service = function()
         return { GetCharacter = function() return { name = "Role name" } end, Touch = function() end }
     end,
@@ -93,17 +148,18 @@ local serverCore = {
 }
 local server = loadIsolated("server/chat.lua", "server", serverCore, rendered)
 local context = {
-    Api = {},
+    Api = serverCapture.api,
     SetService = function() end,
+    Service = serverCore.Service,
     Command = function() end,
     Hook = function(event, fn) hooks[event] = fn end,
     OnPush = function(action, fn) handlers[action] = fn end,
     Action = function() end,
 }
-serverSpec.init(context)
-serverSpec.start(context)
+serverCapture.init(context)
+serverCapture.start(context)
 
-assert(server.LifeRP.Internal.Util.Ok and context.Api.Send(player, "ic", "Hello").ok)
+assert(server.LifeRP.Internal.Util.Ok and serverCapture.api.Send(player, "ic", "Hello").ok)
 assert(pushed[1].action == "chat.message" and pushed[1].data.name == "Role name")
 assert(pushed[1].data.channel == "ic" and pushed[1].data.text == "Hello")
 assert(#pushed[1].recipients == 2 and pushed[1].recipients[1] == player and pushed[1].recipients[2] == near)
@@ -114,13 +170,29 @@ assert(hooks.PlayerSay(player, "/me waves") == "")
 assert(pushed[3].data.channel == "me" and pushed[3].data.text == "waves")
 assert(#pushed[3].recipients == 2)
 
-local clientSpec
+local clientCapture = { api = {}, inits = {}, starts = {}, stops = {}, healths = {}, roots = {} }
 local clientCore = {
-    Module = function(_, spec) clientSpec = spec end,
+    Extend = function(name)
+        clientCapture.roots[name] = clientCapture.roots[name] or makeFactoryHandle(clientCapture, name, {})
+        return clientCapture.roots[name]
+    end,
     On = function(action, fn) handlers[action] = fn end,
 }
-loadIsolated({ "client/ui/context.lua", "client/ui/hud.lua", "client/ui/module.lua" }, "client", clientCore, rendered)
-clientSpec.start(context)
+loadIsolated({ "client/ui.lua", "client/ui/hud.lua" }, "client", clientCore, rendered)
+local clientContext = {
+    Api = clientCapture.api,
+    SetService = function() end,
+    Service = function() return nil end,
+    Command = function() end,
+    Hook = function(event, fn) hooks[event] = fn end,
+    OnPush = function(action, fn) handlers[action] = fn end,
+    Action = function() end,
+    Log = function() end,
+    Report = function() end,
+}
+if clientCapture.inits.ui then clientCapture.inits.ui(clientContext) end
+if clientCapture.starts.ui then clientCapture.starts.ui(clientContext) end
+if clientCapture.starts["ui.hud"] then clientCapture.starts["ui.hud"](clientContext) end
 
 for _, push in ipairs(pushed) do handlers[push.action](push.data) end
 assert(#rendered == 3)
