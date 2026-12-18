@@ -422,6 +422,12 @@ function HandleMethods.Health(self, fn)
     return self
 end
 
+function HandleMethods.Protected(self, value)
+    ensureDesc(handleRecord(self)).protected = value == true
+    markDefined(handleRecord(self))
+    return self
+end
+
 function HandleMethods.Action(self, ...) return handleCtx(self).Action(...) end
 function HandleMethods.Hook(self, ...) return handleCtx(self).Hook(...) end
 function HandleMethods.Timer(self, ...) return handleCtx(self).Timer(...) end
