@@ -17,12 +17,20 @@ If CAMI is missing, LifeRP falls back to Garry's Mod's `IsAdmin`/`IsSuperAdmin` 
 1. Place this repository at `garrysmod/addons/liferp` (or package it as a gamemode addon).
 2. Install CAMI and your admin mod on the server and clients.
 3. Start the server with `+gamemode liferp +map <map>`.
-4. Connect and create a character.
+4. Connect, open the character menu (F2) and create/select a character.
 5. Open the administration panel with the console command `liferp_admin` (or F4 → Admin). CAMI decides whether you can open it.
 6. Configure `positions.maps` for the current map before using arrests: `spawn`, `jail` and `release`.
 7. Configure jobs, items, offers and door overrides as needed and publish a revision.
 
 See [docs/OPERATIONS.md](docs/OPERATIONS.md) for the full procedure.
+
+## Interface in this pilot
+
+- **F1** opens Help, **F2** opens Characters, and **F4** opens the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. F4 is not a toggle in the current build; close the window with its X.
+- **Inventory** is not an F4 tab. The full-screen inventory opens from chat `/inventory` or with the equipped pocket weapon; it requires the pocket weapon to be present.
+- The client commands `liferp_menu`, `liferp_character`, `liferp_inventory` and `liferp_admin` exist as console equivalents.
+
+The local-development tools (`tools/dev_rcon.py`, `tools/dev_server.ps1`, `tools/dev_addon`, `LorettaCheck` and the dev addon) are not shipped in this checkout; [docs/DEVELOPMENT_SERVER.md](docs/DEVELOPMENT_SERVER.md) documents the historical procedure and the MCP equivalents actually available.
 
 ## First-run defaults
 
@@ -34,7 +42,7 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for the full procedure.
 - Shop offers for each item.
 - Default door price: 300.
 - Arrest duration: 300 seconds.
-- Salaries every 600 seconds.
+- Salaries every 250 seconds (`economy.salary_interval`; adjustable in configuration).
 
 All of these are operational configuration and can be edited in-game, validated and published without restarting the process.
 
@@ -46,8 +54,8 @@ All of these are operational configuration and can be edited in-game, validated 
 - On arrest, inventory is confiscated into the character's confiscated container and returned on release when there is space.
 - On disconnect, inventory is preserved.
 - On map change, world items from the previous map are moved to the character's recovery state instead of being deleted.
-- The inventory is a server-authoritative grid. Equipped weapons are listed separately, without fixed primary/secondary/melee slots; the engine still allows only one instance of each weapon class.
-- Bag moves use drag-and-drop; an empty-cell click deselects without moving anything.
+- The inventory is a server-authoritative grid. `/inventory` or the pocket weapon opens it full-screen with bag, pocket and worn-holder grids; it requires the pocket weapon. Equipped weapons are listed separately, without fixed primary/secondary/melee slots; the engine still allows only one instance of each weapon class.
+- Bag moves use drag-and-drop or the right-click context menu; clicking selects/deselects without moving, and an empty-cell click clears the selection. `R` rotates while dragging or through the context menu; dragging an item out drops it into the world.
 - Weapon ammo and attachments are not persisted in this pilot; weapon ownership and equip state are.
 - IC and `/me` chat reach characters within 500 game units by default; `/ooc` remains global. The radius is configurable in the Chat settings.
 

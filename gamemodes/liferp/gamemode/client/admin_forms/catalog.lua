@@ -1,0 +1,234 @@
+-- =========================================================================================================
+-- LifeRP / client/admin_forms/catalog.lua
+-- Catalog workflow: record lists and typed editors.
+-- =========================================================================================================
+
+function recordsFor(payload, key)
+    if key == "jobs" or key == "items" or key == "offers" then return U.Copy(payload[key]) end
+    local records = {}
+    local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
+    for _, map in ipairs(sortedKeys(maps)) do
+        for _, name in ipairs(sortedKeys(maps[map])) do
+            local value = maps[map][name]
+            if key == "doors" then
+                records[#records + 1] = { map = map, key = name, price = value }
+            else
+                local ang = value.ang or {}
+                records[#records + 1] = { map = map, kind = name, x = value.pos.x, y = value.pos.y, z = value.pos.z,
+                    pitch = ang.p or 0, yaw = ang.y or 0, roll = ang.r or 0 }
+            end
+        end
+    end
+    return records
+end
+
+function writeRecords(payload, key, records)
+    if key == "jobs" or key == "items" or key == "offers" then payload[key] = records; return end
+    local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
+    for map in pairs(maps) do maps[map] = {} end
+    for _, record in ipairs(records) do
+        maps[record.map] = maps[record.map] or {}
+        if key == "doors" then
+            maps[record.map][record.key] = record.price
+        else
+            maps[record.map][record.kind] = { pos = { x = record.x, y = record.y, z = record.z },
+                ang = { p = record.pitch, y = record.yaw, r = record.roll } }
+        end
+    end
+end
+
+function recordKey(record)
+    return record.id or (tostring(record.map) .. "/" .. tostring(record.key or record.kind))
+end
+
+function summaryFor(key, record, payload)
+    if key == "jobs" then
+        return string.format("Salary: %s | Players: %s", UI.Money(record.salary),
+            record.max == 0 and "Unlimited" or tostring(record.max))
+    elseif key == "items" then
+        return string.format("%s | Bag: %s x %s | %s", record.category, record.width, record.height,
+            record.enabled == false and "Disabled" or "Available")
+    elseif key == "offers" then
+        local name = record.item_id
+        for _, item in ipairs(payload.items) do if item.id == record.item_id then name = item.name; break end end
+        return string.format("%s x%s | %s | %s", name, record.quantity or 1, UI.Money(record.price),
+            record.enabled == false and "Disabled" or "Available")
+    elseif key == "doors" then
+        return record.map .. " | " .. UI.Money(record.price)
+    end
+    return string.format("%s | %s | Position: %.1f, %.1f, %.1f", record.map, record.kind, record.x, record.y, record.z)
+end
+
+function validateChange(payload, key, records)
+    local candidate = U.Copy(payload)
+    writeRecords(candidate, key, records)
+    local result = Schema.Validate(candidate)
+    if not result.ok then
+        local messages = {}
+        for _, issue in ipairs(result.errors) do messages[#messages + 1] = detailLabel(issue.key) .. ": " .. issue.message end
+        return false, table.concat(messages, "\n")
+    end
+    writeRecords(payload, key, records)
+    return true
+end
+
+function buildRecordList(sheet, title, key, fields, payload, editable, changed)
+    local scroll = UI.CreateScroll(sheet)
+    sheet:AddSheet(title, scroll)
+    local content = UI.Panel(scroll, 0, 0, scroll.ContentWidth, (key == "doors" or key == "positions") and 222 or 166)
+    scroll:AddItem(content)
+    local selected, render
+    local function edit(record, existing, previous)
+        local original = U.Copy(previous or record)
+        openEditor(scroll, (existing and "Edit " or "Add ") .. title, fields, record, existing, payload, function(value)
+            local records = recordsFor(payload, key)
+            local index
+            for i, current in ipairs(records) do
+                if recordKey(current) == recordKey(original) then index = i; break end
+            end
+            if existing and (not index or not U.DeepEqual(records[index], original)) then
+                return false, "This record changed while the form was open. Close it and select the record again."
+            end
+            if not existing and index then return false, "That identifier already exists. Edit its existing record instead." end
+            if existing then records[index] = value else records[#records + 1] = value end
+            local ok, message = validateChange(payload, key, records)
+            if not ok then return false, message end
+            changed()
+            render()
+            return true
+        end)
+    end
+    render = function()
+        if not IsValid(content) then return end
+        content:Clear()
+        local records = recordsFor(payload, key)
+        selected = records[1]
+        local width = content:GetWide()
+        local picker = UI.ComboBox(content)
+        picker:SetPos(8, 8)
+        picker:SetSize(width - 16, 32)
+        for i, record in ipairs(records) do
+            local label = record.name or record.id or (record.map .. " - " .. (record.kind or record.key))
+            picker:AddChoice(label, i)
+            if i == 1 then picker:SetValue(label) end
+        end
+        if #records == 0 then picker:SetValue("No records yet") end
+        local summary = UI.Label(content, selected and summaryFor(key, selected, payload) or "No records.")
+        summary:SetPos(8, 92)
+        summary:SetSize(width - 16, 64)
+        picker.OnSelect = function(_, _, _, index)
+            selected = records[index]
+            summary:SetText(selected and summaryFor(key, selected, payload) or "No records.")
+        end
+        local add = UI.Button(content, "Add", function()
+            local defaults = Schema.Defaults()
+            local record = U.Copy((defaults[key] or {})[1] or {})
+            if key == "doors" then record = { map = game.GetMap(), key = "", price = payload.properties.default_price } end
+            if key == "positions" then record = { map = game.GetMap(), kind = "spawn", x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0 } end
+            if record.id then record.id = ""; record.name = key ~= "offers" and "" or nil end
+            edit(record, false)
+        end)
+        add:SetPos(8, 50)
+        add:SetSize(90, 32)
+        add:SetEnabled(editable)
+        local editButton = UI.Button(content, "Edit selected", function() if selected then edit(selected, true) end end)
+        editButton:SetPos(106, 50)
+        editButton:SetSize(130, 32)
+        editButton:SetEnabled(editable and selected ~= nil)
+        local remove = UI.Button(content, "Remove selected", function()
+            if not selected then return end
+            local original = U.Copy(selected)
+            UI.ConfirmAction(scroll, "Remove " .. (selected.name or selected.id or recordKey(selected)) .. " from the draft?", function()
+                local remaining = {}
+                for _, record in ipairs(recordsFor(payload, key)) do
+                    if recordKey(record) == recordKey(original) then
+                        if not U.DeepEqual(record, original) then
+                            UI.Notify("The record changed. Select it again before removing it.", "error")
+                            return
+                        end
+                    else
+                        remaining[#remaining + 1] = record
+                    end
+                end
+                local ok, message = validateChange(payload, key, remaining)
+                if not ok then UI.Notify(message, "error"); return end
+                changed()
+                render()
+            end)
+        end, "danger")
+        remove:SetPos(244, 50)
+        remove:SetSize(150, 32)
+        remove:SetEnabled(editable and selected ~= nil)
+        if key == "jobs" then
+            local duplicate = UI.Button(content, "Duplicate selected", function()
+                if not selected then return end
+                local records = recordsFor(payload, key)
+                local copy = U.Copy(selected)
+                local used = {}
+                for _, record in ipairs(records) do used[record.id] = true end
+                local base = tostring(selected.id or "job") .. "_copy"
+                local newId, suffix = base, 2
+                while used[newId] do newId = base .. tostring(suffix); suffix = suffix + 1 end
+                copy.id = newId
+                copy.name = tostring(selected.name or newId) .. " (copy)"
+                copy.enabled = true
+                records[#records + 1] = copy
+                local ok, message = validateChange(payload, key, records)
+                if not ok then UI.Notify(message, "error"); return end
+                changed()
+                render()
+            end)
+            duplicate:SetPos(402, 50)
+            duplicate:SetSize(150, 32)
+            duplicate:SetEnabled(editable and selected ~= nil)
+        end
+        if key == "doors" or key == "positions" then
+            local captureKind = "spawn"
+            if key == "positions" then
+                local kind = UI.ComboBox(content)
+                kind:SetPos(206, 176)
+                kind:SetSize(180, 32)
+                kind:SetValue("Player spawn")
+                for _, option in ipairs(POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
+                kind.OnSelect = function(_, _, _, value) captureKind = value end
+            end
+            local capture = UI.Button(content, key == "doors" and "Use looked-at door" or "Use my position", function()
+                local selectedKind = captureKind
+                Core.Request(key == "doors" and "properties.door" or "config.capturePosition", {}, function(result)
+                    if not IsValid(content) then return end
+                    if not result.ok then UI.Notify(result.error.message or "Could not capture.", "error"); return end
+                    local data = result.data
+                    local value
+                    if key == "doors" then
+                        value = { map = data.map, key = data.entityKey, price = data.price }
+                    else
+                        value = { map = data.map, kind = selectedKind, x = data.position.pos.x, y = data.position.pos.y,
+                            z = data.position.pos.z, pitch = data.position.ang.p, yaw = data.position.ang.y, roll = data.position.ang.r }
+                    end
+                    local previous
+                    for _, record in ipairs(recordsFor(payload, key)) do
+                        if recordKey(record) == recordKey(value) then previous = record; break end
+                    end
+                    edit(value, previous ~= nil, previous)
+                end)
+            end)
+            capture:SetPos(8, 176)
+            capture:SetSize(190, 32)
+            capture:SetEnabled(editable)
+        end
+    end
+    render()
+end
+
+function UI.BuildAdminCatalog(sheet, payload, editable, changed)
+    local page = vgui.Create("DPanel", sheet)
+    sheet:AddSheet("Catalog", page, "icon16/box.png")
+    page.Paint = function() end
+    local tabs = UI.CreateTabs(page, page:GetWide() - 8, page:GetTall() - 8)
+    tabs:SetPos(4, 4)
+    buildRecordList(tabs, "Jobs", "jobs", JOB_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Items", "items", ITEM_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Offers", "offers", OFFER_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Doors", "doors", DOOR_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Positions", "positions", POSITION_FIELDS, payload, editable, changed)
+end

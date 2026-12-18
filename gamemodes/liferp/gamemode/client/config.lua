@@ -39,8 +39,10 @@ end
 
 local function apply(data)
     if type(data) ~= "table" or type(data.payload) ~= "table" then return end
+    local revision = tonumber(data.revision)
+    if revision and revision < state.revision then return end
     state.payload = U.Copy(data.payload)
-    state.revision = tonumber(data.revision) or state.revision
+    state.revision = revision or state.revision
     notifyListeners()
 end
 

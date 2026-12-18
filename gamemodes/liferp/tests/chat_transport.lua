@@ -8,7 +8,17 @@
 -- =========================================================================================================
 
 local function loadIsolated(path, realm, core, messages)
-    local source = assert(file.Read("gamemodes/liferp/gamemode/" .. path, "GAME"))
+    local source
+    if type(path) == "table" then
+        local parts = {}
+        for index, item in ipairs(path) do
+            parts[index] = assert(file.Read("gamemodes/liferp/gamemode/" .. item, "GAME"))
+        end
+        source = table.concat(parts, "\n")
+        path = table.concat(path, "+")
+    else
+        source = assert(file.Read("gamemodes/liferp/gamemode/" .. path, "GAME"))
+    end
     local chunk = CompileString(source, path, false)
     assert(type(chunk) == "function", tostring(chunk))
 
@@ -109,7 +119,7 @@ local clientCore = {
     Module = function(_, spec) clientSpec = spec end,
     On = function(action, fn) handlers[action] = fn end,
 }
-loadIsolated("client/ui.lua", "client", clientCore, rendered)
+loadIsolated({ "client/ui/context.lua", "client/ui/hud.lua", "client/ui/module.lua" }, "client", clientCore, rendered)
 clientSpec.start(context)
 
 for _, push in ipairs(pushed) do handlers[push.action](push.data) end
@@ -120,7 +130,7 @@ assert(rendered[3][2] == "* " and rendered[3][4] == "Role name")
 handlers["chat.message"]({ channel = "ic", name = false, text = "bad payload" })
 assert(#rendered == 3)
 
-local schema = loadIsolated("shared/config_schema.lua", "server", serverCore, rendered).LifeRP.ConfigSchema
+local schema = loadIsolated({ "shared/schema/entries.lua", "shared/schema/defaults.lua", "shared/schema/validation.lua", "shared/schema/catalog_validation.lua", "shared/schema/public.lua" }, "server", serverCore, rendered).LifeRP.ConfigSchema
 assert(schema.GetEntry("chat.local_radius").min == 100)
 assert(schema.Normalize({ chat = { rate_max = 8 } }).chat.local_radius == 500)
 

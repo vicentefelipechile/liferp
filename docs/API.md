@@ -217,7 +217,26 @@ Network: `chat.commands` for the help panel. Command handlers are registered by 
 
 ## LifeRP.UI
 
-Client-only presentation API: `Open(menu)`, `Notify(message, kind)`, `Refresh()`. UI has no authority over money, permissions or items.
+Client-only presentation API: `Open(menu, data)`, `Notify(message, kind)`, `Refresh()`. UI has no authority over money, permissions or items.
+
+Public extension registries:
+
+| Function | Realm | Notes |
+| --- | --- | --- |
+| `RegisterWorkPanel(kind, spec)` | client | `spec = { title = "...", build = function(scroll, data) end }` (or pass the builder function directly). Registers a panel opened by `Core.OpenMenu(ply, kind, data)`. Returns `true` or `false, error`. |
+| `IsWorkPanel(kind)` | client | Raw boolean check used by the `ui.open` dispatcher. |
+| `RegisterMenu(id, openFn)` | client | Registers a custom full-screen menu opened by `Core.OpenMenu(ply, id, data)` or `UI.Open(id, data)`. `openFn(data)` runs only on the client. |
+
+## LifeRP.Extensions
+
+Addon-facing helpers, loaded before `Core.Boot()`. Addon scripts live in any normal Garry's Mod addon under `lua/liferp_addons/<extension>/{shared,server,client}/` (or flat `shared.lua`, `server.lua`, `client.lua`).
+
+| Function | Realm | Notes |
+| --- | --- | --- |
+| `Module(id, spec)` | both | Same contract as `Core.Module`; modules registered before `Core.Boot()` start with the normal dependency order. |
+| `Action(name, handler, options)` | server | Registers a persistent network action callable with `Core.Request`. Returns the action entry or raises on duplicate/invalid name. |
+| `Command(name, help, handler, options)` | server | Registers a chat command handler. |
+| `Ready(fn)` / `OnReady(fn)` | both | Runs `fn` immediately if the core already booted, otherwise after all modules start. |
 
 ## Enumerations
 

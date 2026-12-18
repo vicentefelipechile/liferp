@@ -59,7 +59,7 @@ Revisions are immutable. **Revert** creates a new revision from an older payload
 
 ## Fields
 
-The shared schema in `gamemodes/liferp/gamemode/shared/config_schema.lua` is the source of field descriptions, limits, defaults, public visibility and apply timing. The main groups:
+The shared schema in `gamemodes/liferp/gamemode/shared/schema/` is the source of field descriptions, limits, defaults, public visibility and apply timing (`entries.lua`, `defaults.lua`, `validation.lua`, `catalog_validation.lua`, `public.lua`, initialized by `context.lua`). The main groups:
 
 - `general`: name, MOTD, default job, character slots, starting money, death drop, arrest confiscation, character switch cooldown.
 - `players`: respawn delay, idle threshold.
@@ -169,8 +169,8 @@ Use `/doorinfo` while looking at a door to obtain its key. Doors without an over
 
 ## Import and export
 
-- **Export** writes `data/liferp/config_export_<revision>.json` on the client.
-- **Import** selects a saved export from the client's `data/liferp` directory, sends it to the server, and saves it only after schema and domain validation. Administrators do not paste or edit serialized documents.
+- **Export** writes `data/liferp/config_export_<revision>.json` on the client with `{ schemaVersion = <current schema version>, payload = <configuration> }`.
+- **Import** selects a saved export from the client's `data/liferp` directory, rejects an unknown `schemaVersion` (and a missing/non-table payload), unwraps a valid envelope, sends the payload to the server, and saves it as a draft only after schema and domain validation. Raw legacy payload files without an envelope are still accepted. Administrators do not paste or edit serialized documents.
 - Imported data never executes Lua, SQL, shell commands or file paths.
 
 ## Safety rules

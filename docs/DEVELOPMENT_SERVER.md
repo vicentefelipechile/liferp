@@ -1,6 +1,22 @@
 # Local development server
 
-The `tools/dev_server.ps1`, `tools/dev_rcon.py` and `tools/dev_addon` referenced below are not present in this checkout. These historical instructions cannot currently be followed without restoring those tools. `tools/package.ps1` excludes development files by allowlisting only the gamemode sources.
+The `tools/dev_server.ps1`, `tools/dev_rcon.py`, `tools/dev_addon` and `liferp_pilot_check.lua` referenced below are **not present in this checkout**. `tools/package.ps1` excludes development files by allowlisting only the gamemode sources. Verified 2026-12-16: `tools/dev_rcon.py`, `tools/dev_server.ps1`, `tools/dev_addon`, `tools/LorettaCheck`, `tools/liferp_pilot_check.lua` and `garrysmod/addons/liferp_dev` all returned absent. Do not treat them as install prerequisites. Use the MCP equivalents below; the RCON/console instructions are kept as the historical procedure for when those tools are restored.
+
+## MCP equivalents available in this revision
+
+Two MCP servers were connected for the live pass: `gmod-server` (dedicated server Lua) and `gmod-client` (the connected game client). Each exposes `lua_call`, `lua_eval`, `lua_inspect` and `lua_release`; there are no named `liferp_health`, `liferp_modules`, `liferp_privileges` or reload/console tools. Use these equivalents:
+
+| Historical tool operation | MCP equivalent (2026-12-16) |
+| --- | --- |
+| Health/version/revision | `gmod-server.lua_eval`: `LifeRP.Core.GetHealth(player.GetByID(1))` returns `version`, `apiVersion`, `configRevision`, `booted`, `cami`, `gameplayReady`, module status/generation and diagnostics. |
+| Module state | `LifeRP.Core.GetRecord("Storage")` or iterate `LifeRP.Core.GetHealth(...).data.modules` (`status`, `generation`, `protected`, `version`). |
+| Privileges | `LifeRP.Admin.Can(player.GetByID(1), LifeRP.Enums.Privilege.X)` or `LifeRP.Admin.CheckSet(ply, callback)` for the full map. |
+| Module reload | `gmod-server.lua_call`/`lua_eval`: `LifeRP.Core.ReloadModule(LifeRP.Core.Console, "Jobs")` (or an admin actor with `liferp.module.reload`); console command equivalent is `liferp_reload Jobs`. |
+| Console tail | No `garrysmod/console.log` existed in this revision's game directory. Inspect live diagnostics through `GetHealth`/`GetRecord`; start the server with `-condebug` if a file tail is required. |
+| Client input/UI | `gmod-client.client_state`, `screenshot`, `ui_tree`, `ui_click`, `ui_key`, `ui_type`, `movement_start/stop`, `player_input`, `look`; real OS input via `os_mouse_move/click/drag`, `os_key/type`, `os_key_down/up`. Check `os_input_status` first. |
+| Screenshots | `gmod-client.screenshot` captures the rendered frame; no Workshop or external log is needed. |
+
+Notes from the live pass: screenshots are 1280×600; `os_mouse_*` coordinates are absolute OS screen coordinates while `ui_*` coordinates are client game coordinates (the window offset was +43,+95 in that session). Real OS clicks needed the cursor to hover the control first; `os_key` opened F1/F2/F4 but sending `y` did not open the chat entry, so `/inventory` was sent with `RunConsoleCommand("say", "/inventory")`. Treat physical keyboard chat as unverified. Do not use this page to claim `dev_rcon.py`, Loretta or the dev addon works here.
 
 This project includes tools for an agent or developer to control a **local** Garry's Mod dedicated server without copying console output by hand.
 

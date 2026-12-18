@@ -168,11 +168,11 @@ before touching code.
 6. Tested in the real client at 1280×600 with real input (click, drag,
    keyboard), captures of every state (normal, empty, error, edge)?
 7. Is `tools/test.ps1` green and free of GMod-API mocks?
-8. Are new client files registered in both `clientFiles` lists?
+8. Are new client files in an auto-discovered `client/<domain>/` folder (no manual `clientFiles` list)?
 
 ## Reference standard
 
-The inventory panel (`client/inventory_panel.lua`) is the layout
+The inventory panel (`client/inventory_panel/`) is the layout
 reference: large centered window, cells with a 1px inset, full-footprint
 drag with preview, inspector on the right. Every new interface is measured
 against that panel, not against the generic admin panel.

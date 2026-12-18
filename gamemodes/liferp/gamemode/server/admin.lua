@@ -1,6 +1,8 @@
+-- =========================================================================================================
 -- LifeRP / server/admin.lua
 -- Thin server-side wrapper around CAMI checks, audit logging and admin actions.
 -- There is no LifeRP-owned permission database or grant UI.
+-- =========================================================================================================
 
 LifeRP = LifeRP or {}
 LifeRP.Internal = LifeRP.Internal or {}
@@ -86,6 +88,93 @@ function Admin.RecentAudit(actor, limit)
     return loadAudit(limit)
 end
 
+local function sanitizeReportText(value)
+    local text = U.Truncate(tostring(value or ""), 240)
+    text = text:gsub("[\r\n]+", " ")
+    text = text:gsub("[%w_%-%.]+%.lua:%d+", "[script]")
+    text = text:gsub("%d[%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d]+", "[id]")
+    return text
+end
+
+local function buildReport()
+    local health = Core.GetHealthInternal()
+    local data = (health and health.data) or {}
+    local report = {
+        reportVersion = 1,
+        generatedAt = os.time(),
+        server = {
+            version = data.version,
+            apiVersion = data.apiVersion,
+            protocol = data.protocol,
+            realm = data.realm,
+            gameplayReady = data.gameplayReady,
+            configRevision = data.configRevision,
+            cami = data.cami,
+        },
+        modules = {},
+        revisionStatuses = {},
+        operations = { groups = {}, errors = {} },
+        errors = {},
+        updatePaths = {
+            immediate = "Published configuration revisions apply immediately to running modules after validation.",
+            nextCycle = "Salary, idle/AFK checks and periodic reconciliation run on their next scheduled cycle.",
+            supportedReload = "Only modules flagged reloadable=true and protected=false may be reloaded without a server restart; pending work may block a reload.",
+            reconnect = "Client UI/schema changes need a client reconnect; reconnect resynchronizes public configuration and character state.",
+            restart = "Protected modules, Core/API/protocol/schema changes and database migrations require a server restart.",
+        },
+        limits = { protectedModules = {}, reloadableModules = {} },
+    }
+    for _, module in ipairs(data.modules or {}) do
+        report.modules[#report.modules + 1] = {
+            id = module.id,
+            version = module.version,
+            generation = module.generation,
+            status = module.status,
+            reloadable = module.reloadable == true,
+            protected = module.protected == true,
+            downReason = module.downReason and sanitizeReportText(module.downReason) or nil,
+        }
+        if module.protected then report.limits.protectedModules[#report.limits.protectedModules + 1] = module.id end
+        if module.reloadable then report.limits.reloadableModules[#report.limits.reloadableModules + 1] = module.id end
+    end
+    table.sort(report.limits.protectedModules)
+    table.sort(report.limits.reloadableModules)
+    for _, entry in ipairs(data.diagnostics or {}) do
+        report.errors[#report.errors + 1] = {
+            module = entry.module,
+            code = entry.code,
+            count = entry.count,
+            first = entry.first,
+            last = entry.last,
+            message = sanitizeReportText(entry.message),
+        }
+    end
+    if Storage then
+        for _, row in ipairs(Storage.Query("SELECT status, COUNT(*) AS n FROM liferp_config_revisions GROUP BY status ORDER BY status")) do
+            report.revisionStatuses[#report.revisionStatuses + 1] = { status = row.status, count = tonumber(row.n) or 0 }
+        end
+        for _, row in ipairs(Storage.Query("SELECT kind, status, COUNT(*) AS n FROM liferp_operations GROUP BY kind, status ORDER BY kind, status")) do
+            report.operations.groups[#report.operations.groups + 1] = {
+                kind = row.kind, status = row.status, count = tonumber(row.n) or 0,
+            }
+        end
+        for _, row in ipairs(Storage.Query("SELECT kind, status, error, COUNT(*) AS n FROM liferp_operations WHERE error IS NOT NULL AND error <> 'NULL' "
+            .. "GROUP BY kind, status, error ORDER BY kind, status LIMIT 50")) do
+            report.operations.errors[#report.operations.errors + 1] = {
+                kind = row.kind, status = row.status, count = tonumber(row.n) or 0,
+                error = sanitizeReportText(row.error),
+            }
+        end
+        report.operations.counts = {
+            pending = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE status = '"
+                .. Enums.OperationStatus.PENDING .. "'")) or 0,
+            transit = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE location = 'transit'")) or 0,
+            world = tonumber(Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE location = 'world'")) or 0,
+        }
+    end
+    return U.Ok(report)
+end
+
 LifeRP.Core.Module("Admin", {
     version = "0.1.0",
     realm = Enums.Realm.SERVER,
@@ -160,6 +249,18 @@ LifeRP.Core.Module("Admin", {
                 end)
             end
         end, { rate = { max = 6, window = 10 } })
+
+        ctx.Action("admin.report", function(ply)
+            return function(done)
+                A.Check(ply, Enums.Privilege.PANEL_VIEW, function(allowed)
+                    if not allowed then
+                        done(U.Err("not_authorized", "You are not allowed to export diagnostics."))
+                        return
+                    end
+                    done(buildReport())
+                end)
+            end
+        end, { rate = { max = 4, window = 10 } })
 
         ctx.Action("admin.reload", function(ply, data)
             return function(done)

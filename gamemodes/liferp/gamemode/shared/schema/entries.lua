@@ -1,0 +1,301 @@
+-- =========================================================================================================
+-- LifeRP / shared/schema/entries.lua
+-- Configuration entries: keys, categories, types, limits and public visibility.
+-- =========================================================================================================
+
+local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
+LifeRP.ConfigSchema = Schema
+Schema.version = Schema.version or 1
+Schema.entries = Schema.entries or {}
+Schema.byKey = Schema.byKey or {}
+LifeRP.ConfigSchema = Schema
+
+local function entry(key, category, label, kind, options)
+    local value = options or {}
+    value.key = key
+    value.category = category
+    value.label = label
+    value.type = kind
+    value.description = value.description or ""
+    value.public = value.public == true
+    value.apply = value.apply or "immediate"
+    value.default = value.default
+    Schema.entries[#Schema.entries + 1] = value
+    Schema.byKey[key] = value
+    return value
+end
+
+entry("general.server_name", "General", "Server name", "string", {
+    default = "LifeRP - Mapping Latam", min = 1, max = 64, public = true,
+    description = "Name shown in the HUD and help menu.",
+})
+entry("general.motd", "General", "Rules / MOTD", "text", {
+    default = "Welcome to LifeRP.\nRespect other players. Roleplay before violence.\nRules are managed by Mapping Latam staff.",
+    min = 0, max = 2000, public = true,
+    description = "Text shown in the help menu.",
+})
+entry("general.default_job", "General", "Default job", "string", {
+    default = "citizen", min = 1, max = 48, public = true,
+    description = "Job assigned when a character is created. Must exist in the jobs list.",
+})
+entry("general.character_slots", "General", "Character slots", "int", {
+    default = 3, min = 1, max = 8, public = true,
+    description = "Maximum characters per Steam account.",
+})
+entry("general.starting_money", "General", "Starting money", "int", {
+    default = 500, min = 0, max = 100000000,
+    description = "Opening balance for every new character.",
+})
+entry("general.death_drop", "General", "Drop inventory on death", "bool", {
+    default = true,
+    description = "When enabled, carried and equipped items are dropped in the world on death.",
+})
+entry("general.arrest_confiscate", "General", "Confiscate on arrest", "bool", {
+    default = true,
+    description = "When enabled, police arrest moves items to the character's confiscated container.",
+})
+entry("general.character_switch_cooldown", "General", "Character switch cooldown", "int", {
+    default = 30, min = 0, max = 3600,
+    apply = "next switch",
+    description = "Seconds between character switches for one account.",
+})
+
+entry("players.death_respawn_delay", "Players", "Respawn delay", "int", {
+    default = 5, min = 1, max = 60, public = true,
+    description = "Seconds before a normal respawn.",
+})
+entry("players.idle_seconds", "Players", "Idle threshold", "int", {
+    default = 900, min = 60, max = 86400,
+    description = "Seconds without activity before salary is withheld.",
+})
+
+entry("inventory.bag_cols", "Inventory", "Bag columns", "int", {
+    default = 6, min = 2, max = 12, public = true, apply = "immediate (overflow to recovery)",
+    description = "Grid width of a character bag.",
+})
+entry("inventory.bag_rows", "Inventory", "Bag rows", "int", {
+    default = 4, min = 2, max = 10, public = true, apply = "immediate (overflow to recovery)",
+    description = "Grid height of a character bag.",
+})
+entry("inventory.pocket_cols", "Inventory", "Pocket columns", "int", {
+    default = 4, min = 1, max = 12, public = true, apply = "immediate (overflow to recovery)",
+    description = "Grid width of the character pocket (weapon_pocket storage).",
+})
+entry("inventory.pocket_rows", "Inventory", "Pocket rows", "int", {
+    default = 2, min = 1, max = 12, public = true, apply = "immediate (overflow to recovery)",
+    description = "Grid height of the character pocket.",
+})
+entry("inventory.pocketable_entities", "Inventory", "Pocketable entity classes", "stringlist", {
+    default = {}, minItems = 0, maxItems = 64, itemMin = 1, itemMax = 64, public = true,
+    description = "External entity classes the pocket may convert into the item definition with the same id (for example kevlar_vest_vip). Empty means only LifeRP world items can be pocketed; everything else is left untouched.",
+})
+entry("inventory.confiscated_cols", "Inventory", "Confiscated columns", "int", {
+    default = 8, min = 2, max = 16, public = true,
+    description = "Grid width of the police confiscation container.",
+})
+entry("inventory.confiscated_rows", "Inventory", "Confiscated rows", "int", {
+    default = 8, min = 2, max = 16, public = true,
+    description = "Grid height of the police confiscation container.",
+})
+entry("inventory.pickup_range", "Inventory", "Pickup range", "int", {
+    default = 120, min = 32, max = 300, public = true,
+    description = "Maximum distance for picking up a world item.",
+})
+entry("inventory.drop_range", "Inventory", "Drop range", "int", {
+    default = 150, min = 32, max = 400, public = true,
+    description = "Maximum distance for dropping an item into the world.",
+})
+entry("inventory.max_world_items", "Inventory", "World item limit", "int", {
+    default = 256, min = 16, max = 1024,
+    description = "Maximum live LifeRP world-item entities. Full capacity rejects new drops without removing inventory.",
+})
+
+entry("economy.max_balance", "Economy", "Maximum balance", "int", {
+    default = 10000000, min = 1000, max = 1000000000,
+    description = "Upper balance limit. Operations that exceed it are rejected.",
+})
+entry("economy.sell_percent", "Economy", "Sell percentage", "int", {
+    default = 50, min = 0, max = 100, public = true,
+    description = "Percentage of an item's sell price paid to the character.",
+})
+entry("economy.salary_enabled", "Economy", "Salaries enabled", "bool", {
+    default = true, public = true,
+    description = "Pay configured job salaries on a fixed cycle.",
+})
+entry("economy.salary_interval", "Economy", "Salary interval", "int", {
+    default = 600, min = 60, max = 86400, public = true,
+    description = "Seconds between salary cycles.",
+})
+entry("economy.salary_while_arrested", "Economy", "Salary while arrested", "bool", {
+    default = false, public = true,
+    description = "Whether jailed characters receive salary.",
+})
+entry("economy.salary_ignore_afk", "Economy", "Ignore AFK for salary", "bool", {
+    default = true, public = true,
+    description = "Legacy setting. AFK status is displayed only and never affects salary or job slots.",
+})
+entry("economy.currency", "Economy", "Currency symbol", "string", {
+    default = "$", min = 1, max = 8, public = true,
+    description = "Symbol shown by the HUD and shop.",
+})
+entry("economy.death_penalty_percent", "Economy", "Death penalty percent", "int", {
+    default = 10, min = 0, max = 100, public = true,
+    description = "Percentage of carried cash charged once on death. Zero disables the penalty.",
+})
+entry("economy.death_penalty_rounding", "Economy", "Death penalty rounding", "string", {
+    default = "floor", min = 4, max = 8, public = true,
+    description = "Rounding used on the cash percentage: floor, nearest or ceil.",
+})
+entry("economy.death_penalty_min", "Economy", "Death penalty minimum", "int", {
+    default = 0, min = 0, max = 1000000000, public = true,
+    description = "Minimum cash penalty applied when the percentage is greater than zero.",
+})
+entry("economy.death_penalty_max", "Economy", "Death penalty maximum", "int", {
+    default = 0, min = 0, max = 1000000000, public = true,
+    description = "Maximum cash penalty. Zero means uncapped.",
+})
+entry("economy.bank_range", "Economy", "Bank terminal range", "int", {
+    default = 150, min = 32, max = 500, public = true,
+    description = "Maximum distance from a bank terminal to deposit, withdraw or open its panel.",
+})
+entry("economy.direct_pay_range", "Economy", "Direct payment range", "int", {
+    default = 160, min = 32, max = 500, public = true,
+    description = "Maximum distance between two characters for a direct cash or bank payment.",
+})
+entry("economy.trade_range", "Economy", "Secure trade range", "int", {
+    default = 180, min = 32, max = 500, public = true,
+    description = "Maximum distance between two characters during a secure item/cash trade.",
+})
+entry("economy.contract_range", "Economy", "Contract delivery range", "int", {
+    default = 200, min = 32, max = 500, public = true,
+    description = "Maximum distance between executor and creator when delivering contract goods.",
+})
+entry("economy.craft_range", "Economy", "Crafting station range", "int", {
+    default = 180, min = 32, max = 500, public = true,
+    description = "Maximum distance from a crafting station to start or continue a recipe.",
+})
+entry("economy.service_range", "Economy", "Service terminal range", "int", {
+    default = 180, min = 32, max = 500, public = true,
+    description = "Maximum distance from a service terminal to open its panel.",
+})
+entry("economy.clandestine_range", "Economy", "Clandestine point range", "int", {
+    default = 180, min = 32, max = 500, public = true,
+    description = "Maximum distance from a clandestine sale point to sell restricted merchandise.",
+})
+
+entry("properties.enabled", "Properties", "Properties enabled", "bool", {
+    default = true, public = true,
+    description = "Allow door purchases and access control.",
+})
+entry("properties.default_price", "Properties", "Default door price", "int", {
+    default = 300, min = 0, max = 10000000, public = true,
+    description = "Price for a door without a per-door override.",
+})
+entry("properties.max_per_account", "Properties", "Properties per account", "int", {
+    default = 3, min = 0, max = 100, public = true,
+    description = "Maximum doors owned by one Steam account. Zero disables the limit.",
+})
+entry("properties.max_access", "Properties", "Access entries per door", "int", {
+    default = 10, min = 0, max = 100, public = true,
+    description = "Maximum Steam accounts on one door access list.",
+})
+entry("properties.resale_percent", "Properties", "Resale payout percent", "int", {
+    default = 60, min = 0, max = 100, public = true,
+    description = "Percentage of the purchase price paid back to the active character when selling a property.",
+})
+entry("properties.rental_price", "Properties", "Prepaid rent price", "int", {
+    default = 100, min = 0, max = 10000000, public = true,
+    description = "Upfront cost charged to the active character to rent a property group for one term.",
+})
+entry("properties.rental_duration", "Properties", "Rental term seconds", "int", {
+    default = 3600, min = 1, max = 31536000, public = true,
+    description = "Duration in seconds of one prepaid rental term. Expiry never creates debt.",
+})
+
+entry("police.enabled", "Police", "Police enabled", "bool", {
+    default = true, public = true,
+    description = "Enable arrests, releases and confiscation.",
+})
+entry("police.arrest_duration", "Police", "Arrest duration", "int", {
+    default = 300, min = 30, max = 3600, public = true,
+    description = "Seconds a character stays jailed.",
+})
+entry("police.arrest_range", "Police", "Arrest range", "int", {
+    default = 120, min = 32, max = 500, public = true,
+    description = "Maximum distance for an arrest.",
+})
+
+entry("protection.enabled", "Protection", "Protection enabled", "bool", {
+    default = true, public = true,
+    description = "Protect owned props from tools, damage and physics gun use.",
+})
+entry("protection.max_props", "Protection", "Props per character", "int", {
+    default = 40, min = 0, max = 500, public = true,
+    description = "Maximum tracked props per character. Zero disables construction limits.",
+})
+entry("protection.max_props_global", "Protection", "Global props limit", "int", {
+    default = 200, min = 0, max = 10000, public = true,
+    description = "Maximum tracked props across the whole server. Zero disables the global limit.",
+})
+entry("protection.disconnect_grace_seconds", "Protection", "Disconnect cleanup grace", "int", {
+    default = 120, min = 0, max = 3600, public = true,
+    description = "Seconds after disconnect before the player's props are removed. Reconnecting cancels cleanup; zero removes immediately.",
+})
+entry("protection.allow_prop_damage", "Protection", "Allow prop damage", "bool", {
+    default = false,
+    description = "Allow damage to owned props. Owners and administrators always bypass.",
+})
+entry("protection.allow_physgun", "Protection", "Allow physgun", "bool", {
+    default = true, public = true,
+    description = "Allow basic construction tools (physgun, spawner) for all non-arrested characters.",
+})
+entry("protection.allowed_tools", "Protection", "Allowed tools", "stringlist", {
+    default = { "spawner", "paint", "colour", "material", "remover" },
+    minItems = 0, maxItems = 50, itemMin = 1, itemMax = 48, public = true,
+    description = "Sandbox tools permitted for basic construction by all characters.",
+})
+
+entry("chat.rate_window", "Chat", "Chat rate window", "int", {
+    default = 10, min = 2, max = 120,
+    description = "Rate limit window in seconds.",
+})
+entry("chat.rate_max", "Chat", "Messages per window", "int", {
+    default = 6, min = 1, max = 60,
+    description = "Messages or commands allowed per rate window.",
+})
+entry("chat.max_length", "Chat", "Maximum message length", "int", {
+    default = 200, min = 20, max = 500,
+    description = "Maximum characters in a chat message.",
+})
+entry("chat.local_radius", "Chat", "Local chat radius", "int", {
+    default = 500, min = 100, max = 2000,
+    description = "Maximum distance in game units for IC chat and emotes. OOC remains global.",
+})
+entry("chat.enabled_channels", "Chat", "Enabled channels", "stringlist", {
+    default = { "ic", "ooc", "me" },
+    minItems = 1, maxItems = 3, itemMin = 2, itemMax = 4, public = true,
+    description = "Channels available to players: ic, ooc and me.",
+})
+
+entry("jobs", "Jobs", "Job definitions", "jobs", {
+    public = true, apply = "immediate (occupied removals rejected)",
+    description = "List of job records. IDs are stable and must be unique.",
+})
+entry("items", "Items", "Item definitions", "items", {
+    public = true, apply = "immediate (existing instances preserved)",
+    description = "Item catalog. Removing a definition does not delete existing instances.",
+})
+entry("offers", "Offers", "Shop offers", "offers", {
+    public = true, apply = "next purchase",
+    description = "Purchasable offers. Prices are revalidated on every purchase.",
+})
+entry("doors.overrides", "Map", "Door price overrides", "doors", {
+    apply = "next purchase",
+    description = "Per-map, per-door price overrides keyed by the door's stable entity key.",
+})
+entry("positions.maps", "Map", "Map positions", "positions", {
+    apply = "immediate",
+    description = "Jail, release and spawn positions per map.",
+})
+
+if Schema.ApplyEditorOptions then Schema.ApplyEditorOptions() end

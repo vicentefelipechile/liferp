@@ -41,14 +41,18 @@ lua.execute("""
     Color = function(r, g, b) return { r = r, g = g, b = b } end
 """)
 lua.execute((GAMEMODE / "tests" / "chat_transport.lua").read_text(encoding="utf-8"))
-lua.execute((GAMEMODE / "gamemode" / "shared" / "grid.lua").read_text(encoding="utf-8"))
-lua.execute("""
-    local Grid = LifeRP.Internal.Grid
-    local items = {
-        { id = "a", x = 2, y = 1, w = 1, h = 1 },
-        { id = "b", x = 5, y = 3, w = 1, h = 1 },
-    }
-    assert(Grid.CanPlace(items, 6, 4, 0, 0, 1, 1, "a"))
-    assert(not Grid.CanPlace(items, 6, 4, 5, 3, 1, 1, "a"))
-""")
-print(f"Parsed {len(sources)} Lua files and passed the chat transport checks.")
+lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / "grid.lua").read_text(encoding="utf-8"))
+lua.execute((GAMEMODE / "tests" / "grid_capacity.lua").read_text(encoding="utf-8"))
+
+schema_lua = LuaRuntime(unpack_returned_tuples=True)
+schema_lua.execute("LifeRP = { Internal = {} }")
+base_order = ("enums.lua", "grid.lua", "privileges.lua", "util.lua")
+for name in base_order:
+    schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / name).read_text(encoding="utf-8"))
+schema_order = ("entries.lua", "defaults.lua", "validation.lua", "catalog_validation.lua", "public.lua")
+schema_source = "\n".join(
+    (GAMEMODE / "gamemode" / "shared" / "schema" / name).read_text(encoding="utf-8") for name in schema_order
+)
+schema_lua.execute(schema_source)
+schema_lua.execute((GAMEMODE / "tests" / "job_templates.lua").read_text(encoding="utf-8"))
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity and job template checks.")

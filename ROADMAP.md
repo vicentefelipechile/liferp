@@ -1,683 +1,228 @@
-# LifeRP — Roadmap completo
-
-Fecha: 6 de diciembre de 2026. Versión del proyecto: `0.1.0` (piloto).
-
-Leyenda:
-
-- `[x]` Implementado y presente en el repositorio. Puede seguir necesitando pruebas dentro de GMod.
-- `[ ]` Pendiente, roto o todavía no validado en el servidor real.
-- Las pruebas en vivo se marcan aparte para no confundir “código escrito” con “flujo comprobado”.
-
-### Avance del cierre del piloto — 6 de diciembre
-
-- Sandbox explícito, arranque idempotente, F4 corregido a `gm_showspare2`, protección de layouts Derma y captura de posiciones implementados.
-- `srcds` comprobado en `rp_chile`, sin jugadores: 11 módulos activos, herramientas registradas, creación de armas nativas, modelos válidos en revisión 2 y física de `liferp_item`.
-- Cien recargas de Jobs, limpieza de recursos, reinclusión del bootstrap y rollback provocado comprobados dentro de GMod.
-- Backup consistente de `sv.db` implementado; restauración y verificaciones automatizadas en SQLite aislado.
-- Continuación: arranque bloqueado ante fallos de persistencia, transacciones SQL comprobadas, límite global de objetos, recuperación de excedentes al morir, drag-and-drop y confirmaciones administrativas implementados. UI validada por simulación; interacción real pendiente.
-- Interfaz corregida tras rechazo del dashboard: pestañas nativas, filas compactas, paneles rectos y fijos, superficies grises, texto acotado y cajas desplazables. Pruebas con mocks a 800x600, 1280x720 y 1920x1080; aceptación visual real pendiente (`docs/UI.md`).
-- **El piloto todavía no se declara cerrado:** faltan clientes reales, posiciones elegidas por un administrador, pruebas de gameplay/UI y arranque de un servidor restaurado. Véase `docs/PILOT.md`.
-- El árbol actual incluye pruebas de sintaxis Lua 5.1, transporte de chat aislado y backup/restauración SQLite en un directorio temporal, además de empaquetado GMA local. Las otras baterías antiguas mencionadas en la documentación no están incluidas en `tools/test.ps1` ni se han vuelto a ejecutar en este árbol.
-
----
-
-## 0. Estado actual del servidor local
-
-- [x] Servidor dedicado `srcds` instalado en `C:\steamcmd\gmodserver`.
-- [x] Gamemode `LifeRP` cargado sobre la base `sandbox`.
-- [x] Estructura correcta `gamemodes/liferp/gamemode/` y entidades en `gamemodes/liferp/entities/`.
-- [x] Game server token configurado; el servidor reporta `secure`.
-- [x] CAMI instalado en servidor y cliente.
-- [x] LifeRP registra sus privilegios en CAMI (`cami=true`).
-- [x] Mapa `rp_chile` instalado en servidor y cliente.
-- [x] Repositorio enlazado al servidor mediante junction para desarrollo en vivo.
-- [x] Addon de desarrollo `liferp_dev` con `state.json`.
-- [x] RCON local con autodetección de IP.
-- [x] Lectura de `console.log`.
-- [x] Selección/creación de personaje comprobada en vivo.
-- [x] Salario acreditado en vivo (saldo 540 observado).
-- [x] Corrección de carga de módulos compartidos en cliente.
-- [x] Corrección de `util.AddNetworkString` en servidor.
-- [ ] Menú principal/F4 estable (error `DScrollPanel` NULL Panel).
-- [ ] Tienda comprando y entregando objetos en vivo.
-- [ ] Inventario abriendo y moviendo objetos en vivo.
-- [x] Inicio del piloto definido sin armas gratuitas: saldo inicial configurable y crowbar de tienda por 200; kit de objetos configurable pendiente.
-- [x] Contenido base de armas nativas elegido y su creación comprobada en servidor; equipamiento con cliente pendiente.
-- [x] Herramientas Sandbox (`gmod_tool`, physgun) cargadas; entrega/control con jugadores pendiente.
-- [ ] Panel de administración probado en vivo.
-- [ ] Posiciones `spawn`, `jail` y `release` de `rp_chile` configuradas.
-- [ ] Admin mod CAMI instalado o política de grupos persistente definida.
-- [ ] Servidor con autoreinicio/servicio, no ventana manual de consola.
-
----
-
-## 1. F0 — Requisitos y decisiones de producto
-
-- [x] Base técnica elegida: `sandbox` restringido.
-- [x] Inventario elegido: cuadrícula.
-- [x] Muerte elegida: soltar inventario al morir.
-- [x] Arresto elegido: confiscar inventario.
-- [x] Personajes elegidos: varios por cuenta.
-- [x] Idioma de gameplay elegido: inglés.
-- [x] Permisos delegados a CAMI.
-- [x] Licencia inicial elegida: MIT.
-- [x] Propiedad de puertas asignada a cuenta; pago desde personaje activo.
-- [ ] Documento formal de reglas de rol de Mapping Latam.
-- [ ] Nivel de seriedad, confrontación y moderación definido.
-- [ ] Número objetivo de jugadores simultáneos.
-- [ ] Hardware, sistema operativo y rama de GMod fijados.
-- [ ] Tasa de tick y mapa(s) objetivo fijados.
-- [ ] Lista definitiva de addons/frameworks de armas.
-- [ ] Persistencia exacta en muerte, arresto, desconexión, cleanup y cambio de mapa firmada.
-- [ ] Decisión de munición, cargadores y accesorios.
-- [ ] Profundidad de trabajos, policía, propiedades y vehículos definida.
-- [ ] Personal autorizado para editar reglas, publicar, reparar y recargar.
-- [ ] Datos que se importarán del servidor anterior definidos.
-- [ ] Registro de dependencias, autores y licencias finalizado.
-- [ ] Matriz de funciones del plan marcada como incorporar/agrupar/aplazar/descartar.
-- [ ] Aprobación de la comunidad sobre el alcance del piloto.
-- [ ] Confirmación de que Loretta será solo validador o también generador.
-
----
-
-## 2. F1 — Prototipos de riesgo
-
-- [x] Prototipo de cuadrícula pura (`shared/grid.lua`).
-- [x] Pruebas puras de cuadrícula, utilidades y validación de configuración.
-- [x] Simulación de arranque del servidor con SQLite real.
-- [x] Simulación de flujo compra → inventario → equipar → soltar → recoger.
-- [x] Simulación de carga de módulos servidor.
-- [x] Simulación de carga de módulos cliente.
-- [x] Validación de sintaxis GLua con Loretta.
-- [x] Prototipo de recarga de módulo dentro de GMod, en servidor vacío.
-- [ ] Prototipo de red con dos clientes reales.
-- [x] Prototipo de entidad de mundo servidor y física dentro de GMod; presentación cliente pendiente.
-- [ ] Prototipo de caída entre operación durable y entidad real.
-- [x] Prueba de recarga cien veces de Jobs sin acumulación de recursos; timers antiguos eliminados en GMod.
-- [ ] Prueba de CAMI con un admin mod asíncrono real.
-- [ ] Prueba de base Sandbox y contenido de armas/herramientas.
-- [x] Backup real y restauración SQLite aislada comprobados, con integridad y conteos de las 14 tablas; arranque de servidor restaurado pendiente.
-
----
-
-## 3. F2 — Núcleo modular
-
-- [x] Namespace público `LifeRP.<Module>.<Function>`.
-- [x] Constructor declarativo `LifeRP.Core.Module`.
-- [x] Registro de módulos con dependencias.
-- [x] Orden de arranque por dependencias.
-- [x] Ciclo `init`, `start`, `quiesce`, `stop`, `exportState`, `importState`, `health`.
-- [x] Recursos registrados por módulo.
-- [x] Limpieza de hooks, timers, acciones, comandos y push.
-- [x] Fachada estable por módulo.
-- [x] API de recarga controlada.
-- [x] Diagnóstico agrupado y limitado.
-- [x] Comandos de consola `liferp_health`, `liferp_modules`, `liferp_reload`, `liferp_privileges`.
-- [x] Protocolo de red versionado.
-- [x] Fragmentación de paquetes con límites.
-- [x] Compresión de payloads.
-- [x] Solicitud/respuesta correlacionada.
-- [x] Acciones diferidas para CAMI asíncrono.
-- [x] Rate limiting por jugador y acción.
-- [x] Notificaciones y pushes dirigidos.
-- [x] Arranque del servidor retrasado a `Initialize`/fallback.
-- [x] Hacer idempotente la reinclusión completa del gamemode en el mismo proceso, conservando servicios; no equivale a hot reload.
-- [ ] Handshake de protocolo al conectar cliente.
-- [ ] Resincronización forzada si el cliente pierde continuidad.
-- [ ] Recarga de módulos cliente sin descargar Lua nueva.
-- [x] Notificar a la UI para reconstruir menú/inventario tras recarga; comprobación visual pendiente.
-- [x] Prueba de recarga real y rollback provocado dentro de GMod, sin jugadores.
-- [ ] Exportación de diagnóstico sin secretos.
-- [ ] Persistencia de estado de salud entre reinicios.
-- [x] Política de arranque bloqueado si fallan servicios esenciales: rechazo de conexiones/acciones y fallback Sandbox; diagnóstico por consola.
-- [ ] Integración de errores de cliente con el log del servidor.
-
----
-
-## 4. F3 — Persistencia y permisos
-
-- [x] SQLite integrado.
-- [x] Migraciones secuenciales.
-- [x] Tabla de esquema.
-- [x] Transacciones con rollback.
-- [x] Tablas de personajes, cuentas, contenedores, objetos.
-- [x] Tabla de solicitudes idempotentes.
-- [x] Tabla de operaciones durables.
-- [x] Ledger económico.
-- [x] Audit administrativo.
-- [x] Tabla de configuración, borradores y revisiones.
-- [x] Tabla de propiedades y policía.
-- [x] Manejo de DDL de GMod que devuelve `nil` sin error.
-- [x] Limpieza de solicitudes/operaciones antiguas.
-- [x] CAMI registrado en servidor y cliente.
-- [x] Privilegios LifeRP registrados.
-- [x] Fallback a grupos de GMod si CAMI no existe.
-- [x] Actor de consola para operaciones administrativas.
-- [x] Revalidación de permisos en cada acción.
-- [ ] Admin mod CAMI instalado y configurado.
-- [ ] Persistencia de grupos/privilegios en producción vía CAMI o `users.cfg`.
-- [x] Pruebas automatizadas de base no disponible, migración fallida y bloqueo limpio; inyección de fallo al arrancar GMod real pendiente.
-- [ ] Backup automático probado.
-- [x] Restauración de backup real probada en directorio SQLite separado; arranque de GMod restaurado pendiente.
-- [ ] Retención de ledger/auditoría definida.
-- [ ] Adaptador MySQL/MariaDB.
-- [x] Rechazar esquemas futuros e historiales no secuenciales sin sembrar datos nuevos; pruebas SQLite automatizadas.
-- [ ] Pruebas de concurrencia con operaciones superpuestas.
-- [ ] Herramienta de importación de datos del servidor anterior.
-- [ ] Rotación de secretos y credenciales documentada.
-
----
-
-## 5. F4 — Configuración y panel administrativo
-
-- [x] Esquema tipado de configuración.
-- [x] Valores por defecto.
-- [x] Límites y rangos.
-- [x] Validación de referencias entre catálogos.
-- [x] Borradores persistentes.
-- [x] Publicación con revisión esperada.
-- [x] Detección de conflicto entre administradores.
-- [x] Revisión pendiente/activa.
-- [x] Historial de revisiones.
-- [x] Revertir creando revisión nueva.
-- [x] Importar/exportar JSON validado.
-- [x] Auditoría de publicación y reversión.
-- [x] Panel Derma base.
-- [x] Pestaña de ajustes simples.
-- [x] Pestaña de catálogos.
-- [x] Pestaña de historial.
-- [x] Pestaña de módulos y diagnósticos.
-- [x] Pestaña de auditoría.
-- [x] Herramientas de mantenimiento.
-- [x] Ajuste de economía desde mantenimiento.
-- [x] Liberación policial desde mantenimiento.
-- [x] Liberación de propiedades desde mantenimiento.
-- [x] Registro de cambios al guardar borrador.
-- [x] Añadir padres explícitos y protección de layouts de `DScrollPanel` tras retirar hijos; regresión simulada pasa, validación visual pendiente.
-- [ ] Probar el panel completo dentro de GMod.
-- [x] Formularios tipados para añadir, editar y eliminar trabajos, con color y capacidades.
-- [x] Formularios tipados para objetos, con opciones de equipo y uso.
-- [x] Formularios de ofertas con selector de objeto y precio/cantidad.
-- [x] Formulario de precios de puertas por mapa con captura de la puerta observada; visualización espacial de todas las puertas pendiente.
-- [ ] Editor visual de grupos de puertas.
-- [x] Botón “usar mi posición actual” para spawn/cárcel/liberación, con coordenadas observadas por servidor y publicación por borrador.
-- [ ] Validación inline por campo.
-- [ ] Diferencias visuales campo a campo antes de publicar.
-- [ ] Vista de comparación entre revisiones.
-- [ ] Paginación de catálogos grandes.
-- [ ] Previsualización de reparaciones antes de ejecutarlas.
-- [x] Confirmación explícita para operaciones administrativas con payload congelado; cancelación y cierre probados por simulación.
-- [ ] Gestión de permisos desde el panel (delegada a CAMI).
-- [ ] Migraciones de esquema de configuración.
-- [ ] Localización del panel si se decide.
-- [ ] Prueba de publicación fallida y recuperación al arrancar.
-
----
-
-## 6. F5 — Inventario y economía
-
-- [x] Definiciones de objetos.
-- [x] Instancias persistentes.
-- [x] Contenedores de mochila y confiscado.
-- [x] Ubicación autoritativa única.
-- [x] Cuadrícula con ancho/alto.
-- [x] Rotación al colocar.
-- [x] Mover objetos.
-- [x] Apilar.
-- [x] Dividir cantidades.
-- [x] Equipar.
-- [x] Desequipar.
-- [x] Usar objetos curativos.
-- [x] Soltar al mundo.
-- [x] Recoger del mundo.
-- [x] Entidad `liferp_item` para representación de mundo.
-- [x] Operaciones durables de mundo.
-- [x] Reconciliación de operaciones pendientes.
-- [x] Reconciliación de cleanup/mapa.
-- [x] Recuperación por cambio de mapa.
-- [x] Confiscación al arrestar.
-- [x] Devolución al liberar.
-- [x] Caída de inventario al morir.
-- [x] Persistencia al desconectarse.
-- [x] Registro de armas por adaptador.
-- [x] Bloqueo de drop/pickup de armas vinculadas.
-- [x] Sincronización de equipamiento al spawn.
-- [x] Cuenta por personaje.
-- [x] Saldo inicial.
-- [x] Transferencias atómicas.
-- [x] Compras atómicas.
-- [x] Ventas.
-- [x] Salarios por ciclo.
-- [x] Ledger de entradas/salidas.
-- [x] Idempotencia de compra/venta/transferencia.
-- [x] Límite de saldo.
-- [x] Rechazo de operaciones con inventario lleno.
-- [x] Definiciones faltantes preservan instancias.
-- [x] UI de inventario en cuadrícula.
-- [x] Equipo separado de la cuadrícula.
-- [x] Aviso de confiscado y recuperación.
-- [ ] Probar la UI de inventario en vivo.
-- [ ] Probar la tienda en vivo.
-- [x] Elegir contenido nativo y arranque sin armas gratuitas: saldo inicial y compra de crowbar, sin framework externo.
-- [x] Reconocer clases nativas además de SWEPs y comprobar creación de `weapon_pistol`/`weapon_crowbar` en GMod; equipar con cliente pendiente.
-- [ ] Persistencia de munición.
-- [ ] Persistencia de cargadores/accesorios.
-- [ ] Intercambio de objetos entre jugadores.
-- [ ] UI de banco/transferencias.
-- [x] Drag-and-drop nativo en la cuadrícula mediante `inventory.move`; rechazo autoritativo probado, ratón real pendiente.
-- [ ] Iconos y modelos válidos para todos los objetos.
-- [ ] Prueba de duplicación con dos jugadores.
-- [ ] Prueba de muerte con inventario grande.
-- [ ] Prueba de arresto durante compra.
-- [ ] Prueba de equipar y morir en el mismo intervalo.
-- [ ] Prueba de desconexión durante traslado.
-- [ ] Prueba de caída entre persistencia y entidad.
-- [ ] Prueba de falta de definición tras actualizar.
-- [ ] Prueba de fallo de adaptador de arma.
-- [ ] Prueba de bolsa llena sin débito.
-- [ ] Prueba de reducción de capacidad con overflow.
-- [ ] Prueba de cambio de mapa con objetos en mundo.
-- [ ] Prueba de recuperación manual desde el panel.
-- [ ] Bloqueo total de rutas alternativas de pickup/drop.
-- [x] Límite global configurable de `liferp_item` (256 por defecto); drops manuales intactos, excedentes de muerte a recuperación y reconciliación acotada.
-- [ ] Kit inicial configurable.
-- [ ] Decisión sobre armas por trabajo.
-
----
-
-## 7. F6 — Piloto jugable
-
-- [x] Entrada al servidor.
-- [x] Creación de personaje.
-- [x] Selección de personaje.
-- [x] HUD básico.
-- [x] Salario acreditado.
-- [x] Chat IC/OOC/ME.
-- [ ] Menú F4 estable.
-- [ ] Menú F1 estable.
-- [ ] Cambio de trabajo en vivo.
-- [ ] Compra en tienda en vivo.
-- [ ] Equipar arma comprada en vivo.
-- [ ] Mover objeto en la cuadrícula en vivo.
-- [ ] Usar objeto en vivo.
-- [ ] Soltar y recoger en vivo.
-- [ ] Morir y soltar inventario en vivo.
-- [ ] Arrestar, confiscar y liberar en vivo.
-- [ ] Comprar puerta y controlar acceso en vivo.
-- [ ] Construir props y probar protección en vivo.
-- [ ] Panel administrativo en vivo.
-- [x] Publicar una revisión de configuración en vivo desde consola (revisión 2, modelo de medkit); panel pendiente.
-- [ ] Revertir una revisión en vivo.
-- [x] Recargar Jobs en vivo, sin jugadores.
-- [ ] Reconectar y conservar personaje/dinero/objetos.
-- [ ] Prueba con dos jugadores.
-- [ ] Configurar posiciones de `rp_chile`.
-- [ ] Corregir errores encontrados en la primera sesión.
-- [ ] Cerrar el primer hito demostrable del plan.
-
----
-
-## 8. F7 — Sistemas RP
-
-### Trabajos
-
-- [x] Registro de trabajos.
-- [x] Salario.
-- [x] Cupos.
-- [x] Asignación propia.
-- [x] Asignación administrativa por API/CAMI.
-- [x] Capacidades de trabajo (`police.arrest`, `players.heal`, `sandbox.build`).
-- [ ] Whitelist por jugador/personaje.
-- [ ] Loadouts por trabajo.
-- [ ] Herramientas por trabajo.
-- [ ] Spawn por trabajo.
-- [ ] Acceso a puertas por trabajo.
-- [ ] Efectos al cambiar de trabajo.
-- [ ] Historial de cambios de trabajo.
-- [ ] Validación de eliminación de trabajo ocupado (existe y se prueba en simulación, falta prueba en vivo).
-
-### Policía
-
-- [x] Arresto.
-- [x] Liberación.
-- [x] Confiscación.
-- [x] Cárcel.
-- [x] Expiración automática.
-- [x] Persistencia de arresto al reconectar.
-- [x] Restricción de zona de cárcel.
-- [ ] Registro de antecedentes.
-- [ ] Búsqueda de inventario.
-- [ ] Órdenes de registro.
-- [ ] Multas.
-- [ ] Licencias.
-- [ ] Lista de sospechosos/wanted.
-- [ ] Taquilla policial compartida.
-- [ ] Evidencias.
-- [ ] Liberación por fianza.
-- [ ] Fugas de cárcel.
-- [ ] UI policial.
-
-### Propiedades
-
-- [x] Compra de puertas.
-- [x] Propiedad persistente por mapa.
-- [x] Bloqueo/desbloqueo.
-- [x] Lista de acceso por cuenta.
-- [x] Concesión/revocación por comando.
-- [x] Precio por defecto.
-- [x] Overrides por mapa/puerta.
-- [x] Límite de puertas por cuenta.
-- [x] Límite de accesos.
-- [x] Lista de propiedades.
-- [ ] Grupos de puertas.
-- [ ] Alquiler.
-- [ ] Venta de propiedades.
-- [ ] Hipotecas.
-- [ ] Garajes.
-- [ ] Vehículos.
-- [ ] Editor visual de puertas.
-- [ ] UI de gestión de acceso.
-- [ ] Botones/ascensores/portones.
-- [ ] Limpieza al borrar cuenta.
-- [ ] Transferencia de propiedad.
-
-### Protección
-
-- [x] Propiedad runtime de props.
-- [x] Límite de props por personaje.
-- [x] Bloqueo de herramientas.
-- [x] Bloqueo de physgun.
-- [x] Bloqueo de gravity gun.
-- [x] Bloqueo de daño.
-- [x] Bypass administrativo CAMI.
-- [x] Limpieza de props propios.
-- [ ] Persistencia de propiedad de props.
-- [ ] Adaptador CPPI.
-- [ ] Permisos por herramienta.
-- [ ] Cobertura de undo/duplicator.
-- [ ] Políticas de cleanup y recuperación.
-- [ ] Herramientas administrativas de props.
-- [ ] Pruebas con props de otros jugadores.
-
-### Chat y UI
-
-- [x] Canal IC.
-- [x] Canal OOC.
-- [x] Canal `/me`.
-- [x] Comandos con registro modular.
-- [x] Rate limit.
-- [x] Ayuda por comandos.
-- [x] HUD.
-- [x] Menú principal con pestañas nativas y filas buscables de trabajos/tienda.
-- [x] Menú de personajes.
-- [x] Menú de inventario.
-- [x] Menú de administración.
-- [ ] Corregir scroll/layout NULL Panel.
-- [x] Drag-and-drop de inventario implementado y probado con mock; interacción en cliente pendiente.
-- [x] Confirmaciones de acciones administrativas implementadas y probadas con mock; interacción en cliente pendiente.
-- [x] Tema compartido, formularios y diálogos nativos, miniaturas de objetos e inspector con acciones contextuales.
-- [x] Ventanas acotadas a pantalla y distribución de inventario apilada en pantallas estrechas; pruebas de layout por simulación.
-- [x] Menús fijos sin arrastre ni redimensionado; etiquetas sin crecimiento automático y textos largos encapsulados.
-- [x] Chat IC y `/me` local por radio configurable, OOC global; transporte y destinatarios probados aisladamente, cliente real pendiente.
-- [ ] Radio.
-- [ ] Mensajes privados.
-- [ ] Canal administrativo.
-- [ ] Sonidos de chat.
-- [ ] Indicador de escritura.
-- [ ] Historial de notificaciones.
-- [ ] Accesibilidad y escalado.
-- [ ] Selector de acciones/emotes.
-- [ ] Cámara de muerte.
-- [ ] F1/F4 configurables por Mapping Latam.
-
-### Jugadores
-
-- [x] Varios personajes por cuenta.
-- [x] Selección de personaje.
-- [x] Creación de personaje.
-- [x] Cambio de personaje.
-- [x] Muerte y respawn.
-- [x] Drop al morir.
-- [x] Desconexión conserva inventario.
-- [x] Detección de inactividad.
-- [x] Curación básica.
-- [ ] Borrado seguro de personaje.
-- [ ] Modelos/apariencia por personaje.
-- [ ] Whitelist/ característica por personaje.
-- [ ] Sueño/desmayo con ragdoll.
-- [ ] Escalado de jugador.
-- [ ] Espectador.
-- [ ] Consecuencias AFK configurables.
-- [ ] Reglas completas de muerte/arresto/desconexión.
-- [ ] Migración de personajes existentes.
-
-### Mecánicas adicionales del plan
-
-- [ ] Hambre/sed.
-- [ ] Comida y consumibles completos.
-- [ ] Vehículos.
-- [ ] Llaves de vehículo.
-- [ ] Compatibilidad de pasajeros.
-- [ ] Crafting.
-- [ ] Contratos/encargos.
-- [ ] Propinas.
-- [ ] Eventos ambientales (meteoritos, terremotos, fuego).
-- [ ] Animaciones/emotes.
-- [ ] Objetos de trabajo.
-- [ ] Sonidos de personaje/profesión.
-- [ ] Mensajes externos de Mapping Latam.
-- [ ] Trabajos médicos completos.
-- [ ] Contrabando/actividades económicas.
-- [ ] Monte dinámico de contenido Workshop.
-- [ ] SWEPs propias con contrato de recarga.
-
----
-
-## 9. F8 — Rendimiento, diagnóstico y operación
-
-- [ ] Medir servidor limpio sin módulos.
-- [ ] Medir cada módulo activado.
-- [ ] Medir tick time y percentiles.
-- [ ] Medir FPS del cliente.
-- [ ] Medir tiempo y volumen de consultas SQLite.
-- [ ] Medir red por jugador/acción/módulo.
-- [ ] Medir entidades, props y objetos de mundo.
-- [ ] Medir memoria y recolector en sesiones largas.
-- [ ] Medir duración y tasa de error de recargas.
-- [ ] Medir operaciones pendientes/conflictos.
-- [ ] Fijar presupuesto de rendimiento con hardware real.
-- [ ] Prueba de carga con bots/clientes simulados.
-- [ ] Prueba de carga con jugadores reales.
-- [ ] Backup automático.
-- [x] Restauración SQLite de backup real ensayada en directorio aislado; arranque de servidor restaurado pendiente.
-- [ ] Inyección de fallo de base de datos.
-- [ ] Inyección de fallo de adaptador de arma.
-- [ ] Inyección de pérdida de red.
-- [ ] Inyección de cleanup/cambio de mapa.
-- [ ] Recuperación tras crash.
-- [ ] Sesión prolongada de varias horas.
-- [ ] Rotación de logs.
-- [ ] Exportación de diagnóstico.
-- [ ] Redacción de secretos.
-- [ ] Alertas/monitorización.
-- [ ] Servicio de Windows/autoreinicio.
-- [ ] Firewall y RCON restringidos.
-- [ ] Documento de capacidad del servidor.
-
----
-
-## 10. F9 — Distribución y release
-
-- [x] Script de empaquetado GMA probado localmente con lista blanca de archivos; instalación limpia y publicación pendientes.
-- [ ] Instalación limpia desde cero.
-- [ ] Actualización desde versión anterior.
-- [ ] Paquete Workshop.
-- [ ] Colección Workshop limpia sin DarkRP.
-- [ ] Licencia y créditos de `rp_chile`.
-- [ ] Instrucciones de CAMI.
-- [ ] Decisión de admin mod.
-- [ ] Etiqueta de versión.
-- [ ] Notas de API y esquema.
-- [ ] Migraciones documentadas.
-- [ ] Procedimiento de recuperación.
-- [ ] Ejemplos propios.
-- [ ] Repositorio público configurado.
-- [ ] Workshop publicado.
-- [ ] Verificación de que el paquete no contiene secretos.
-- [ ] Revisión de procedencia.
-- [ ] LICENSE incluida.
-- [ ] Dependencias externas registradas.
-- [ ] Prueba de instalación en servidor limpio.
-- [ ] Prueba de actualización en servidor con datos.
-
----
-
-## 11. Seguridad operativa
-
-- [x] Cliente solo solicita acciones.
-- [x] Identidad reconstruida desde la conexión.
-- [x] Validación de payloads.
-- [x] Límites de tamaño y profundidad.
-- [x] Rate limiting.
-- [x] Idempotencia por solicitud.
-- [x] Precios y permisos decididos en servidor.
-- [x] Inventario privado dirigido solo al dueño.
-- [x] Comprobación de CAMI en acciones administrativas.
-- [x] Token y contraseña RCON fuera de Git.
-- [ ] Revisión de inyección SQL con casos maliciosos.
-- [ ] Revisión de inyección/abuso en chat y Derma.
-- [ ] Revisión de seguridad del admin mod.
-- [ ] Prueba de panel abierto con permiso revocado.
-- [ ] Firewall/RCON documentado.
-- [ ] Rotación del token de servidor.
-- [ ] Rotación de contraseña RCON.
-- [ ] Límite de conexiones/acciones por IP.
-- [ ] Protección contra spam de entidades.
-- [ ] Redacción de secretos en diagnósticos.
-- [ ] Integridad del audit log.
-- [ ] Política de divulgación de vulnerabilidades.
-
----
-
-## 12. Pruebas
-
-- [x] Pruebas puras de cuadrícula.
-- [x] Pruebas puras de utilidades.
-- [x] Pruebas puras de validación de configuración.
-- [x] Pruebas de arranque del servidor con SQLite real.
-- [x] Pruebas de flujo inventario/economía fuera de GMod.
-- [x] Pruebas de carga de módulos servidor.
-- [x] Pruebas de carga de módulos cliente.
-- [x] Validación Loretta de 31 archivos, sin errores ni advertencias.
-- [ ] Prueba real de dos jugadores recogiendo el mismo objeto.
-- [ ] Prueba real de compra repetida.
-- [ ] Prueba real de precio cambiado durante compra.
-- [ ] Prueba real de caída entre persistencia y entidad.
-- [ ] Prueba real de desconexión durante traslado.
-- [ ] Prueba real de equipar/morir.
-- [ ] Prueba real de arresto durante compra.
-- [ ] Prueba real de falta de definición.
-- [ ] Prueba real de fallo de adaptador de arma.
-- [ ] Prueba real de base de datos no disponible.
-- [ ] Prueba real de dos administradores publicando.
-- [ ] Prueba real de permiso revocado con panel abierto.
-- [ ] Prueba real de recarga con operaciones activas.
-- [ ] Prueba real de callback de generación anterior.
-- [x] Prueba real de cien recargas de Jobs en servidor vacío.
-- [ ] Prueba real de cleanup/cambio de mapa.
-- [ ] Prueba real de restauración de backup.
-- [ ] Prueba real de solicitudes malformadas y alta frecuencia.
-- [ ] Prueba Derma de todos los paneles.
-- [ ] Prueba de entidad `liferp_item` cliente/servidor.
-- [ ] Prueba de mapa `rp_chile` con contenido.
-- [ ] Prueba de posiciones de spawn/cárcel/liberación.
-- [ ] Prueba de armas y munición.
-- [ ] Prueba de rendimiento con carga.
-
----
-
-## 13. Documentación
-
-- [x] README.
-- [x] Arquitectura.
-- [x] API.
-- [x] Configuración.
-- [x] Inventario.
-- [x] Operaciones.
-- [x] Decisiones de alcance.
-- [x] Procedencia.
-- [x] Loretta.
-- [x] Servidor de desarrollo.
-- [x] Contribución.
-- [x] Changelog.
-- [ ] Manual de usuario final de Mapping Latam.
-- [ ] Runbook administrativo.
-- [ ] Guía de configuración de posiciones por mapa con capturas.
-- [ ] Registro final de dependencias/licencias.
-- [ ] Documentación en español si la comunidad la quiere.
-- [ ] Ejemplos de extensión.
-- [ ] Ejemplos de adaptadores de armas.
-- [x] Guía y herramientas de backup/restauración SQLite validadas; certificación de un servidor restaurado pendiente.
-- [ ] Informe de rendimiento.
-- [ ] Lista de bugs conocidos y limitaciones.
-- [ ] Política de seguridad.
-- [ ] Notas de release por versión.
-- [ ] Guía de despliegue en producción.
-
----
-
-## 14. Deuda técnica y cambios probables
-
-- [x] Hacer idempotente la reinclusión completa del gamemode en el mismo proceso; cambios de núcleo requieren reinicio.
-- [ ] Añadir handshake/resincronización de protocolo.
-- [x] Reemplazar editores JSON de catálogos por formularios tipados y presentar auditoría/inspección como información legible.
-- [x] Ajustes compactos, modos Simple/Avanzado con presets definidos por esquema y valores personalizados conservados.
-- [x] Categorías expandibles de ajustes y módulos con estado persistente en cliente.
-- [x] Añadir captura de posiciones observadas por el servidor desde el panel.
-- [ ] Añadir previsualización de diferencias de configuración.
-- [ ] Añadir previsualización de reparaciones de inventario.
-- [x] Añadir herramientas CLI de backup consistente, verificación y restauración offline.
-- [ ] Añadir servicio de servidor con autoreinicio.
-- [x] Añadir límite global de objetos de inventario; un límite global de otros tipos de entidad sigue pendiente.
-- [ ] Añadir exportación de diagnóstico.
-- [x] Añadir comprobación reproducible de recarga/rollback real en addon de desarrollo (`liferp_pilot_check.lua`).
-- [ ] Añadir pruebas de UI automatizadas o manuales documentadas.
-- [x] Añadir compatibilidad con armas nativas del piloto; gameplay y munición pendientes.
-- [ ] Añadir admin mod CAMI o persistencia de grupos.
-- [ ] Revisar licencia/distribución de `rp_chile`.
-- [ ] Revisar todos los errores de la primera sesión.
-- [ ] Confirmar que Loretta no es un generador C# si no se desea.
-- [ ] Documentar el flujo de actualización sin reinicio y sus límites reales.
-
----
-
-## 15. Bloqueos actuales que impiden el piloto
-
-- [ ] Menú principal/F4 con `DScrollPanel` NULL Panel.
-- [x] Herramientas Sandbox registradas (`gmod_tool`, physgun); falta probar entrega/protección con jugadores.
-- [x] Armas nativas disponibles y creadas en servidor; falta equipamiento con cliente.
-- [x] Modelos de catálogo validados en servidor; medkit corregido mediante revisión 2.
-- [ ] Posiciones de `rp_chile` sin configurar.
-- [ ] Panel administrativo sin probar.
-- [ ] Sin admin mod CAMI instalado.
-- [ ] Falta arrancar un servidor restaurado; backup real y restauración SQLite aislada ya comprobados.
-- [ ] Sin pruebas de duplicación/muerte/arresto en GMod.
-- [ ] El mapa y contenido externo no forman parte del paquete reproducible.
-- [ ] El servidor depende de una ventana de consola manual.
-
----
-
-## 16. Orden inmediato recomendado
-
-- [x] Aplicar protección de `DScrollPanel` y prueba simulada; confirmar resultado dentro del cliente.
-- [ ] Probar F4, F1, tienda e inventario en vivo.
-- [x] Definir contenido base nativo y arranque mediante saldo/tienda, sin armas gratuitas.
-- [ ] Configurar `spawn`, `jail` y `release` de `rp_chile`.
-- [ ] Probar tienda → inventario → equipar → soltar → recoger.
-- [ ] Probar muerte → drop → respawn.
-- [ ] Probar arresto → confiscación → liberación.
-- [ ] Probar panel administrativo y publicación de configuración.
-- [ ] Probar reconexión y persistencia.
-- [x] Implementar backup/restauración de SQLite con verificación y copia previa.
-- [x] Probar recarga/rollback de Jobs en GMod sin jugadores; con operaciones/clientes pendientes.
-- [ ] Cerrar el primer hito demostrable del plan.
+# LifeRP — De piloto a producción en Mapping Latam
+
+**Meta:** abrir un servidor de rol urbano semiserio en `rp_chile` (Windows), operable por el equipo de Mapping Latam. La entrega termina con una sesión real en producción confirmada por la comunidad. GitHub y Workshop públicos quedan para después.
+
+## Punto de reanudación
+
+| Campo | Estado al 16 de diciembre de 2026 |
+| --- | --- |
+| Base | Piloto `0.1.0`, H01.1–H01.3, H02.1–H02.2, H03.5, H07.3 cerrados; H01.4/H01.5/H02.3–H02.6/H03.2–H03.4/H04.1–H04.4/H05.1–H05.6/H06.1–H06.5/H07.1/H07.2 parciales; H03.1 bloqueado por ULX/ULib; H08.1–H12 pendientes; revisión activa 49 |
+| Siguiente objetivo | **H08.1 — panel policial** (estado y caso con motivo/responsable/fecha, búsqueda y orden con alcance/caducidad, límites de inspección; cruce policial de mercancía restringida se completa en H08.5) |
+| Si no hay motor disponible | H08.1 puede avanzar con Police/Economy y persistencia; H07.3 cerrado salvo cruce policial en H08.5; H07.2/H07.1/H06.5/H06.4/H06.3 esperan 2 online/reinicio/UI física; H03.1 espera ULX/ULib |
+| Recursos previstos | MCP servidor y cliente; 1 cliente admin; Jobs gen207, Inventory gen6, Admin gen2, UI gen3; límites: sin ULX/ULib ni segundo cliente, srcds sin supervisor, cliente 1280×600/escritorio 1366×768 |
+| Coordinación pendiente | Instalar ULX/ULib y cuentas separadas para H03.1; reinicio limpio para H01.5/H03.2/H03.3/H04.1/H04.2/H04.3/H04.4; videomode 1280×720/1920×1080 para H01.4/H03.4; segundo cliente real para H02.3/H02.4/H02.7/H04.2/H04.3/H04.4; 16 jugadores para prueba final |
+| Última evidencia | [PILOT](docs/PILOT.md#live-check---2026-12-16-h073-restricted-merchandise-partial---police-cross-check-deferred-to-h085--f4entity-interaction-correction) + addendum: H07.3 cerrado (restringidos/receta/punto clandestino, rechazo comercio común/custodia, venta con requisitos/ledger/audit/receipt, admin tab Clandestine compilada y visible; F4 restaurado a pestañas originales, todo lo de juego en entidades/work panels; cruce policial en H08.5); `tools/test.ps1` 35 Lua OK |
+
+### Cuando el usuario diga «continúa con el roadmap»
+
+1. Leer esta tabla, la última entrada de la bitácora y el objetivo. Comprobar el estado de Git, el código afectado y sus consumidores. Si ya existe la función, reproducirla antes de cambiarla.
+2. Resolver **un objetivo numerado completo** por sesión: comportamiento, interfaz, persistencia, errores, pruebas y documentación que correspondan. No convertir el hito entero en una sola modificación.
+3. Si falta un recurso, anotar `BLOQUEADO: recurso · pasos preparados · resultado esperado`. Si ya hay implementación, anotar `POR VALIDAR`. Dejar la casilla abierta y elegir el primer objetivo independiente ejecutable. Retomar primero las validaciones desbloqueadas.
+4. El agente marca `[x]` solo con evidencia del resultado y de los rechazos aplicables. Reabrir si cambia el flujo que se probó. El propietario aprueba diseño, reglas y balance; Mapping Latam autoriza la apertura.
+5. Actualizar **en este archivo** la casilla, la bitácora y el punto de reanudación. Enlazar el informe detallado en vez de pegar logs. Terminar indicando qué se demostró, qué falta y el siguiente ID.
+
+**Cierre de un hito:** todas sus casillas y las dependencias de cierre deben estar resueltas; registrar su demostración de salida. Se puede programar y probar trabajo independiente antes de cerrar el hito anterior. Una dependencia parcial se indica en el objetivo.
+
+## Qué significa «bien hecho»
+
+| Prueba de producto | Resultado obligatorio |
+| --- | --- |
+| Primeros 15 minutos | En **una misma sesión** y sin ayuda del staff, un personaje nuevo recolecta y vende, compra y gestiona un objeto, consigue una propiedad y construye, e interactúa con otra persona. |
+| Libertad de construcción | Cualquier profesión construye en el exterior salvo exclusiones y en inmuebles autorizados. No existe la profesión Builder. |
+| Autonomía del equipo | Staff crea un trabajo funcional, publica una regla, detecta un conflicto, revierte un cambio y repara un objeto desde el juego, sin editar SQL ni reiniciar el servidor. |
+| Integridad | Ningún cobro doble, copia utilizable duplicada, pérdida injustificada, acceso ajeno o guardado ficticio en las pruebas de fallos. |
+| Capacidad | **16 jugadores reales durante 4 horas** en el entorno objetivo. Trabajo por tick p95 dentro del presupuesto; sin caídas, pérdidas, duplicaciones ni errores Lua sin resolver. |
+| Continuidad | Pérdida máxima de progreso **15 minutos** (RPO); servicio utilizable de nuevo en **60 minutos** como máximo (RTO), demostrado restaurando. |
+| Entrega | Instalación limpia, actualización y vuelta atrás ensayadas; producción arranca con datos nuevos y configuración aprobada. |
+
+### Contrato de cada objetivo
+
+- **Experiencia:** definir quién inicia la acción, requisitos, resultado visible, motivo del rechazo y cómo continuar. Juego, comandos, ayuda y administración en inglés. Roadmap en español. Validar el diseño con el propietario antes de darlo por aprobado.
+- **Autoridad:** el servidor reconstruye identidad, personaje activo, permisos, distancia, precio, capacidad y estado. El cliente solo solicita. Datos privados únicamente al titular o inspector autorizado. Cada acción administrativa relevante deja actor, motivo, objetivo y resultado.
+- **Persistencia:** una ubicación por instancia y un efecto por solicitud. Confirmar después de persistir. Documentar qué ocurre al morir, ser arrestado, cambiar de trabajo/personaje, desconectarse, limpiar el mapa, recargar y reiniciar. Probar los cruces que afecten al objetivo.
+- **Configuración:** valores de prueba editables, con unidad, rango, valor inicial y momento de aplicación. Medir y proponer ajustes; registrar antes/después y aprobación antes de abrir. No convertir cifras provisionales en reglas definitivas.
+- **Interfaz:** Derma y [UI-STYLE](docs/UI-STYLE.md). Controles nativos, etiquetas legibles, selectores para enumeraciones, búsqueda visual para clases/modelos y límites para números. Probar entrada real, foco, desplazamiento y estados normal, vacío, error y límite a **1280×600, 1280×720 y 1920×1080**. Guardar capturas; sin recortes, solapamientos ni avisos duplicados.
+- **Verificación:** seguir [CONTRIBUTING](CONTRIBUTING.md). Ejecutar `powershell -ExecutionPolicy Bypass -File tools/test.ps1` al cambiar código. Añadir un caso reproducible para lógica nueva y regresiones. El script actual cubre sintaxis Lua, transporte de chat aislado y copias SQLite. No certifica Derma, red, permisos, física ni multijugador.
+- **Entrega técnica:** implementación propia sobre Sandbox restringido, SQLite, contenido nativo, API `LifeRP.<Modulo>.<Funcion>`. Documentar contratos, versiones, migraciones, recuperación, dependencias y necesidad de reconexión. Cada módulo justifica su estado y ciclo de vida; no crear uno por cada función.
+
+### Punto de partida y fuentes
+
+El [plan 1.1](Plan_LifeRP_Mapping_Latam.md) define los requisitos y casos de fallo (§14), la demostración integrada (§15.1) y la aceptación (§20). Este documento fija las decisiones de producción del 16/12. [DECISIONS](docs/DECISIONS.md) y [README](README.md) describen el piloto; una decisión nueva aquí **no implica** que esté implementada.
+
+| Evidencia previa | Lo que permite afirmar | Lo que falta demostrar |
+| --- | --- | --- |
+| [Piloto con servidor vacío](docs/PILOT.md) | Arranque, 100 recargas de Jobs, reversión provocada, snapshot y restauración SQLite aislada | Recarga con clientes, recuperación tras interrupción y arranque de una copia restaurada |
+| [Piloto con un cliente](docs/PILOT.md) | F1/F4, tienda, cambio de profesión, HUD, uso, muerte, inventario, bolsillo, mochila y administración parcial | Flujo vigente completo, 20 ciclos de menús, permisos reales y concurrencia |
+| [Inventario](docs/INVENTORY.md) y `9dfac58` | El árbol actual abre inventario a pantalla completa con Pocket o `/inventory`; ya no es una pestaña de F4 | Revalidar entrada real, movimiento, voz, cierre y respuestas tardías en esta versión |
+| [Arquitectura](docs/ARCHITECTURE.md), [API](docs/API.md), [configuración](docs/CONFIGURATION.md) | Hay servicios, revisiones, auditoría y permisos; aprovecharlos antes de ampliar | Comprobar contratos contra el árbol actual y probar fallos cruzados |
+
+## Secuencia de hitos
+
+| Hito | Depende de | Demostración de salida |
+| --- | --- | --- |
+| H01 · Base reproducible | — | Un cliente juega desde un arranque limpio y el equipo puede repetir la prueba. |
+| H02 · Integridad y piloto | H01 | Dos jugadores y un administrador completan el recorrido sin pérdidas ni duplicados. |
+| H03 · Administración | H01 | Cuatro perfiles operan con permisos separados y cambios reversibles. |
+| H04 · Profesiones e ingresos | H02, H03 | Un editor crea un trabajo y un jugador gana dinero sin esperar un salario. |
+| H05 · Inmuebles y construcción | H02, H03 | Dos jugadores construyen libremente y verifican límites, propiedad y restitución. |
+| H06 · Dinero y acuerdos | H02, H03 | Dos personajes pagan, intercambian y liquidan un encargo exactamente una vez. |
+| H07 · Producción y comercio | H04, H06 | De recurso a venta entre jugadores, incluyendo desconexión y reanudación. |
+| H08 · Policía y justicia | H02, H03, H06, H07 | Incidente completo con autorización, custodia, sanción y salida verificable. |
+| H09 · Vida urbana | H03, H04, H06 | Servicios médicos, necesidades, comunicación y vehículos funcionan con dos jugadores. |
+| H10 · Experiencia integrada | H04–H09 | La comunidad completa y aprueba los recorridos y el balance. |
+| H11 · Operación y carga | H01–H10 | Recuperación cronometrada y prueba de cuatro horas superadas. |
+| H12 · Apertura | H11 | Mapping Latam abre el servidor y confirma la primera sesión. |
+
+## H01 · Base reproducible y diagnóstico
+
+- [x] **H01.1 — Arranque con ambos MCP.** En un servidor de pruebas aislado, anotar versión, mapa, revisión, rama y tickrate. Desde el MCP de servidor comprobar `liferp_health`, `liferp_modules`, `liferp_privileges` y consola desde ese arranque. Desde el MCP de cliente conectar, crear y seleccionar personaje, abrir F1/F2/F4, comprar pan y abrir `/inventory`. Contrastar saldo, instancia y notificación antes/después; reconectar y confirmar los mismos datos. Registrar pasos exactos y el primer fallo reproducible si lo hay. — **Hecho 2026-12-16** con MCP de servidor y cliente: `0.1.0`, API 1, `rp_chile`, revisión 7, rama `main` `3a71f96`, tickrate ~66.67; salud/módulos/privilegios equivalentes vía `lua_eval`, personaje nuevo `PilotH011` creado y seleccionado, F1/F2/F4, compra de pan (540→515, un débito, una entrega), `/inventory` abierto y reconexión con saldo/objetos conservados. No hay herramientas MCP llamadas `liferp_*`; `console.log` ausente; chat físico con `y` no abrió entrada (se usó `say` por consola). Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h011).
+- [x] **H01.2 — Guía ejecutable.** Corregir [PILOT](docs/PILOT.md), [UI](docs/UI.md), [servidor de desarrollo](docs/DEVELOPMENT_SERVER.md) y README donde contradigan el flujo comprobado. Distinguir resultados históricos de pendientes. Verificar disponibilidad de `dev_rcon.py`, `LorettaCheck` y del addon local antes de citarlos como requisitos: no están en `tools/` en esta revisión. Documentar las operaciones equivalentes de los MCP disponibles. — **Hecho 2026-12-16**: los cuatro documentos corregidos (F4 sin pestaña Inventory, inventario a pantalla completa, estado histórico frente a 2026-12-16); comprobado por `Test-Path` que `tools/dev_rcon.py`, `tools/dev_server.ps1`, `tools/dev_addon`, `tools/LorettaCheck`, `tools/liferp_pilot_check.lua` y el addon local no existen; [DEVELOPMENT_SERVER](docs/DEVELOPMENT_SERVER.md#mcp-equivalents-available-in-this-revision) documenta las equivalencias MCP verificadas.
+- [x] **H01.3 — Mapa.** Con un administrador elegir suelo transitable para `spawn`, `jail` y `release`. Capturar desde servidor, guardar borrador, publicar, caminar y reaparecer. Liberación fuera del radio de cárcel. Revertir, volver a publicar y comprobar tras reconectar. Sin coordenadas inventadas. — **Hecho 2026-12-16**: posiciones capturadas con `config.capturePosition` desde suelo real y grounded: spawn `(-312,-1696,-262.43)`, jail dentro de celda de comisaría `(-2444.56,1001.98,173.03)`, release en plaza `(-248,-1416,-262.91)` a `3295.68` unidades de jail (>500). Publicada revisión 8, muerte+reaparición aplicó spawn exacto y `W` real caminó a `(-407.97,-1696,-262.97)`; revertida a revisión 9 sin posiciones y republicada como 10; tras `retry` y seleccionar personaje cayó en spawn configurado con revisión 10. Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h013-map-positions).
+- [ ] **H01.4 — Interfaz vigente.** Abrir, recorrer, desplazar y cerrar F1/F4 veinte veces; cambiar de personaje con F2. Probar Pocket, `/inventory`, giro con R, arrastre, menú contextual, salida al mundo y recogida con la tecla de uso. Comprobar movimiento y voz con inventario abierto, denegación sin Pocket y que una respuesta tardía no reabra ventanas. Cero `NULL Panel`, fugas de foco o avisos repetidos. — **Parcial verificado 2026-12-16 a 1280×600**: 20 ciclos F1 y 20 F4 con teclas OS reales, todas las pestañas F4 recorridas y scroll real, F2 cambia personaje, `/inventory`, giro con R (corregido conflicto con Pocket), arrastre, menú contextual, salida al mundo y recogida con E, movimiento con inventario abierto, denegación sin Pocket (corregido stale snapshot al cambiar personaje y drop a pantalla completa); sin `NULL Panel` observado. **BLOQUEADO: video mode nativo 1280×720 y 1920×1080 · el cliente está en 1280×600 y el escritorio mide 1366×768; `MoveWindow` no es un cambio de videomode soportado y `render.Capture` con dimensiones explícitas devolvió nil · capturas guardadas a 1280×720 y 1920×1080 sin recortes/solapamientos.** Pendiente también voz con micrófono y chat físico `y`. Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h014-interface-partial--resolution-captures-blocked).
+- [ ] **H01.5 — Sincronización.** Verificar compatibilidad de protocolo al entrar y recuperación al perder continuidad: versión incompatible da instrucción útil, respuesta antigua no pisa la nueva y una actualización perdida se recupera con estado completo sin repetir la compra. Validar las dos listas de entrega de archivos cliente tras reconectar. — **Parcial verificado 2026-12-16**: doble `economy.purchase` con el mismo request id devolvió el mismo resultado y produjo un solo débito/una sola entrega (saldo 1185→1160, pan 2→3, una fila de libro); `config.public` e `inventory.snapshot` devolvieron estado completo; `init.lua`/`cl_init.lua` tienen listas idénticas de 9 archivos cliente y 6 shared, los 9 existen y se leen tras reconectar. **POR VALIDAR:** implementado `hello`/`protocol_error` con instrucción útil al cliente incompatible y bloqueo de peticiones tras el fallo en `shared/core.lua`, y guarda de revisión monótona en `client/config.lua`; el srcds en ejecución no puede recargar Core en caliente y no hay supervisor para reiniciarlo sin arriesgar la sesión viva. Requiere reinicio limpio de servidor y reconexión para comprobar el rechazo de protocolo incompatible y que una respuesta de configuración antigua no pise la nueva. Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h015-syncprotocol-partial--restart-pending).
+
+## H02 · Integridad de objetos, economía y cierre del piloto
+
+Ejecutar en pruebas con instancias y saldos identificables. Comparar inventario, entidades, operaciones pendientes y libro contable antes y después. Una operación pendiente solo es aceptable si tiene responsable, estado visible y vía de recuperación demostrada.
+
+- [x] **H02.1 — Cuadrícula y capacidad.** Cubrir apilar, dividir, girar, solapar, salir de límites y transferir entre bolsa, bolsillo y mochila. Retirar mochila llena mueve todo a la bolsa o rechaza sin cambios. Reducir capacidad envía excedentes a recuperación. Suma de cantidades conservada. — **Hecho 2026-12-16 (puro + vivo SQLite):** `tests/grid_capacity.lua` en `tools/test.ps1` (34 Lua) cubre límites, solapes, giro, división/stack conservando suma, transferencia y retirada todo-o-nada. En vivo: dividir pan qty2 (5→3+2, suma 8), apilar de vuelta (2→5, suma 8), girar crowbar a `2×1 rotated=1` rev31, rechazos `grid_full` por límite/solape sin mutar; transferencia bolsa→pocket→mochila→bolsa conservando cantidad; retirada de mochila llena **corregida** (antes movía contenido y borraba contenedor aunque devolvía `inventory_full`; ahora planifica y confirma en una transacción: rechazo dejó estado JSON idéntico, y con hueco movió crowbar+pan+mochila a bolsa preservando totales); reducir `pocket_cols` a 2 en revisión 11 movió excedente a `recovery` (grid 7 + recovery 1 = 8), revertida a revisión 12 y recuperado a bolsa (grid 8). Evidencia en [PILOT](docs/PILOT.md#live-check--2026-12-16-h021-grid-and-capacity).
+- [x] **H02.2 — Compra coherente.** Repetir la misma solicitud, cambiar precio con tienda abierta, agotar saldo y llenar la bolsa. Una compra aceptada usa una revisión válida y genera un débito y una entrega; cada rechazo deja saldo y objetos intactos. Verificar también venta y salario por ciclo. — **Hecho 2026-12-16 (vivo SQLite):** compra de pan repetida con mismo request id cobró/entregó una sola vez (saldo 2253→2228, pan 7→8, una fila de libro/request); venta de pan qty1 acreditó 4 (2249→2253, pan 8→7, una fila) y su repetición no repitió efecto; salario con 83 filas y 83 request ids distintos, sin duplicados, y replay `duplicate=true` sin cambiar saldo/libro. Precio de pan cambiado con tienda abierta (rev13 `$30`): el servidor cobró 30 y devolvió `price=30`; se corrigió etiqueta obsoleta añadiendo `Config.OnChange`→`UI.Refresh` (rev18 mostró `$30`, rev19 volvió a `$25`). Saldo insuficiente (`offer_backpack` a 999999) devolvió `insufficient_funds` sin libro/request. Capacidad llena: detectado `database_error` UNIQUE en entrega múltiple por filas planificadas sin `x/y`; corregido `deliverItemTx`, Inventory gen3; reintento qty100 devolvió `inventory_full` con antes/después idénticos; compra qty2 entregó dos medkits en celdas distintas con un solo débito de 120. `tools/test.ps1` OK (34 Lua). Evidencia en [PILOT](docs/PILOT.md#live-check--2026-12-16-h022-coherent-purchase).
+- [ ] **H02.3 — Mundo y competencia.** Dos clientes intentan recoger la misma instancia: un único ganador. Probar bolsillo con entidad permitida y otra excluida; la excluida queda intacta. Interrumpir entre escritura y creación física, desconectar durante traslado, ejecutar limpieza y cambiar de mapa. Reconciliar dos veces: una sola ubicación, sin entidades huérfanas. — **Parcial 2026-12-16 (vivo, 1 cliente):** bolsillo con `prop_physics` excluida devolvió `entity_not_pocketable` y la entidad quedó intacta; pan en mundo `item_c5fd…` se guardó en pocket con `PocketStore` (entidad 527 eliminada tras tick, sin huérfana), salió con `PocketDrop` y volvió con `PickupWorld`. Interrupción drop inyectada (item `transit` + operación `pending`) reconciliada dos veces: una sola entidad 527, una ubicación `world`, op `done`, segunda pasada sin cambios; interrupción pickup inyectada reconciliada dos veces: una fila en bolsa, op `done`, sin entidad. Mapa distinto simulado en fila world: Reconcile movió a recovery y eliminó la entidad 545 sin huérfanas; `Recover` devolvió a bolsa. Final `pending=0`, `transit=0`, cero entidades `liferp_item`. **BLOQUEADO: segundo cliente Steam · dos jugadores disputando la misma instancia (un único ganador) · requiere dos clientes reales.** Pendiente además desconexión física durante traslado y `changelevel` real. Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h023-worldcompetition-partial--second-client-pending).
+- [ ] **H02.4 — Muerte, arresto y reconexión.** Probar muerte directa con inventario grande, equipo en transición y límite mundial lleno. Objetos transportados al mundo o recuperación; Pocket intrínseco se conserva. Arrestar durante compra: una resolución coherente. Reconectar y cambiar de personaje sin cruzar saldos, objetos o custodia. Repetir con las reglas finales de H06 y H08 en H10. — **Parcial 2026-12-16 (vivo, 1 cliente):** muerte con 13 filas no-pocket → 13 objetos/entidades de mundo únicas, pocket equipado, contenedor adjunto eliminado, totales conservados, sin loadout retenido tras reaparición; todo recuperado. Equipo en tránsito (pistola en `transit`+`pending`) sobrevivió a la muerte y `Reconcile()` ×2 lo pasó a una sola entidad de mundo/op `done` sin duplicar. Límite mundial lleno (rev20, `max_world_items=16`): 6 al mundo y 7 a `recovery`, pocket conservado, totales íntegros; **defecto corregido**: mochila equipada enviada a recovery dejaba contenedor adjunto vacío huérfano; corregido en `DropAll`, Inventory gen4, reintento con límite lleno dejó 13 en recovery sin contenedor huérfano. `retry`+cambio a `PilotH011` y vuelta a `SummerTYT` sin cruzar saldos/objetos (snapshots idénticos; solo salario normal de PilotH011). **BLOQUEADO: segundo cliente/policía · arrestar durante una compra y cruzar custodia · requiere dos jugadores.** Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h024-death-transit-world-limit-reconnect--partial).
+- [ ] **H02.5 — Fallos de persistencia.** En copia aislada probar base no disponible, esquema futuro, migración y escritura fallidas. Bloquear operaciones dependientes sin abrir Sandbox libre ni regenerar datos. Retirar una definición y simular un adaptador fallido: instancia preservada, diagnóstico accionable y devolución auditada desde el panel. — **Parcial 2026-12-16 (aislado + vivo):** nuevo `tools/test_storage.py` en `tools/test.ps1` prueba `storage.lua` real sobre SQLite descartable con `sql` simulado: base no disponible (`database_error`, `Ready=false`, `lastError`, `storage_unavailable`, datos intactos), esquema futuro (`unsupported_schema` sin cambios), historial no secuencial (`invalid_schema_history`), migración fallida (rollback deja solo `liferp_schema` vacío, operaciones bloqueadas) y escritura/COMMIT fallidos (rollback, escrituras posteriores OK). **Defecto corregido:** `rollback()` borraba `lastError` al tener éxito; ahora conserva el diagnóstico original. En vivo: retirada de `h025_test_def` en rev25 preservó `item_h025_test` en recovery (`Unknown item` con descripción accionable); devolución vía acción `admin.returnItem` lo llevó a la bolsa (4,3) y auditó `inventory.return` actor/target/details; adaptador `test_fail_adapter` fallido devolvió `equip_failed` accionable, instancia preservada en contenedor/celda original, sin arma ni request; artefactos borrados y configuración revertida a defaults (rev activa 26). **Pendiente:** bloquear Sandbox libre a nivel motor en vivo sin tumbar Storage del único srcds (el bloqueo de `Storage.Query` y la ausencia de regeneración sí están probados en aislado; `Core.IsGameplayReady`/hooks verificados por código).
+- [ ] **H02.6 — Recarga segura.** Con trabajo pendiente, rechazar o esperar sin interrumpirlo. Comprobar que callbacks antiguos no mutan la generación nueva. En servidor vacío repetir 100 recargas de Jobs y comparar hooks, timers, rutas, suscripciones y memoria. Con clientes, provocar fallo controlado en un módulo recargable y verificar reversión, una notificación por acción y estado conservado. — **Parcial 2026-12-16 (vivo, 1 cliente):** 100+100 recargas de Jobs OK (gen 1→201), hooks 64/actions 41/commands 15/push map/módulos y recursos Jobs (3) estables; memoria en reposo 4420 KB vs 4391 KB tras 200 recargas. Operación pendiente en Inventory bloqueó su recarga con `module_busy` sin alterar gen/recursos; ctx viejo `IsCurrent()=false`, timer nuevo distinto (201→202). Fallo controlado en `Jobs.start` (archivo restaurado, hash idéntico) devolvió `reload_failed_rolled_back`, estado running/5 jobs/Citizen intacto, recursos 3 y diagnósticos `start_failed`/`reload_start_failed`/`reload_rolled_back`; recarga posterior gen206. Una recarga exitosa produjo exactamente una notificación `Module Jobs reloaded (generation 206).`; eliminada notificación duplicada del callback del panel Admin (`client/admin_panel.lua`). **Pendiente:** las 200 recargas se hicieron con 1 cliente conectado (no servidor vacío) y el aviso de error del panel se validó por código/servidor, no con clic Derma. Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h026-safe-reload-partial).
+- [ ] **H02.7 — Demostración del plan §15.1.** Dos jugadores y un administrador: registrar contenido nativo instalado desde el panel, publicar oferta y permisos, comprar, equipar, guardar, soltar, recoger y reconectar. Cambiar el precio en vivo, rechazar edición inválida, recuperar el módulo de catálogo admitido y repetir solicitud sin doble efecto. Adjuntar evidencia de cada paso y del arranque restaurado de H11.2, ejecutable desde H01.
+
+## H03 · Administración dentro del juego
+
+- [ ] **H03.1 — CAMI + ULX/ULib.** Fijar versiones y probar con cuentas separadas: moderación consulta y atiende incidencias; edición guarda borradores; responsables publican y revierten; técnicos reparan y recargan. Probar permitido y denegado por privilegio, persistencia al reconectar y revocación con panel abierto, incluso durante una respuesta asíncrona. Sin jerarquía paralela en LifeRP. — **BLOQUEADO: ULX/ULib y cuentas separadas · el servidor solo tiene addons `cami`, `liferp_dev`, `rp_chile`; no están instalados ULX/ULib y hay un solo Steam account · instalar ULX/ULib compatibles y probar con 4 perfiles distintos.** CAMI está activo (comprobado en H01.1) y LifeRP tiene sus 15 privilegios CAMI.
+- [ ] **H03.2 — Publicación comprensible.** Mostrar errores junto al campo y comparar borrador, revisión activa e historial por valor anterior/nuevo, afectados y momento de aplicación. Dos editores parten de la misma revisión: el segundo ve conflicto y conserva su trabajo. Un fallo de aplicación o reinicio intermedio mantiene una única revisión válida. — **Parcial 2026-12-16 (vivo + fuente):** dos editores (admin y `Core.Console`) desde rev28: A publicó rev29; el borrador de B (base28 con su cambio) quedó preservado; B recibió `revision_conflict` tanto con expected28 ("Another administrator published a different revision.") como con expected29 ("The draft was based on an older revision."); revert a rev28 como rev30 restauró el payload y mantuvo 1 activa. Fallo de aplicación simulado con listener Config: `apply_failed`, rev30 siguió activa y payload idéntico, intento registrado como rev31 `failed` y una sola activa. Cliente: panel **Draft vs active revision** renderizado en vivo en Settings ("No differences from active revision 30."), `Admin.activePayload` separado del borrador, errores de campos del servidor a `Admin.invalid` con etiquetas por fila, y borrador obsoleto cargado para revisión con aviso de conflicto; `server/config.lua` `History` ahora devuelve `changes` (key/label/category/from/to/apply). **POR VALIDAR tras reinicio limpio:** Config no es recargable, así que el nuevo `History.changes` y su render previo/nuevo/aplicación no se han visto en el srcds vivo; las etiquetas de error por campo no se ejercitaron tecleando un valor inválido en UI. Evidencia en [PILOT](docs/PILOT.md#live-check--2026-12-16-h032-publication-comprehension-partial--restart-pending-for-history-diff).
+- [ ] **H03.3 — Reversión e importación.** Exportar, modificar, importar datos válidos y rechazar tipos, referencias o versiones inválidas sin alterar la revisión activa. Revertir crea otra revisión sin deshacer operaciones ya efectuadas. Verificar límites de cupo, trabajo ocupado y definiciones con instancias existentes. — **Parcial 2026-12-16 (vivo, rev28):** exportar/modificar `general.motd`/importar borrador base26/publicar rev27/revertir a rev26 como rev28 restauró payload y mantuvo saldo 2238 e inventario idénticos. Rechazos sin cambiar rev activa ni payload: referencia inválida (`offers[1].item_id`), cupo `jobs[1].max=501`, trabajo ocupado `citizen` (2 personajes); quitar `bread`+offer con 6 instancias se aceptó como borrador y se descartó (instancias preservadas; publicación real probada en H02.5). **Defectos corregidos en fuente, POR VALIDAR tras reinicio:** `validateJobs` devolvía error Lua interno para `jobs` no-table (ahora campo `jobs` "Jobs must be a list."); import con `schemaVersion` incorrecto/payload ausente ahora devuelve `invalid_version`/`invalid_payload` (export envuelto `{schemaVersion,payload}`); el srcds activo conserva Config/ConfigSchema viejos en memoria (no recargables), por lo que el mensaje limpio de tipo y la guarda de versión requieren reinicio limpio. Evidencia en [PILOT](docs/PILOT.md#live-check--2026-12-16-h033-importexportrevert-partial--restart-pending).
+- [ ] **H03.4 — Reparación sin SQL.** Buscar por personaje, instancia u operación; mostrar ubicación, historial y efecto previsto. Cancelar no cambia datos. Confirmar dos veces produce una sola reparación, registrada con motivo. Si cambió el estado desde la vista previa, exigir una nueva revisión antes de proceder. — **Parcial 2026-12-16 (servidor vivo + panel renderizado):** nuevas acciones `admin.repairSearch`/`repairPreview`/`repairCommit` y servicios en `server/inventory.lua` (Inventory gen6). Búsqueda por personaje/instancia/operación; preview con ubicación/efecto/token/historial; cancelar solo (sin commit) no muta; motivo inválido `invalid_reason` sin cambios; commit válido de item `item_h034_test` recovery→bolsa (4,3) con 1 auditoría `inventory.repair` y motivo; repetir mismo `requestId` devuelve mismo resultado sin segunda reparación/auditoría; commit de operación pendiente `h034_op_test` reconcilió a mundo con 1 entidad (527)/estado done/1 auditoría con motivo; estado cambiado tras preview devolvió `state_changed` sin auditar y exigió nuevo preview (`canRepair=false`). UI `Repair without SQL` renderiza en panel Admin Maintenance 1280×600 cargando el `admin_panel.lua` actualizado. **Pendiente:** entrada física de campos/botones Derma y capturas 1280×720/1920×1080 del nuevo formulario; artefactos de prueba eliminados, `pending=0`, `transit=0`, `world=0`, 2 auditorías de reparación como evidencia. Detalle en [PILOT](docs/PILOT.md#live-check--2026-12-16-h034-repair-without-sql-partial--panel-physical-click-pending).
+- [x] **H03.5 — Diagnóstico y límites de actualización.** Exportar informe sin secretos ni historiales privados: módulo, generación, versión, revisión, operación y error agrupado. Distinguir publicación inmediata, siguiente ciclo, recarga soportada, reconexión y reinicio. Probar que el panel rechaza recargar infraestructura protegida o cambios incompatibles. — **Hecho 2026-12-16:** nueva acción `admin.report` (Admin gen2) y botón **Export diagnostics report** en Maintenance (presente en árbol VGUI vivo). El informe exportado por red a `data/liferp/diagnostics_h035.json` (3929 bytes) contiene versión/API/protocolo/ready/revisión 28, 11 módulos con versión/generación/estado/reloadable/protected, estados de revisiones (1 activa/27 superseded), operaciones agrupadas (`pending=0`, `transit=0`, `world=0`) y errores agrupados/saneados, `updatePaths` con `immediate,nextCycle,supportedReload,reconnect,restart`, límites protected `Config,Storage` y reloadable `Admin,Chat,Economy,Inventory,Jobs,Police,Properties,Protection`; verificado sin SteamID, nombres, historial de auditoría/reparaciones ni palabras secreto/token/password. `admin.reload` a Storage y Config devolvió `protected_module` sin alterar generación y auditó dos `module.reload` fallidos; inyectar `protocol=99` en Jobs (archivo restaurado SHA-256) devolvió `reload_protocol_mismatch` con gen206/status running/recursos3 intactos. `tools/test.ps1` OK. Pendiente solo clic físico del botón (acción de red y botón renderizado validados). Evidencia en [PILOT](docs/PILOT.md#live-check--2026-12-16-h035-diagnostics-report-and-update-limits).
+
+## H04 · Catálogo de profesiones e ingreso activo
+
+- [ ] **H04.1 — Plantillas combinables.** Extender formularios de Jobs para combinar actividades registradas, requisitos, cupos, puntos del mapa, herramientas, accesos y recompensas. Crear, duplicar, editar, desactivar y publicar sin escribir Lua. Rechazar referencias inexistentes y mostrar el motivo antes de publicar. — **Parcial 2026-12-16:** esquema Jobs extendido con `enabled`, `requirements`, `reward_items`, `map_points`, `tools`, `accesses` (mantiene `capabilities`, `max`, salary/color/sort). Nuevo `tests/job_templates.lua` puro (en `tools/test.ps1`, 35 Lua): plantilla combinada válida, `enabled` legacy→true, rechazos con campo/motivo para capability/requisito/recompensa/tool/punto/acceso inexistentes, duplicado y tipo inválido. En vivo Jobs gen207: publicada rev32 con `h041_dup` (enabled, 2 cupos, 2 actividades, bread req, bread+medkit reward, spawn, spawner+physgun, acceso door) y `h041_off` desactivado + override de puerta; todos los campos persistidos; `Assign` a `h041_dup` funcionó, a `h041_off` devolvió `job_disabled`, vuelta a `citizen`; revert a rev30 como rev33 restauró 5 jobs por defecto/doors vacío/0 drafts. Formularios `admin_forms.lua` ampliados (listas dinámicas de items/puntos/tools/accesos, checkbox enabled, botón **Duplicate selected** con id único/`(copy)`, validación y motivo en editor) y menú filtra desactivados. **POR VALIDAR:** ConfigSchema no es recargable, el srcds activo aún valida con el esquema viejo (aceptó campos nuevos pero no rechazaría referencias inválidas en vivo); formularios/duplicado requieren reconexión de cliente y prueba real de crear/duplicar/editar/desactivar/publicar en UI. Detalle en [PILOT](docs/PILOT.md#live--pure-check--2026-12-16-h041-combinable-job-templates-partial--restart-pending-for-live-schema-validation).
+- [ ] **H04.2 — Cambios de profesión.** Dos jugadores solicitan el último cupo: entra uno. Validar requisitos y retirar accesos y herramientas temporales al salir. Aplicar el salario correcto en el próximo ciclo sin doble pago. Mantener bienes personales y construcción básica. AFK solo muestra estado: no modifica salario ni cupo. — **Parcial 2026-12-16:** `Jobs.Assign` valida requisitos con `Inventory.HasItems` (bag/pocket/worn): falta `water` → `missing_requirements` y el trabajo no cambia; asigna herramientas del job (`gmod_tool`/`weapon_physgun`), al pasar a `h042_other` queda solo `gmod_tool`, a `citizen` se retiran ambas; `Properties` concede acceso por `job.accesses` derivado del trabajo activo (verdadero en `h042_slot`, falso en `h042_other`/`citizen`). Cupo: comprobación y UPDATE dentro de `Storage.Transaction`; con el único cupo ocupado por el otro personaje persistido, `Assign` devolvió `job_full` sin cambiar el trabajo; liberado el cupo, entró. Salario: con jugador forzado AFK (`IsIdle=true`) y `salary_interval=60`, no hubo doble pago en el ciclo en curso y el siguiente pagó exactamente 80 (`Salary:h042_slot`, un solo ledger) en vez de 40; AFK ya no omite salario ni cupo y se expone `idle` en estados (`HUD` muestra `AFK` en fuente de cliente). `bot` no puede tener personaje por `isPersistable` (seguridad de cuentas), así que la contención simultánea de dos clientes Steam reales, el HUD AFK tras reconectar y las ediciones no recargables de `Players` (`giveLoadout`/`sendState`) quedan **POR VALIDAR**. Rev activa 36 tras revertir a rev33; 5 jobs, 0 drafts, 0 pending, 1 propiedad temporal eliminada. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h042-job-changes-partial---second-live-account-and-hud-reconnect-pending).
+- [ ] **H04.3 — Recolección.** Desde el panel colocar un recurso de `rp_chile` con cantidad, duración y reposición. Citizen puede recoger a pie sin otro jugador. Validar proximidad, disponibilidad y espacio; dos jugadores disputan la última unidad sin duplicarla. Mostrar progreso, cancelación y próxima disponibilidad. — **Parcial 2026-12-16:** recursos de colección en `Economy` (gen2) persistidos en `liferp_meta` por mapa con item/cantidad/duración/reposición; acciones `admin.collectionPlace`/`Remove` (CONFIG_EDIT, audit `collection.place/remove`), `collection.list/start/finish/cancel`. Validaciones vivas: `too_far`, `not_ready`, `resource_depleted` con próxima disponibilidad, `Inventory.CanDeliver` (dry-run rollback: 1 bread OK, 999 → `inventory_full` sin mutar items), reposición a 2/2 y 1/1 al vencer. `finish` idempotente por request id (misma request no duplica; segunda request → `no_active_collection`), decremento+entrega dentro de `Storage.Transaction`. UI real 1280×600: pestaña **Collect** muestra stock/duración/distancia, **Collect** físico inició progreso de 30s con barra y **Cancel** físico canceló sin entregar; clic físico en nodo de 2s recolectó +1 bread y mostró “next refill in 3s”; panel admin **Resources** renderizado con formulario y lista. **POR VALIDAR:** disputa simultánea de dos clientes reales por la última unidad (bot sin personaje por `isPersistable`), persistencia/reposición tras reinicio real y clic físico de Place/Remove. Nodos de prueba eliminados; rev activa 36, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h043-collection-resources-partial---second-live-client-dispute-and-restart-persistence-pending).
+- [ ] **H04.4 — Primera venta.** Configurar comprador, bienes aceptados y precio; señalar cómo llegar desde la actividad. Entregar parte o todo, acreditar exactamente lo retirado y mostrar recibo. Medir minutos hasta el primer ingreso excluyendo salarios. Un editor reproduce el ciclo con otra plantilla sin reinicio. — **Parcial 2026-12-16:** Economy gen3 añade compradores por mapa en `liferp_meta` (`admin.buyerPlace/Remove` auditados, nombre/posición/items aceptados con precio), venta `economy.sellToBuyer` y medición `economy_first_income`. Vivo: `Comprador Prueba` (bread $30, water $15, 20m E) y `Comprador Lejano` (5000m); venta parcial 1 de stack 4 → recibo amount30/balance2748/stack3, repetir requestId no duplicó crédito ni retiró item, “todo” (quantity omitida) → amount90, stack borrado, balance +90; ledger solo `Buyer:Comprador Prueba:bread` 30 y 90. Rechazos `too_far` e `item_not_accepted`. Medición: recolección bread `firstActivityAt` → primera venta 16s después `minutes=0.2667`, auditado `economy.firstIncome`, excluye salarios. Clic físico **Sell 1** en pestaña Sell acreditó +30 y mostró panel de recibo (balance 2868, ledger 30; formato de moneda corregido después en fuente y recompilado, sin captura nueva). Señalización: filas de compradores con distancia/rumbo (p.ej. `20m E`) y pista de comprador más cercano en nodos de Collect (fuente). Ciclo con otra plantilla sin reinicio: por `Core.Request` admin se creó `Comprador Agua` ($20) y nodo water en runtime; recolectar+vender acreditó +20 (balance 2888) sin recargar Economía (gen3). Panel admin **Buyers** renderizado con formulario/lista. **POR VALIDAR:** recibo tras corrección de formato, clics físicos de Place/Remove del formulario admin, concurrencia multi-cliente y persistencia tras reinicio real. Compradores/nodos de prueba eliminados, meta limpiada; rev activa 36, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h044-first-sale-partial---physical-receipt-after-formatting-fix-and-restart-pending).
+
+## H05 · Construcción libre e inmuebles
+
+- [ ] **H05.1 — Retirar Builder.** Eliminar `builder` del catálogo predeterminado y de la oferta de trabajos. Revisar `shared/config_schema.lua`, `server/players.lua`, `server/protection.lua` y `client/admin_forms.lua`. Sustituir la dependencia de `sandbox.build` como requisito de profesión por una regla común. Para revisiones existentes, previsualizar afectados, reasignar a Citizen y publicar sin dejar referencias huérfanas ni reescribir el historial. Probar personajes conectados y desconectados. — **Parcial 2026-12-16:** fuente `config_schema.lua` sin job `builder` por defecto, sin `sandbox.build` en capacidades de job (rechazo con mensaje “Construction is a common rule…”) y `admin_forms.lua` sin esa opción; prueba pura `job_templates.lua` ampliada y `tools/test.ps1` OK. Regla común en `players.lua` (`canBuild`/`HasCapability("sandbox.build")` = personaje activo vivo no arrestado; admin como respaldo) y `protection.lua` gen3 (recargado) evalúa la misma regla para spawn/tools/physgun. Vivo: fixture con personaje conectado y PilotH011 desconectado en `builder`; `jobs.retirePreview` devolvió 2 afectados (1 conectado, 1 offline), 36 revisiones históricas con Builder; intento de crear borrador sin reasignar falló `invalid_config` “Job builder still has 2 occupied character(s)…”. `jobs.reassignRetired` movió ambos a `citizen` (estado/NW y HUD corregido a salario 40), auditó `jobs.reassign`; `jobs.retireBuilderDraft` creó borrador con 4 jobs sin capacidades `sandbox.build`; `Config.Publish` produjo **rev37 activa** con 4 jobs, `Assign` a builder → `job_not_found`, 0 personajes builder, 0 drafts/pending; rev36 sigue `superseded` con su payload original (historial no reescrito, 36 revisiones históricas conservan Builder). **POR VALIDAR tras reinicio/reconexión:** validación viva del ConfigSchema nuevo, catálogo por defecto, `Players` no recargable (loadout común de herramientas), pestaña admin **Retire Builder** renderizada y prueba de construcción con personaje no-admin (requiere 2ª cuenta real). Evidencia en [PILOT](docs/PILOT.md#live--pure-check---2026-12-16-h051-retire-builder-partial---restart-pending-for-schemaplayersadmin_forms-changes).
+- [ ] **H05.2 — Editor espacial.** Staff dibuja, previsualiza, modifica y elimina zonas por mapa; vincula puertas a un inmueble o marca una exclusión como spawn o cárcel. Mostrar límites y solapamientos antes de publicar. Una zona inválida no reemplaza la activa. Verificar tras cambio de mapa y reinicio. — **Parcial 2026-12-16:** `server/properties.lua` (gen4) añade editor de zonas persistido por mapa en `liferp_meta` (`spatial_zones:<map>` activo, `spatial_zones_draft:<map>` borrador) con acciones `zones.list/preview/draftAdd/draftUpdate/draftRemove/draftDiscard/setPreview/publish` (CONFIG_EDIT). Vivo: alta de zona property "Inmueble Centro" con puerta vinculada `681c02bbf76fb43eef85b8e2` y exclusión spawn; publicación (2 zonas, audit `zones.publish`). Rechazos de alta inválida: tamaño <16, coordenadas fuera de ±16384, puerta corta, rol/bounds inválidos (`invalid_zone`). Solapamiento property-property en borrador: preview `ok=false` con error de overlap; `publish` → `invalid_zones` “Zone draft is invalid; active zones were not replaced.” y activas intactas (2, mismos nombres/bounds), borrador conservado; descartar mantuvo 2 activas. Update en borrador no cambió activa hasta publicar (quedó “Inmueble Actualizado”, bounds -50..150 x/y, 0..120 z, 1 puerta); remover exclusión y publicar dejó 1 activa. Límites expuestos: 200 zonas/mapa, coords ±16384, tamaño 16..8192, 64 puertas. Aislamiento por mapa: clave `spatial_zones:other_map` no afectó `rp_chile` (1 vs 1) y se limpió. Panel admin **Spatial Zones** renderizado en 1280×600 (clic físico de pestaña) con formulario, bounds, puerta look-at, botones add/update/remove/publish/discard/preview y listas/borrador/activas/límites; `zones.setPreview(true)` dibujó en mundo la caja wireframe verde de la exclusión spawn (property azul, jail rojo en fuente). **POR VALIDAR:** cambio de mapa real y reinicio limpio (persistencia por mapa implementada en meta, no ejecutada), refresco automático de la lista del panel ante pushes externos (reabrir muestra estado nuevo). Limpieza: claves de prueba borradas, 0 activas, 0 borradores, preview off; rev activa 37, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h052-spatial-zone-editor-partial---restartmap-change-pending).
+- [ ] **H05.3 — Construcción para todos.** Exterior libre por defecto, exclusión protegida y propiedad ajena restringida. Dentro construyen el titular y los autorizados. Verificar creación y traslado de props a través de límites, herramientas permitidas, daño, duplicador, deshacer y limpieza. Ningún jugador mueve ni borra props ajenos sin permiso. Probar con dos profesiones distintas y durante arresto. — **Parcial 2026-12-16:** `server/protection.lua` gen4 usa `Properties.ZonesActive` y regla autoritativa `CheckConstruction`/`constructionCheck`: exterior libre, exclusión denegada, propiedad solo titular (owner_steamid) o autorizado (access) vía filas `liferp_properties` de puertas enlazadas. Vivo con zonas publicadas Casa H053 (property) y Spawn H053 (exclusión): exterior `allowed=true/exterior`; exclusión `false/exclusion`; propiedad sin dueño/ajena `false/property_restricted`; dueño `true/owner`; autorizado en access `true/authorized`; con jobs `police` y `trader` ambos exterior permitido y propiedad ajena denegada; arrestado `SetArrested(true)` → `false/arrested` y `hook.Run("PlayerSpawnProp")` false (incluso admin), liberado vuelve a exterior permitido. Herramientas: spawner/paint/remover true, duplicator/undo false, physgun true; hooks de spawn comprueban posición apuntada, `claim` valida zona y límite `max_props`, CanTool valida whitelist+propiedad+zona, Physgun/GravGun pickups validan zona y drops restauran origen si el destino falla, daño bloquea zonas protegidas/props ajenos. Limpieza: prop real creado vía `PlayerSpawnedProp` reclamado (Count=1), `Protection.Cleanup` devolvió removed=1 y Count=0. **POR VALIDAR:** ejecución física de hooks con cuenta no-staff (el admin tiene PROTECTION_BYPASS): spawn/movimiento/daño/duplicador/deshacer y arrastre transfronterizo real requieren 2ª cuenta real o reinicio/retirada temporal de bypass. Fixtures eliminados: 0 zonas activas, fila property borrada, 0 props, job citizen, no arrestado, rev37, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h053-construction-for-all-partial---non-admin-hooks-and-physical-cross-boundary-movement-pending).
+- [ ] **H05.4 — Presupuesto y limpieza.** Límites por jugador y globales, rechazo visible sin crear entidades sobrantes. Al desconectar, periodo de gracia configurable: volver conserva los props y cancela la limpieza; vencer retira solo los propios. Sin restauración de construcciones tras reiniciar. Moderación puede inspeccionar propietario y limpiar con registro. — **Parcial 2026-12-16:** `server/protection.lua` gen5 añade límite global (`protection.max_props_global`, fallback 200), gracia de desconexión configurable (`protection.disconnect_grace_seconds`, fallback 120), presupuesto aplicado también a staff, `Inspect` y acciones `admin.protectionInspect/admin.protectionCleanup`. Vivo con rev temporal 38 (`max_props=2, global=3, grace=2`): tercer spawn pre-check `false`; entidad forzada por `PlayerSpawnedProp` no reclamada (Count=2) y desaparece al siguiente tick. Rev temporal 39 (`max_props=5, global=3`): 3 props reclamados (GlobalCount 3); cuarto spawn pre-check `false`, entidad forzada no reclamada y solo 3 entidades tras tick (sin sobras). Gracia: prop único + `ScheduleCleanup(steamid,10)` y `CancelPendingCleanup` antes de vencer → prop conservado (Count=1); con `ScheduleCleanup(steamid,2)` → tras 3s Count=0/GlobalCount=0, entidad eliminada y audit `protection.disconnectCleanup` removed=1 actor system. Moderación vía Core.Request cliente: `admin.protectionInspect` devolvió tracked=1/limit=5/globalLimit=3/grace=2; `admin.protectionCleanup` limpió removed=1 con audit `protection.cleanup`; cleanup con steamid ajeno removed=0 sin tocar prop. Esquema fuente añade ambos campos y defaults. Revertido a rev37 como **rev40 activa** (4 jobs sin builder, max_props 40, global/grace fallback 200/120), 0 props, 0 drafts, 0 pending. **POR VALIDAR:** no-restauración tras reinicio real (props son runtime-only sin persistencia) y hooks reales de desconexión/reconexión con 2ª cuenta (se usó el servicio de scheduling/cancel para no tumbar la sesión admin). Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h054-prop-budget-and-cleanup-partial---restart-no-restore-and-non-admin-hooks-pending).
+- [ ] **H05.5 — Compra, reventa y accesos.** Una propiedad por grupo de puertas, titularidad por cuenta y pago desde personaje activo. Mostrar precio, reventa y destinatario antes de confirmar. Dos compradores simultáneos: un dueño y un cargo. Conceder y revocar acceso desde UI, comprobar cerraduras y permisos por profesión tras cambiar de trabajo. Al vender, invalidar llaves y accesos del anterior titular. — **Parcial 2026-12-16:** Properties gen5 + Economy gen4 (`Credit`) con `Quote`, `Purchase`/`Sell` por grupo de puertas (zona property activa con `doors`), acciones `properties.quote/sell/grantAccess/revokeAccess`. Vivo mirando puerta real `681c02bbf76fb43eef85b8e2`: quote unowned 1 puerta → tras zona de grupo 2 puertas `doorCount=2`, price300, resale180 (60%), recipient activo; compra cobró 300 una vez (3128→2828) e insertó 2 filas `liferp_properties` con mismo `owner_steamid` y `owner_character_id`, locked=1, access=[]; misma requestId sin segundo cargo; segunda requestId `already_owned` sin cargo ni filas. Lock alternó ambas filas a 0 y volvió. Acceso por `Core.Request` cliente (acción UI) a `Bot02` (steam 90071996842377217): grant puso el steam en ambas filas y `AccessAllowed(bot,row)=true`; revoke limpió ambas y dio false; grant al dueño → `already_owner`. Rev temporal 41 con job `guard055 accesses={h055jobkey123456}`: AccessAllowed a fila ajena false como citizen, true como guard055 y false al volver a citizen; revertida a rev40 como **rev42 activa** (4 jobs). Reventa con bot autorizado: `Sell` borró ambas filas, acreditó 180 al personaje activo (2828→3008), audit `properties.sell` con keys/price300/resale180/recipientCharacter; requestId repetida no duplicó crédito; nueva request `not_owned`; recompra (-300→2708) recreó filas access=[] y locked=1, `AccessAllowed(bot,row)=false` (acceso anterior invalidado); segunda venta (+180→2888) dejó 0 filas de prueba. Panel Properties renderizado 1280×600 con Quote/Sell/Grant/Revoke y combo de jugadores. **Bot compatible (fuente, POR VALIDAR reinicio):** `players.lua isPersistable` ya no rechaza `IsBot()`; acepta SteamID64 numérico de bots para que creen personajes/cuentas en pruebas (Players no recargable en vivo). **POR VALIDAR:** creación de personaje por bot tras reinicio, segundo comprador real simultáneo (transacción revalida claves dentro de BEGIN IMMEDIATE; probado segundo intento secuencial), clics físicos de UI Quote/Sell/Grant/Revoke (acciones vía Core.Request sí probadas) y pago desde otro personaje activo de la misma cuenta. Limpieza: zonas borradas, filas de prueba 0 (queda propiedad previa id1), bot expulsado; rev42, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h055-property-purchaseresaleaccess-partial---restart-for-bot-characters-and-second-real-buyer-pending).
+- [ ] **H05.6 — Alquiler prepagado y almacén.** Mostrar coste, plazo y vencimiento; sin deuda automática. Registrar depositante por instancia. Al vencer incluso sin conexión, vender o terminar la ocupación, cancelar accesos y devolver a recuperación de cada depositante exactamente una vez. Probar con dos depositantes, bolsa llena, cambio de titular y reinicio durante la devolución. — **Parcial 2026-12-16:** Properties gen7/8 + Inventory gen9: `Rent` con pago único por adelantado y registro `property_rentals`; `storageDeposit/List/Withdraw` con `HoldItem` y registro `property_storage` por instancia y depositante; `ReturnToRecovery` idempotente (si la fila existe no duplica); timer 1s `processExpiredRentals`; `Sell`/`Release` liberan almacén y borran rental. Vivo: quote mostró `rentalPrice=100`, duración 4/20/120s, resale y recipient; UI Properties con botón **Rent looked door** y línea de renta. Renta de grupo 2 puertas cobró 100 una vez (2928→2828) e insertó 2 filas con owner cuenta y owner_character activo; requestId repetida sin segundo cargo. Vencimiento a 4s con bread depositado: filas y rental borrados, item devuelto a `recovery` del depositante exactamente una vez, balance sin débito extra (sin deuda), audit `properties.rentalExpired` (returned=1) y `properties.storageReturned`. Dos depositantes (char A y char B con sus propios bread): `StorageList` count=2 con depositantes distintos; `Sell` con bolsa de A en 24/24 celdas borró filas/rental, acreditó reventa 60 (2468→2528) y devolvió ambos items a recovery de cada depositante (audit storageReturned con ambos); meta vacía; nueva renta mostró almacén count=0. Persistencia tipo reinicio: renta + depósito, `expiresAt` acortado y recarga en caliente de Properties gen8 (timer/estado reset, meta persistida) → al siguiente tick venció y devolvió el item una sola vez a recovery, meta vacía, audits. **POR VALIDAR:** reinicio limpio real del servidor durante devolución (probado reload de módulo con estado en meta), cambio de titular a otra cuenta real (probado venta + nueva ocupación misma cuenta, almacén limpio), UI física de Rent y withdraw (acciones de servicio/UI render verificadas). Limpieza: claves de prueba borradas, 0 filas de prueba, rev46 activa (4 jobs), drafts0, pending0; personajes de prueba conservan bread en recovery y agua comprada como relleno. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h056-prepaid-rental-and-warehouse-storage-partial---clean-server-restart-and-different-account-owner-change-pending).
+
+## H06 · Efectivo, banco, pagos e intercambio
+
+- [ ] **H06.1 — Dos saldos por personaje.** Preservar el saldo del piloto como efectivo en la prueba de actualización y abrir depósito en cero. Depositar, retirar y consultar historial con contraparte, importe y saldo resultante. Sin sobregiros ni mezclas entre personajes. Conciliar cada movimiento contra el libro contable. — **Parcial 2026-12-16:** Economy gen5 añade columna `bank` idempotente (`PRAGMA table_info`+`ALTER TABLE ... CHECK(bank>=0)`) manteniendo `balance` como efectivo; APIs `GetBalances`, `Deposit`, `Withdraw`, `BankHistory`, `Reconcile` y acciones `economy.balances/deposit/withdraw/bankHistory/reconcile`; ledger con cuentas `cash:<char>`/`bank:<char>` y recibos con importe, contraparte, cash/bank/total y ledgerId; state/HUD y pestaña Character muestran ambos saldos y botones Deposit/Withdraw/history. Vivo: upgrade al recargar Economy preservó balances de char A (2368) y char B (1260) como cash con bank=0; depósito 100 → cash2268/bank100/ledger195, requestId repetida sin doble movimiento, depósito 999999 `insufficient_funds`, 0 `invalid_amount`, requestId de depósito reusada en withdraw `request_conflict` sin cambios; char B intacto 1260/0. Depósito extra 50 (2218/150); retiro 40 → cash2258/bank110/ledger197, duplicado sin doble movimiento, sobregiro `insufficient_bank_funds`; historial 3 entradas con contraparte, importe firmado, cash/bank resultantes, ledgerId y `reconciled=true`, overall balanced=true, ledgerCash2258/ledgerBank110; `Reconcile` balanced=true para A y B. Rollback: trigger temporal abortó inserción de ledger en depósito 25 → `database_error`, cash/bank sin cambios, sin request ni ledger, trigger eliminado. UI Character 1280×600 con `Cash: $2,258 | Bank: $110 | Total: $2,368`, controles y línea RECONCILED. **POR VALIDAR:** reinicio limpio real (helper de init idempotente; recarga probada), clics físicos de Deposit/Withdraw (API y render verificados) y cambio de personaje en UI con bancos distintos (filas DB por personaje verificadas). Limpieza: retiro 110 devolvió cash2368/bank0 con reconcile balanced y ledgerId198; rev46, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h061-cash-and-bank-balances-partial---clean-restart-and-physical-ui-deposit-pending).
+- [ ] **H06.2 — Penalización al morir.** Configurar porcentaje sobre efectivo, redondeo y límites visibles. Mostrar al jugador importe y saldo final. Probar cero, fracciones, máximo y evento repetido: un único descuento, sin efectivo físico ni débito bancario. El arresto por sí solo no cobra. — **Parcial 2026-12-16:** Economy gen8 añade `ComputeDeathPenalty`, `DeathPenaltyQuote`, `ApplyDeathPenalty` y hook `PlayerDeath` (token por `DeathTime`, request idempotente `death_<char>_<token>`); config `economy.death_penalty_percent/rounding/min/max` validada (rounding floor/nearest/ceil y max<min rechazados con `invalid_config`). Cálculos vivos: 10% de 2368 → 236 (final 2132); 0% con min5 → 0; 33% de 105 → 34 floor / 35 nearest / 35 ceil; 50% de 1000 con max300 → 300 capped; min10 sobre 50 → 10; min10 con cash5 → 5 (sin sobregiro). Rev temporal 47 (30%, nearest, min10, max100): quote cash2358/bank50 → raw707.4, rounded707, capped, amount100, final2258, bank50; `ApplyDeathPenalty(cid,h062_evt_1)` descontó 100 una vez (cash 2358→2258, bank siguió 50, ledger 201 `char→system:deathpenalty` amount100, audit `economy.deathPenalty` con amount/cashBefore/cashAfter/bank/capped); repetir mismo evento devolvió el recibo almacenado sin segundo ledger/audit ni cambio de saldo. Arresto: `SetArrested(true)` + evento → `skipped=true, reason=arrested, amount=0`, sin ledger ni cambio; liberado. Rev temporal 48 (0%, min25): evento → `skipped=true, reason=zero, amount=0`, sin ledger ni cambio. Revertido a rev46 como **rev49 activa**. **UI (corrección de realismo):** se quitó el panel bancario completo del F4; el banco ahora es una entidad/terminal física (`prop_dynamic` monitor01a) persistida por mapa (`bank_terminals:<map>`) con acciones `admin.bankTerminalPlace/Remove`, `BankTerminals`, hook `PlayerUse` y comando `/bank`; `Deposit/Withdraw` exigen proximidad (`economy.bank_range` 150) y devuelven `not_at_bank` si estás lejos. El panel ATM (`UI.OpenBank`) se abre al usar la entidad, muestra tarjetas CASH/BANK, teclado numérico, botones Deposit/Withdraw, recibo y estado de cuenta conciliado; se cierra al alejarse. Probado vivo: terminal "Banco Central" colocado por acción admin (entidad prop_dynamic válida), `PlayerUse` abrió panel en cliente, depósito/retiro de 50 cerca del terminal con `terminalId/terminalLabel` en recibo (balances 2388→2338→2388, ledger 205/206), rechazo `not_at_bank` al alejarse, cierre automático del panel al salir de rango. **POR VALIDAR:** muerte física real disparando `PlayerDeath` (servicio/hook cableado; falta matar jugador), reinicio limpio, clics físicos del teclado ATM. Limpieza: terminal eliminado, meta borrada, cash2388/bank0 reconcilado, rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h062-death-penalty-on-cash-partial---physical-death-event-ui-and-clean-restart-pending) y su addendum de terminal bancario.
+- [ ] **H06.3 — Pagos directos.** Elegir jugador cercano, mostrar nombre, origen e importe, confirmar y entregar recibo a ambos. Revalidar distancia, identidad y fondos; cancelar, alejarse o repetir la confirmación nunca genera un segundo efecto. — **Parcial 2026-12-16:** Economy gen10/11 añade `DirectPayment`, `PayTargets`, `PayQuote`, `PayConfirm`, `PayCancel`, config `economy.direct_pay_range` (160) y recibos `economy.paymentReceipt` a ambos; flujo quote/confirm con caducidad 30s, binding payer/target, revalidación de distancia/identidad/fondos, estados pending/canceled/used/invalid/expired e idempotencia `economy.directPayment`. Vivo: transferencia directa cash A→B 50 movió A2428→2378/B1260→1310, ledger 208 con from/to/amount/reason y recibo con saldos resultantes; mismo requestId no duplicó; auto-pago `same_account`; fondos insuficientes y bank origen sin saldo rechazados sin cambios; origen bank probado con terminal temporal (A bank30→20, B cash1310→1320, ledger210) y reversa 60 devolvió A2428/B1260 con Reconcile balanced. Validaciones: bot sin personaje → `target_no_character`; quote inexistente en confirm/cancel → `quote_not_found`; PayTargets lista vacía con rango160. UI F4 nueva pestaña **Pay** con paneles NEARBY PLAYERS (distancia/rango/selección) y NEW PAYMENT (target, SOURCE Cash/Bank, AMOUNT, Review), panel Confirm/Cancel con desglose y PAYMENT RECEIPT; push de recibo actualiza cliente. **POR VALIDAR:** flujo completo quote→confirm→cancel/expiry/walk-away con dos personajes online (solo hay un personaje activo hasta reinicio con bots compatibles o segundo cliente), recibos en ambos clientes y clics físicos Select/Review/Confirm/Cancel. Limpieza: terminal eliminado, bank0, A2428/B1260 reconciliados, rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h063-direct-payments-partial---two-online-character-quoteconfirm-flow-pending-restartsecond-client).
+- [ ] **H06.4 — Intercambio seguro.** Ofertas de objetos y dinero visibles para ambos; modificar algo invalida las dos aceptaciones. Al confirmar, comprobar propiedad, capacidad y fondos de ambos antes de aplicar todo o nada. Probar desconexión, distancia, muerte, arresto, bolsa llena y objeto comprometido en otra acción. — **Parcial 2026-12-16:** Inventory gen10 añade `TradeItemSnapshot` (propiedad, contenedor accesible, grid, `op_id` vacío) y `DeliverHeldItem` (preserva id/dimensiones/metadatos en celda libre, lanza `inventory_full`/`item_exists`); Economy gen12 añade sesiones de intercambio en memoria con `TradeGet/Create/Offer/Accept/Cancel/Confirm`, `economy.trade_range` (180), revisión que invalida ambas aceptaciones al cambiar oferta, aceptación por jugador, confirmación con revalidación de ambos online/vivos/no arrestados/distancia/fondos/objetos no comprometidos en otro trade, liquidación atómica en `Storage.Transaction` (HoldItem/DeliverHeldItem cruzados, saldos netos de cash, asiento ledger por diferencia, request idempotente `economy.trade`, rollback total si algo falla), hooks de desconexión/muerte que cancelan trades, pushes `economy.trade/tradeReceipt` y audit `economy.trade`. Vivo: `TradeItemSnapshot` de objeto ajeno → `item_not_found`; ronda HoldItem+DeliverHeldItem en transacción preservó id/dueño; `DeliverHeldItem` con id existente → `item_exists`; TradeGet/Offer/Accept/Confirm con id inexistente → `trade_not_found`; bot sin personaje → `target_no_character` sin sesión. UI F4 nueva pestaña **Trade** renderizada 1280×600 con paneles START A TRADE / HOW IT WORKS y código de tablero YOUR OFFER/THEIR OFFER, cash/items, Accept/Confirm/Cancel y recibo. **POR VALIDAR:** flujo completo con dos personajes online (solo hay un personaje activo hasta reinicio con bots compatibles/segundo cliente), invalidación de aceptaciones, desconexión/distancia/muerte/arresto/bolsa llena (todos los contenedores llenos)/objeto comprometido en TradeConfirm, recibos en ambos clientes y clics físicos UI. Limpieza: bot expulsado, sin sesiones trade, item bread de char B restaurado en bag, char A cash2058/bank0 (agua de relleno) reconciliado, char B cash1260/bank0 reconciliado; rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h064-secure-trade-partial---two-online-character-flow-pending-restartsecond-client).
+- [ ] **H06.5 — Contratos verificables.** Reservar el pago al crear el encargo, identificar destinatario, plazo y condición registrada de entrega o actividad. Un solo jugador lo acepta. El servidor comprueba el objetivo y liquida una vez sin aprobación manual. Al vencer o cancelar según la regla publicada, devolver la reserva sin pagar además al ejecutor. Probar reinicio en el límite del plazo. — **Parcial 2026-12-16:** Economy gen13-15 añade contratos persistidos en `liferp_meta/economy_contracts` con escrow `escrow:<id>`, APIs `ContractCreate/List/Accept/Cancel/Deliver` y acciones `economy.contractCreate/List/Accept/Cancel/Deliver`; condiciones registradas `collect` (hook en CollectFinish), `sell` (hook en SellToBuyer) y `deliver` (entrega verificada near creator con Inventory), destinatario opcional, plazo 1..604800s, reglas publicadas cancelación solo creador antes de aceptar y vencimiento devuelve reserva al creador sin pagar al ejecutor; liquidación única automática al cumplirse, ledger escrow→ejecutor, audit. Vivo: crear 50 → cash 2098→2048 + ledger escrow; cancelar → refund 50 a 2098, misma request sin doble refund, nueva request `contract_closed`; expiración abierta 40s tras recarga Economy en límite → `expired`, refund único +40 a 2098, `executorPaid=false`, audit `contractExpired`; aceptación única: B acepta contrato collect 30 (A reserva 30 → 2068), segundo intento `contract_taken`, cancelar aceptado `cannot_cancel`; B recolecta bread → progreso 1/1 y liquidación automática +30 a B (1300→1330), ledger `Contract payment` 252 escrow→B, `completed`, audit `contractSettled`, finish duplicado sin segundo pago; expiración aceptada 25s tras recarga en límite → refund +25 a A (2043→2068), B sin pago (`executorPaid=false`, sin ledger pay), audit único. Reconcile balanced tras repago B→A 30 (A2098/B1340). UI F4 nueva pestaña **Contracts** renderizada 1280×600 con formulario condición/item/cantidad/recompensa/plazo, reglas y lista de contratos con estados/acciones Accept/Cancel/Deliver item; pushes `economy.contract/contractReceipt`. **POR VALIDAR:** flujo con dos jugadores online simultáneos (condición `deliver`, tarjetas accepted/completed en UI, clics físicos Create/Accept/Cancel/Deliver), hook `sell` en vivo y reinicio limpio real (recarga de módulo con meta persistida probada). Limpieza: meta de contratos de prueba borrada, nodo de recolección eliminado, personaje activo A, rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h065-verifiable-contracts-partial---deliver-condition-with-two-online-players-and-clean-restart-pending).
+
+## H07 · Elaboración, tiendas y mercado clandestino
+
+- [ ] **H07.1 — Recetas.** Editor de insumos, cantidades, estación, duración, requisitos y resultados. Rechazar referencias inválidas. Reservar materiales, mostrar progreso, pausar al salir y reanudar con tiempo restante. Sin espacio de salida, dejar producto reclamable una sola vez. Probar reinicio y cambio de receta durante un proceso. — **Parcial 2026-12-16:** Inventory gen11 añade `CountItem/ConsumeItem/DeliverCrafted`; Economy gen16/17 añade estaciones y recetas persistidas por mapa (`craft_stations:<map>`, `craft_recipes:<map>`) y sesiones persistentes (`craft_sessions`), APIs `RecipeList/SaveRecipe/RemoveRecipe/PlaceCraftStation/RemoveCraftStation/CraftStart/CraftStatus/CraftClaim` + acciones admin/player; validación rechaza item de insumo/resultado inexistente (`invalid_ingredients/results`), estación no colocada (`invalid_station`) y job inexistente (`invalid_requirement`). Vivo: estación Workbench colocada (prop_dynamic), receta válida guardada; `CraftStart` consumió water 51→50 y sesión remaining8 crafting; al alejarse ›rango timer pausó con remaining3 congelado; se cambió la receta a resultado medkit y se recargó Economy (gen17) durante el proceso: sesión persistida mantuvo snapshot Water to Bread/remaining3/paused; al volver al rango reanudó y entregó bread (0→1), water consumido, medkit no cambió, sesión eliminada, audit craftStart. Salida sin espacio: receta Claim Test (medkit x100) completó y dejó sesión `claimable` con resultado preservado; `CraftClaim` con dos requestId devolvió `inventory_full` sin duplicar/perder items y mantuvo sesión claimable (reclamo exitoso tras liberar espacio POR VALIDAR). UI F4 nueva pestaña **Craft** renderizada 1280×600 con RECIPES (cards, requisitos, Start deshabilitado con craft activo) y ACTIVE CRAFT (estado, pausa, remaining, barra de progreso, Claim product); push `economy.craft`. **POR VALIDAR:** formulario editor de recetas/estaciones en panel admin (acciones validadas implementadas; UI admin pendiente), reclamo exitoso una vez tras liberar espacio, clics físicos UI y reinicio limpio real (recarga de Economy con sesión persistida probada). Limpieza: meta `craft_*` de prueba borrada, estación eliminada, cash2178/bank0 reconciliado, rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h071-crafting-recipes-partial---admin-recipe-editor-ui-and-full-space-claim-success-pending).
+- [ ] **H07.2 — Tienda de jugador.** Trader deposita stock, fija precios y abre o cierra. Mostrar unidades y total al comprador. Disputar la última unidad y verificar una entrega, un cargo y un abono. Desconectar vendedor cierra la tienda y preserva stock; reconectar permite reabrir sin duplicarlo. — **Parcial 2026-12-16:** Economy gen18-22 añade tiendas de jugador persistentes (`player_shops:<map>`), APIs/acciones `ShopList/ShopDeposit/ShopSetPrice/ShopOpen/ShopClose/ShopWithdraw/ShopBuy`; solo job `trader` gestiona stock; depósito retira instancia de bolsa (HoldItem) con precio por unidad; compra atómica en `Storage.Transaction` valida tienda abierta/stock/fondos, entrega items al comprador con `DeliverHeldItem`, cobra al comprador y abona al vendedor con ledger por diferencia, recibo con unidades/precio unitario/total/remaining/ledgerId/audit; venta parcial reduce snapshot para retirar solo restante; desconexión normaliza/cierra tienda preservando stock (`normalizeShopsOnStart` en recarga, hook `PlayerDisconnected` en fuente). Vivo: A trader depositó water x3 precio10→15, abrió; B compró 1 (total15, B1340→1325, A2218→2233, ledger260) y resto 2 (total30); venta fresca 2 water por 14 tras corregir entrega al comprador (B +2 water, A +14, B -14, stock3); disputa última unidad sequential: compra 1 (total20, B-20/A+20) y segundo intento `out_of_stock` sin cargo; depósito x5 precio25, recarga Economy gen20 cerró tienda preservando stock mismo instanceId/cantidad, reabrió y withdraw devolvió id/cantidad5 a bolsa; requestId repetida sin duplicar; venta parcial dejó retiro de 3 restantes. **POR VALIDAR:** carrera real de 2 clientes por última unidad (transacción atómica y rechazo secuencial probados), hook real de desconexión/reconexión (recarga/reopen probado), clics físicos UI. UI F4 nueva pestaña **Market** renderizada 1280×600 con OPEN SHOPS (unidades/precio/total/Buy1), MY SHOP (status/Open/Close/stock withdraw/Price+bag Deposit) y recibo. Limpieza: meta shops borrada, A job citizen, A cash2297/B1301 reconciliados, rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h072-player-shops-partial---real-two-client-last-unit-race-and-disconnect-hook-pending).
+- [x] **H07.3 — Mercancía restringida.** Configurar un recurso ficticio, receta y punto de venta clandestino. El comercio común rechaza ese artículo. Validar requisitos y registrar la venta; mercancía bajo custodia no puede venderse, intercambiarse ni consumirse. Completar el cruce policial en H08.5. — **Parcial 2026-12-16:** Economy gen23/24 + Inventory gen12/13 añaden `SaveRestrictedGood/RemoveRestrictedGood`, `PlaceClandestinePoint/RemoveClandestinePoint`, `ClandestineInfo/ClandestineSell` (meta `restricted_goods`, `clandestine_points:<map>`, `clandestine_sales`), entidad punto clandestino y panel work `clandestine`. Config vivo: rechazo item/job inexistente; configurados pistol ($120, requiere trader) y bread ($50); receta mano `Receta restringida` (water→pistol); punto `Punto Prueba`. Comercio común rechaza: `Sell`/`SellToBuyer`/`ShopDeposit`/`Purchase` → `restricted_goods`; `TradeItemSnapshot`/`ConsumeItem`/`Use` → `restricted_item`; `ShopDeposit` hizo rollback dejando pistol en bolsa. Custodia (bread movido a contenedor confiscado): `ClandestineSell` → `item_in_custody`, `Use`/`Trade` → `item_unavailable`, `Sell` → `restricted_goods`, `ConsumeItem` → `restricted_item`, cash sin cambio; bread restaurado. Venta clandestina: lejos → `no_clandestine_point`; cerca como citizen con pistol(trader) → `requirement_not_met` sin cargo; como trader pistol +120 (ledger267 `system:clandestine`) y bread +50 (ledger268), recibos con pointId/precio/total/cash/ledgerId, audit `economy.clandestineSale`, log 2 ventas; receta restringida fabricó pistol (water43→42, pistol1→2). **Corrección F4 (regla guardada en docs/UI.md):** retiradas TODAS las pestañas de juego añadidas (Collect, Sell, Pay, Trade, Contracts, Craft, Market); F4 vuelve a Jobs/Shop/Properties/Character/Help/Admin. Cada función se abre desde objeto/entidad en mundo (`PlayerUse` verificado para station/terminal/service/clandestine/node/buyer) o comandos de proximidad `/craft /pay /trade /contracts /market /collect /sell /clandestine /bank`; paneles work dedicados (`UI.OpenWorkPanel`) con `UI.State`/pushes. **POR VALIDAR:** cruce policial (H08.5), formularios admin UI para restringidos/puntos/terminales (acciones validadas), clics físicos en paneles y reinicio limpio. Limpieza: metas de prueba borradas, 5 entidades marcadoras eliminadas, job citizen, A cash2597/bank0 reconciliado, rev49, drafts0, pending0. Evidencia en [PILOT](docs/PILOT.md#live-check---2026-12-16-h073-restricted-merchandise-partial---police-cross-check-deferred-to-h085--f4entity-interaction-correction).
+
+## H08 · Policía, custodia y justicia
+
+- [ ] **H08.1 — Panel policial.** Consultar estado y abrir un caso con motivo, responsable y fecha. Crear búsqueda y orden con alcance y caducidad. Limitar inspección de inventario al contexto autorizado, registrar consulta y ocultar datos al expirar o perder la profesión. Un civil no puede consultar expedientes ajenos.
+- [ ] **H08.2 — Custodia ampliable.** Arrestar cerca con motivo, temporizador visible y confinamiento. Retener bolsa, bolsillo, equipo y contenido de mochilas aunque excedan la cuadrícula inicial. Persistir al reconectar; no evadir custodia cambiando de personaje según la regla de rol aprobada. Probar muerte, reinicio y liberación manual o automática.
+- [ ] **H08.3 — Devolución y fianza.** Al quedar libre, devolver lo que quepa y permitir reclamar el resto sin staff, solo al titular. Fianza con importe y confirmación: si coinciden pago, liberación y expiración, resolver una sola salida sin cobro improcedente. Probar fondos insuficientes y reintento.
+- [ ] **H08.4 — Multas, antecedentes y licencias.** Motivo y límites de multa, estado de cobro e historial. Emitir, consultar, vencer y revocar licencias de rol. Mostrar al afectado motivo y vigencia. Probar falta de fondos, repetición y revocación sin conexión. Una corrección queda registrada sin borrar el antecedente original.
+- [ ] **H08.5 — Caso integrado.** Dos jugadores y moderación reproducen mercancía restringida → orden válida → inspección → custodia → resolución → salida. Aprobar y documentar qué se devuelve y qué queda retenido según la regla del artículo. Conciliar cada instancia, pago y permiso; repetir con orden vencida y verificar el rechazo.
+
+## H09 · Servicios, comunicación y movilidad
+
+- [ ] **H09.1 — Paramédico.** Ofrecer curación a un personaje vivo, mostrar coste, confirmar servicio y aplicar salud hasta el máximo con un solo cobro. Rechazar objetivo sano, distante o fallecido sin cobrar. Muerte directa y reaparición, sin etapa de incapacitación.
+- [ ] **H09.2 — Hambre y sed.** Mostrar estado y bonificación de alimentos y bebidas. Consumir una unidad, aplicar efecto acotado y expirar sin acumularlo por reconexión. En cero, solo se pierde el incentivo: sin daño, muerte ni reducción de capacidades base. AFK se limita a un indicador.
+- [ ] **H09.3 — Chat, radio y privados.** Comprobar IC y `/me` dentro y fuera del radio, OOC global, mensajes privados solo entre interlocutores y radio limitada al canal autorizado. Verificar salida, cambio de empleo, desconexión y límites de frecuencia con un tercero que no deba recibir el mensaje.
+- [ ] **H09.4 — Vehículo y garaje.** Con un vehículo nativo compatible, configurar precio y puntos de entrega/retorno. Comprar, retirar, guardar y recuperar tras reinicio. Si el punto está ocupado o hay una instancia activa, no crear otra ni volver a cobrar. Comprobar limpieza y desconexión durante la entrega.
+- [ ] **H09.5 — Llaves y pasajeros.** Conceder y revocar acceso, cerrar y abrir, distinguir conductor y pasajero cuando haya asientos compatibles. Verificar que un pasajero no adquiere titularidad y que el permiso revocado no reaparece al recuperar el vehículo.
+
+## H10 · Aceptación de gameplay y balance
+
+- [ ] **H10.1 — Reglas semiserias.** Redactar y validar con Mapping Latam convivencia, confrontación, construcción, propiedad, actividad clandestina, facultades policiales, sanciones, apelaciones y resolución de incidencias. Publicar ayuda contextual en inglés por F1 y acciones de F4. Registrar aprobador y revisión.
+- [ ] **H10.2 — Cronómetro de 15 minutos.** Preparar cuenta nueva, otra persona y una propiedad disponible y asequible. Iniciar al entrar. Sin instrucciones externas, registrar minuto del primer ingreso por recolección, compra y gestión de objeto, adquisición y construcción, e interacción mediante pago, comercio o servicio. Las cuatro metas deben ocurrir antes o al minuto 15. Si falla una, corregir y repetir el recorrido completo con personaje nuevo.
+- [ ] **H10.3 — Economía y convivencia.** Medir ingresos activos frente a salario, tiempo para vivienda, costes de consumo y transporte, margen comercial, multas y penalización por muerte. Comparar dos sesiones con los valores propuestos. Registrar ajustes y aprobación; repetir H10.2 con la revisión candidata.
+- [ ] **H10.4 — Regresión cruzada.** Repetir la matriz del [plan §14](Plan_LifeRP_Mapping_Latam.md) en el candidato. Incluir muerte durante intercambio, arresto durante venta, vencimiento de alquiler con almacén lleno, cambio de trabajo con accesos abiertos y desconexión con receta pendiente. Registrar por caso versión, estado inicial, esperado, observado y evidencia.
+- [ ] **H10.5 — Aceptación visual.** Revisar cada vista de jugador y staff según el contrato de interfaz. Incluir HUD, voz, arresto, textos largos, catálogos voluminosos y acciones rechazadas. Vincular capturas por resolución y aprobación de diseño. Corregir y repetir los casos fallidos.
+
+## H11 · Operación, recuperación y capacidad
+
+H11.1–H11.3 pueden empezar al disponer de H01. Repetir las pruebas afectadas si cambia el esquema, el contenido o el candidato.
+
+- [ ] **H11.1 — Host reproducible.** Registrar CPU, RAM, disco, Windows, rama de GMod, tasa de tick real, mapa, addons y versiones. Configurar inicio automático, reinicio supervisado, acceso administrativo restringido, rotación de secretos y logs, retención de auditoría y alertas. Probar reinicio de Windows y caída del proceso sin ventana manual.
+- [ ] **H11.2 — Restauración cronometrada.** Programar snapshots consistentes con margen para RPO ≤15 min; verificar integridad, copia fuera del host y alerta ante fallo. En una instancia separada usar la [guía de operaciones](docs/OPERATIONS.md) y `tools/backup.py`. Medir desde la interrupción hasta conectar y jugar (≤60 min). Comparar última operación recuperada, personajes, efectivo, banco, inventario, custodia, propiedades, revisiones y operaciones pendientes según los dominios existentes. Repetir con el esquema final.
+- [ ] **H11.3 — Fallos y límites.** En pruebas, comprobar paquetes inválidos, alta frecuencia, desconexiones y permisos revocados: rechazo acotado, sin cambios de datos ni exposición de inventarios. Verificar límites globales de entidades y física, alertas, exportación sin secretos y recuperación de una operación pendiente tras caída.
+- [ ] **H11.4 — Línea base.** Medir en el mismo hardware y mapa servidor limpio, LifeRP por módulos y candidato con integraciones. Registrar trabajo por tick p50/p95/p99 y máximos, FPS cliente, SQLite, tráfico por jugador/acción, entidades, memoria, recolector, recargas, publicaciones y reintentos. Fijar antes de la sesión presupuestos adicionales según medición y documentar el método.
+- [ ] **H11.5 — 16 jugadores × 4 horas.** Mantener 16 clientes reales simultáneos durante cuatro horas continuas; registrar población y tiempos. Combinar construcción, comercio, policía, vehículos y publicaciones. Medir **tiempo de trabajo** del servidor, no intervalo entre ticks: p95 ≤ `1000 / tickrate` ms. Sin caídas, pérdidas, duplicados, errores Lua pendientes ni crecimiento sostenido de recursos retenidos. Adjuntar informe y repetir si no se cumple. Bots y ensayos parciales solo sirven de preparación.
+
+## H12 · Candidato y apertura de Mapping Latam
+
+- [ ] **H12.1 — Paquete privado.** Ejecutar `tools/package.ps1`, inspeccionar la carpeta y GMA si se genera. Verificar [procedencia](docs/PROVENANCE.md), licencia MIT, créditos, versiones y forma de instalación de `rp_chile`, CAMI, ULX/ULib y contenido autorizado. Excluir perfiles operativos, datos, credenciales, addons de desarrollo y dependencias de DarkRP.
+- [ ] **H12.2 — Instalación y actualización.** En Windows limpio instalar solo el paquete y dependencias documentadas, sin junction de desarrollo. Conectar cliente limpio y verificar modelos, mapa, permisos y flujo inicial. En otra copia actualizar desde el piloto con datos de prueba, comprobar migraciones y ensayar vuelta atrás con copia compatible. No importar partidas antiguas a producción.
+- [ ] **H12.3 — Manuales y versión.** Entregar guía de jugador, guía de staff por rol, capturas de configuración del mapa, recuperación y escalado de incidentes. Documentar versión, API, esquema, migraciones, ejemplo propio de extensión, limitaciones conocidas y cambios. Un operador distinto sigue la guía sin editar tablas.
+- [ ] **H12.4 — Decisión de apertura.** Presentar al propietario candidato exacto, revisión aprobada, evidencia H01–H11, incidencias y plan de reversión. Bloquean pérdida o duplicación, acceso indebido, flujo obligatorio roto, recuperación o carga fallidas y errores Lua pendientes. Si cambia el candidato, repetir los controles afectados.
+- [ ] **H12.5 — Primera sesión.** Mapping Latam autoriza y abre con base nueva, reglas y perfil de mapa aprobados. Verificar conexión, primer ingreso, construcción, persistencia al reconectar, salud y primera copia válida. Registrar versión desplegada, confirmación del equipo y resultado. Solo entonces marcar el proyecto terminado.
+
+## Alcance posterior y límites
+
+| Decisión | Alcance y motivo |
+| --- | --- |
+| Integrar en sistemas existentes | F1, F4, HUD y estilos en UI; posiciones en configuración; curación y AFK en jugadores; movimientos y propinas futuras en economía. Una función no obliga a crear un módulo. |
+| Delegar | CAMI + ULX/ULib administran privilegios y moderación general. Protection conserva la autoridad sobre props. Adaptadores CPPI o pasajeros externos solo si una integración aprobada los necesita. |
+| Retirar | Profesión Builder y exclusividad de construcción por trabajo. No retirar la construcción ni la protección de propiedad. |
+| Aplazar por falta de necesidad para la apertura | Publicación pública, Workshop dinámico, MariaDB, generación C#, recarga de Lua nueva en clientes, persistencia de munición/accesorios, kits iniciales, props persistentes, hipotecas, vehículos de terceros y migración del servidor anterior. |
+| Aplazar por alcance de juego | Votaciones, sonidos e indicador de escritura, gestos, hobo, propinas, sueño, cámara de muerte, escalado, eventos ambientales, avisos remotos, personalización o borrado de personaje, taquilla policial compartida y fugas. No son criterios de cierre. |
+
+Una nueva petición se incorpora con ID, dependencia, regla y prueba de salida. Si cambia una decisión, anotar qué objetivos y evidencias deben revisarse. Evitar listas duplicadas de pendientes.
+
+## Bitácora de continuidad
+
+Añadir una fila por objetivo trabajado. Usar referencias sin datos personales ni secretos. Para motor: incluir mapa, revisión, versión, número de clientes, método de entrada y extracto de consola o capturas. Una llamada directa a un callback no acredita un gesto físico.
+
+| Fecha | ID y estado | Resultado y evidencia | Bloqueo o siguiente paso |
+| --- | --- | --- | --- |
+| 2026-12-16 | Plan definido | Revisión documental y decisiones de producto. Historial del roadmap anterior disponible en Git, revisión `3a71f96`. | H01.1: comprobar ambos MCP y registrar arranque limpio. |
+| 2026-12-16 | H01.1 hecho | `rp_chile`, `0.1.0`, API 1, revisión 7, rama `main` `3a71f96`, tickrate ~66.67, 1 cliente. MCP servidor: `GetHealth` ok, 11 módulos running, CAMI activo, 15 privilegios concedidos al administrador; sin `liferp_*` MCP ni `console.log`. MCP cliente: F1/F2/F4 abiertos, personaje `PilotH011` creado (500) y seleccionado; Shop compra pan con clic OS real: 540→515, un débito de 25 en libro y una entrega; `/inventory` por `RunConsoleCommand("say","/inventory")` mostró bolsa 6x4 (pan 1/24), bolsillo 4x2 y Pocket equipado; `retry` reconectó y conservó pan, Pocket y saldo (con un salario +40 posterior); `SummerTYT` reconectó con saldo 1929 y 10 objetos idénticos. `tools/test.ps1`: 33 archivos, chat aislado y SQLite OK. | Sin bloqueo para H01.1. Fallos observados para H01.4/H02.2: F4 recrea el panel al pulsar en vez de cerrarlo; `os_key y` no abrió chat; ciclo de salario observado ~135–250 s frente a 600 s documentados. | 
+| 2026-12-16 | H07.3 parcial + corrección F4→entidades | Economy gen23/24 + Inventory gen12/13: mercancía restringida configurable (`restricted_goods`), puntos clandestinos, venta clandestina con requisitos/ledger/recibo/audit/log; comercio común (`Sell/SellToBuyer/ShopDeposit/Purchase`) rechaza `restricted_goods`; `TradeItemSnapshot/ConsumeItem/Use` rechazan `restricted_item`; custodia rechaza venta/intercambio/uso/consumo (`item_in_custody`/`item_unavailable`, sin cambios). Vivo pistol/bread, receta restringida, punto Prueba: lejos no_point, citizen requirement_not_met, trader +120 y +50 con ledger267/268 y audit; receta fabricó pistol. **F4 restaurado a Jobs/Shop/Properties/Character/Help/Admin** (quitadas Collect/Sell/Pay/Trade/Contracts/Craft/Market); todas abren work panel desde entidades (`PlayerUse` verificado clandestine/pay/craft/collect/sell) o comandos de proximidad; regla escrita en docs/UI.md. Metas/entidades prueba limpiadas, job citizen, A cash2597 reconciliado, rev49, drafts0, pending0. `tools/test.ps1` OK. | Falta cruce policial H08.5, formularios admin UI de restringidos/terminales y clics físicos/reinicio. Siguiente H08.1. |
+| 2026-12-16 | H07.2 parcial (POR VALIDAR carrera real 2 clientes, hook desconexión real y clics físicos UI) | Economy gen18-22: tiendas jugador persistentes con job trader, depósito HoldItem con precio, set price, open/close, withdraw, compra atómica con entrega DeliverHeldItem al comprador, cargo/abono/ledger/recibo/audit; venta parcial reduce snapshot; cierre en recarga preservando stock; hook disconnect en fuente. Vivo: A trader stock water x3 precio10→15 abrió; B compró1 total15 (B-15/A+15 ledger260) y resto2 total30; venta 2 por14 con entrega +2 water a B, +14 A, -14 B, stock3; última unidad compra1 total20 y segundo intento `out_of_stock` sin cargo; stock x5 cerrado en recarga Economy gen20 preservado mismo id, reopen y withdraw devolvió x5 a bolsa; venta parcial retiró 3 restantes; duplicado requestId sin duplicar. UI Market (OPEN SHOPS/MY SHOP/Buy1/Deposit/Remove/recibo) renderizada 1280×600. Meta shops borrada, A citizen, A2297/B1301 reconciliados, rev49, drafts0, pending0. `tools/test.ps1` OK. | Falta carrera real 2 clientes, desconexión real y clics físicos. Siguiente H07.3. |
+| 2026-12-16 | H07.1 parcial (POR VALIDAR editor admin UI, claim exitoso tras liberar espacio, clics físicos y reinicio limpio) | Inventory gen11: CountItem/ConsumeItem/DeliverCrafted. Economy gen16/17: estaciones/recetas/sesiones persistentes y APIs RecipeList/SaveRecipe/RemoveRecipe/PlaceCraftStation/RemoveCraftStation/CraftStart/CraftStatus/CraftClaim. Vivo: rechazos invalid_ingredients/results/station/requirement; estación Workbench y receta Water to Bread; start consumió water 51→50 remaining8; salida ›rango pausó remaining3; cambio de receta a medkit + reload Economy mantuvo snapshot Water to Bread/remaining3; al volver entregó bread 0→1 y borró sesión; receta Claim Test medkit x100 sin espacio dejó sesión claimable, dos CraftClaim dieron inventory_full sin duplicar ni perder. UI pestaña Craft (RECIPES/ACTIVE CRAFT/progreso/Claim) renderizada 1280×600. Meta craft_* limpiada, estación eliminada, cash2178 reconciliado, rev49, drafts0, pending0. `tools/test.ps1` OK. | Falta editor admin UI, claim exitoso y clics físicos/reinicio real. Siguiente H07.2. |
+| 2026-12-16 | H06.5 parcial (POR VALIDAR deliver con 2 online, hook sell, clics físicos UI y reinicio limpio real) | Economy gen13-15: contratos persistidos con escrow, condiciones collect/sell/deliver, plazo, destinatario opcional, aceptación única, cancelación solo creador antes de aceptar, vencimiento con refund al creador sin pagar ejecutor, liquidación automática única y audit. Vivo: crear 50 reserva ledger escrow, cancelar refund único (dup sin doble), nueva request contract_closed; expiración abierta 40 tras recarga Economy en deadline → expired/refund único/executorPaid false/audit; aceptar B contrato collect 30 (A reserva), segundo accept contract_taken, cancel accepted cannot_cancel; B recolecta bread → settle automático +30 a B ledger252 Completed auditSettled, finish dup sin doble pago; expiración aceptada 25 tras recarga → refund A +25, B sin pago; Reconcile balanced tras repago. UI Contracts renderizada 1280×600 con formulario y lista/acciones. Meta test borrada, nodo eliminado, rev49, drafts0, pending0. `tools/test.ps1` OK. | Falta deliver 2 online, sell hook vivo, clics físicos y reinicio real. Siguiente H07.1. |
+| 2026-12-16 | H06.4 parcial (POR VALIDAR flujo 2 personajes online, fallos remotos/bolsa llena y clics físicos UI) | Inventory gen10: TradeItemSnapshot/DeliverHeldItem con ownership/op_id/capacidad/id preservado; vivo item ajeno item_not_found, roundtrip preservó dueño/id, id duplicado item_exists. Economy gen12: trade sessions con revisions/aceptaciones, revalidación identidad/distancia/muerte/arresto/fondos/objetos comprometidos, liquidación atómica cash+items con ledger/recibo/idempotencia, hooks disconnect/death cancelan; vivo trades inexistentes trade_not_found, bot sin personaje target_no_character. UI pestaña Trade (START A TRADE/HOW IT WORKS y tablero ofertas/accept/confirm/cancel/recibo) renderizada 1280×600. Bot expulsado, bread B restaurado, A cash2058/B1260 reconciliados, rev49, drafts0, pending0. `tools/test.ps1` OK. | Falta flujo 2 online, condiciones de fallo y clics físicos. Siguiente H06.5. |
+| 2026-12-16 | H06.3 parcial (POR VALIDAR flujo 2 personajes online, recibos ambos clientes y clics físicos UI) | Economy gen10/11: DirectPayment, PayTargets/PayQuote/PayConfirm/PayCancel, rango directo 160, quotes 30s con binding identidad/fondos/distancia, idempotencia directPayment, push paymentReceipt a ambos. Vivo: DirectPayment cash A→B 50 (A2428→2378, B1260→1310 ledger208 recibo con from/to/saldos), duplicado sin doble efecto, same_account, insufficient_funds/insufficient_bank_funds sin cambios; origen bank vía terminal temporal (A bank30→20, B cash1310→1320 ledger210) y reversa 60 restauró A2428/B1260, Reconcile balanced. Bot sin personaje target_no_character; quote inexistente quote_not_found. UI pestaña Pay con NEARBY PLAYERS/NEW PAYMENT/Confirm-Cancel/PAYMENT RECEIPT; render 1280×600. Terminal limpiado, bank0, balances restaurados, rev49, drafts0, pending0. `tools/test.ps1` OK. | Falta quote/confirm/cancel/expiry con 2 online y clics físicos. Siguiente H06.4. |
+| 2026-12-16 | H06.2 parcial + UI banco en terminal | Economy gen8: penalización al morir sobre cash con config percent/rounding/min/max validada, hook PlayerDeath idempotente por DeathTime, API Compute/Quote/Apply. Vivo: fórmulas 10%→236, 0%→0, floor/nearest/ceil 34/35/35, max300 capped, min10, clamp5; rev47 evento h062_evt_1 cobró 100 una vez (cash2358→2258, bank50 intacto, ledger201, audit) y repetido no duplicó; arresto `skipped:arrested` sin cargo/ledger; rev48 0% `skipped:zero` sin cargo. Rev49 activa (rev46). **Corrección UI:** panel bancario quitado del F4; terminal físico `prop_dynamic` persistido en `bank_terminals:<map>`, admin place/remove, PlayerUse y /bank abren `UI.OpenBank`, distancia `not_at_bank` fuera de rango, frame se cierra al alejarse; probado terminal Banco Central, depósito/retiro 50 con terminalId/label, ledger205/206, balances 2388/0 reconciliados; terminal eliminado. `tools/test.ps1` OK. | Falta muerte física real, reinicio limpio y clics físicos del teclado ATM. Siguiente H06.3. |
+| 2026-12-16 | H06.1 parcial (POR VALIDAR reinicio real, clic físico Deposit/Withdraw y cambio personaje UI) | Economy gen5: columna `bank` idempotente, `balance`=cash; APIs GetBalances/Deposit/Withdraw/BankHistory/Reconcile + acciones y recibos con contraparte/ledgerId/cash/bank. Upgrade al recargar preservó A 2368 y B 1260 como cash, bank0. Depósito 100 → 2268/100 ledger195; duplicado no duplica; 999999 insufficient_funds; 0 invalid_amount; requestId reusada en withdraw request_conflict; B intacto. Depósito 50 → 2218/150; retiro 40 → 2258/110 ledger197; duplicado no duplica; sobregiro insufficient_bank_funds; historial 3 entradas reconciliadas con contraparte/importe/saldos; Reconcile balanced A y B. Rollback con trigger abortando ledger dejó balances/requests/ledger intactos. UI Character con Cash/Bank/Total, botones y línea RECONCILED; HUD cash. Retiro final 110 → cash2368/bank0 balanced; rev46, drafts0, pending0. `tools/test.ps1` OK. | Falta reinicio limpio real, clic físico de botones y cambio de personaje UI. Siguiente H06.2. |
+| 2026-12-16 | H05.6 parcial (POR VALIDAR reinicio limpio real, cambio titular otra cuenta real y UI física Rent/Withdraw) | Properties gen7/8 + Inventory gen9: renta prepagada con coste/plazo/vencimiento, timer de expiración sin deuda; almacén por instancia con depositante y devolución idempotente a recovery; venta/release liberan almacén y rental. Vivo: renta grupo 2 puertas -100, requestId sin doble cargo; vencimiento con bread devolvió item a recovery una vez, balance sin débito extra, audit rentalExpired/storageReturned; dos depositantes (char A/B) con StorageList=2, bolsa A 24/24 celdas, Sell acreditó 60 y devolvió ambos breads a recovery de cada uno, meta limpia; nueva renta storage0; recarga en caliente de Properties con rental expirado persistido devolvió item una vez. UI Properties con Rent y quote de renta. Limpieza: claves/filas prueba 0, rev46 (4 jobs), drafts0, pending0; breads de prueba en recovery. `tools/test.ps1` OK. | Falta reinicio limpio real, cambio de titular a otra cuenta real y clic físico Rent/Withdraw. Siguiente H06.1. |
+| 2026-12-16 | H05.5 parcial + compatibilidad bots (fuente) | Properties gen5/Economy gen4: Quote/Purchase/Sell por grupo de puertas con pago único desde personaje activo y titularidad por cuenta; requestId idempotente; segundo intento `already_owned` sin cargo. Lock grupal; grant/revoke de acceso a bot vía Core.Request (acción UI) actualizan ambas puertas y AccessAllowed; grant al dueño rechazado. Job temporal guard055 con accesses: AccessAllowed true como guard055 y false como citizen; revertido a rev42 activa (4 jobs). Venta borra filas del grupo, acredita 180 (60%), audita `properties.sell` con keys/price/recipient; duplicado sin doble crédito; recompra limpia access=[] y locked=1 (acceso del bot invalidado). Panel Properties con quote/resale/recipient y botones Quote/Sell/Grant/Revoke. `players.lua isPersistable` permite bots con SteamID64 numérico (POR VALIDAR reinicio para crear personajes). Limpieza: zonas/filas de prueba 0, bot expulsado, rev42, drafts0, pending0. `tools/test.ps1` OK. | Falta bot con personaje tras reinicio, 2º comprador real simultáneo, clics físicos UI y pago desde otro personaje activo. Siguiente H05.6. |
+| 2026-12-16 | H05.4 parcial (POR VALIDAR no-restauración tras reinicio y hooks reales de desconexión con 2ª cuenta) | Protection gen5: límites por jugador/global (aplican también staff), gracia configurable, `ScheduleCleanup/CancelPendingCleanup`, `Inspect`, acciones admin inspect/cleanup. Vivo rev38 max2/global3: tercer spawn pre-check false y entidad forzada no reclamada/eliminada (Count2, sin sobras). Rev39 max5/global3: 3 reclamados; 4º pre-check false, entidad forzada eliminada, solo 3 entidades. Gracia: schedule10 + cancel → prop conservado; schedule2 + espera → Count0/Global0, entidad borrada, audit `protection.disconnectCleanup` removed1 system. Core.Request cliente: inspect tracked1/limit5/globalLimit3/grace2; cleanup removed1 audit `protection.cleanup`; steamid ajeno removed0 intacto. Schema fuente con max_props_global/disconnect_grace_seconds. Revertido a rev37 como rev40 activa (4 jobs, max40, fallback global200/grace120), 0 props/drafts/pending. `tools/test.ps1` OK. | Falta reinicio real sin restauración y hooks reales de disconnect/reconnect con 2ª cuenta. Siguiente H05.5. |
+| 2026-12-16 | H05.3 parcial (POR VALIDAR hooks físicos con cuenta no-staff/bypass y movimiento transfronterizo real) | Protection gen4 con regla común por zonas activas: exterior libre, exclusión protegida, propiedad solo titular/autorizado por filas `liferp_properties` de puertas enlazadas. Vivo: exterior OK; exclusión denegada; propiedad sin dueño/ajena denegada; dueño y autorizado permitidos; jobs police y trader iguales (exterior OK, propiedad ajena no); arresto deniega y PlayerSpawnProp hook false; liberado OK. Tools: spawner/paint/remover true, duplicator/undo false, physgun true. Hooks: spawn/aim, claim zona+max_props, CanTool whitelist+propiedad+zona, physgun/gravgun pickups y drops con restauración de origen, daño en zonas/props ajenos. Prop real reclamado Count1 y Cleanup removed1→Count0. Fixtures borrados (0 zonas, 0 props, property row 0, citizen, no arrestado), rev37, drafts0, pending0. `tools/test.ps1` OK. | Falta probar hooks reales con jugador no-staff (requiere 2ª cuenta o bypass retirado): mover/dañar/duplicar/deshacer y cruzar límites físicamente. Siguiente H05.4. |
+| 2026-12-16 | H05.2 parcial (POR VALIDAR cambio de mapa/reinicio real y refresco automático panel) | Properties gen4: zonas activas/borrador por mapa en `liferp_meta`; acciones `zones.*` con `draftAdd/Update/Remove/Discard/Preview/Publish/SetPreview`. Vivo: property con puerta + exclusión spawn publicadas (2, audit); rechazos tamaño/coords/puerta/rol; solapamiento en preview error y publish `invalid_zones` conservando 2 activas y borrador; descarte conserva activas; update solo en borrador y publish reemplaza a “Inmueble Actualizado”; remover + publicar deja 1 activa; límites 200/±16384/16..8192/64. Aislamiento `other_map` OK y limpiado. Panel admin Spatial Zones renderizado 1280×600 (formulario/lists/límites) y preview mundial wireframe verde activo. Claves de prueba borradas (0 activas/borradores, preview off); rev37, drafts0, pending0. `tools/test.ps1` OK. | Falta verificar cambio de mapa y reinicio reales; refresco automático de lista del panel. Siguiente H05.3. |
+| 2026-12-16 | H05.1 parcial (POR VALIDAR reinicio ConfigSchema/Players/admin_forms y construcción no-admin) | `config_schema.lua` sin builder por defecto ni `sandbox.build` como capacidad de job; `admin_forms.lua` sin opción; test puro ampliado. Regla común de construcción en `players.lua` (activo vivo no arrestado) y `protection.lua` gen3. Vivo: fixture builder en conectado + offline; preview 2 afectados (1/1), 36 revisiones históricas; draft sin reasignar rechazado por Jobs; `reassignRetired` movió ambos a citizen y actualizó NW/estado/HUD; `retireBuilderDraft` creó draft 4 jobs; publicado rev37 activa, `Assign builder` → `job_not_found`, 0 builder chars/drafts/pending; rev36 superseded conserva payload con builder, historial intacto. Auditoría `jobs.reassign`, `jobs.builderDraft`, `config.publish`. `tools/test.ps1` OK. | Falta validar en vivo tras reinicio: rechazo schema `sandbox.build`, catálogo default, loadout común no-admin, pestaña Retire Builder renderizada y construcción con no-admin/2º cliente. Siguiente H05.2. |
+| 2026-12-16 | H04.4 parcial (POR VALIDAR recibo tras fix formato, clics físicos form admin, concurrencia y reinicio) | Economy gen3: compradores en `liferp_meta` con bienes aceptados/precio, `buyerPlace/Remove` auditados, `sellToBuyer` y `economy_first_income`. Vivo: venta parcial 1/4 bread a $30 → +30 y stack3; requestId repetida no duplicó; vender resto → +90 y stack borrado; ledger `Buyer:Comprador Prueba:bread` 30/90; `too_far` e `item_not_accepted`. Primera venta 16s tras recolección → `minutes=0.2667`, audit `economy.firstIncome`, sin salarios. Clic físico Sell 1 acreditó +30 y mostró recibo (balance 2868); formato de moneda corregido en fuente después. Ciclo con otra plantilla sin reinicio: `Comprador Agua` $20 + nodo water creados en runtime vía Core.Request; recolectar+vender +20 (balance 2888), Economy gen3 sin reload. Panel Buyers renderizado con lista de bienes; pestaña Sell con distancias/rumbo y recibo. Compradores/nodos de prueba eliminados y meta limpiada; rev36, drafts0, pending0. `tools/test.ps1` 35 Lua OK. | Falta captura de recibo tras corrección de formato, clics físicos Place/Remove del formulario admin, concurrencia y persistencia tras reinicio real. Siguiente H05.1. |
+| 2026-12-16 | H04.3 parcial (POR VALIDAR disputa 2º cliente real, reinicio y clics físicos Place/Remove) | Economía gen2 + `liferp_meta`: nodos con item/cantidad/duración/reposición; `admin.collectionPlace/Remove` auditados; `collection.start/finish/cancel/list`. Vivo: `too_far`, `not_ready`, `resource_depleted` con `readyAt/secondsRemaining`, `CanDeliver` dry-run OK/`inventory_full` sin mutar, reposición a stock completo; finish idempotente (misma request no duplica, otra request `no_active_collection`) y transacción atómica de stock+entrega. UI física 1280×600: tab Collect, clic físico inició progreso 30s+barra, Cancel físico canceló sin entregar, clic físico en nodo 2s añadió +1 bread (11 total) y mostró próxima reposición; panel admin Resources con formulario/lista. Nodos eliminados, meta limpia; rev36, drafts0, pending0. `tools/test.ps1` 35 Lua OK. | Falta disputa simultánea de 2 clientes reales por última unidad, reposición tras reinicio real y clic físico Place/Remove. Siguiente H04.4. |
+| 2026-12-16 | H04.2 parcial (POR VALIDAR 2º cliente real, HUD AFK y reinicio Players) | `Jobs.Assign`: requisitos vía `Inventory.HasItems` (`h042_water` → `missing_requirements`, trabajo intacto); herramientas del job aplicadas/retiradas al cambiar (`gmod_tool`+`weapon_physgun` en `h042_slot`, `gmod_tool` en `h042_other`, ninguna en `citizen`); acceso por puerta derivado de `job.accesses` (true slot, false other/citizen); cupo comprobado y actualizado en `Storage.Transaction` (`job_full` con cupo ocupado por otro personaje; luego entra); jugador forzado AFK cobró salario (idle no omite) con siguiente ciclo pagando solo 80 (`Salary:h042_slot`, 1 ledger por request) sin doble pago; `idle` en estados y HUD `AFK` en fuente. Bot real creado con `bot` no pudo tener personaje (`isPersistable` rechaza bots) y fue expulsado. Rev 34/35 de prueba revertidas a rev33 como rev36; 5 jobs, doors vacío, 0 drafts/pending/propiedad temporal. `tools/test.ps1` 35 Lua OK. | Falta contención simultánea de 2 clientes Steam reales, HUD AFK tras reconectar y carga de cambios de `Players` tras reinicio. Siguiente H04.3. |
+| 2026-12-16 | H04.1 parcial (POR VALIDAR reinicio validación viva + UI) | `config_schema.lua` extendido con job `enabled/requirements/reward_items/map_points/tools/accesses`; nuevo `tests/job_templates.lua` puro (tools/test.py 35 Lua) valida plantilla combinada, enabled legacy, referencias inexistentes por campo/motivo. Jobs relanzado gen207 con rechazo `job_disabled`. Vivo: rev32 publicó `h041_dup` (enabled, max2, capabilities 2, requirements bread, rewards bread+medkit, map_points spawn, tools spawner+physgun, access door_key_h041_test) y `h041_off` disabled + door override; campos persistidos; Assign a dup OK, a off `job_disabled`, vuelta citizen; revert a rev30 como rev33 restauró 5 jobs/doors vacío/0 drafts/pending0. UI `admin_forms.lua`: listas dinámicas, enabled, botón Duplicate selected, validación con motivo; menú filtra desactivados. | ConfigSchema no recargable: srcds activo aún no rechaza referencias nuevas en vivo; formularios requieren reconexión/prueba UI. Siguiente H04.2 (necesita 2º jugador para cupo). |
+| 2026-12-16 | H03.2 parcial (POR VALIDAR reinicio History.changes + UI error typing) | Dos editores desde rev28: A (player) y B (`Core.Console`) guardaron borradores base28; A publicó rev29 (motd A), borrador B preservado con su payload; B con expected28 → `revision_conflict` "Another administrator published…", con expected29 → "draft based on an older revision"; revert a rev28 como rev30 restauró payload, 1 activa. Listener de Config simulado falló → `apply_failed`, rev30 activa/payload idéntico, rev31 `failed`, 1 sola activa; draft/listener limpiados. Panel cliente recargado: `Draft vs active revision` visible ("No differences from active revision 30."), activePayload separado, errores de servidor a Admin.invalid con etiquetas por campo, draft obsoleto cargado con aviso; `server/config.lua` History devuelve `changes` (key/label/category/from/to/apply). Config no recargable → History.changes y etiquetas de error requieren reinicio/prueba de tecleo inválido. `tools/test.ps1` OK. Rev activa30, 31 failed, drafts0. | Pendiente validar History diff tras reinicio y error por campo en UI real. Siguiente H04.1. |
+| 2026-12-16 | H03.5 hecho | `admin.report` (Admin gen2) + botón Export diagnostics report en Maintenance presente en árbol VGUI. Informe por red a `data/liferp/diagnostics_h035.json` (3929 B): versión0.1.0/API1/protocol1/ready/rev28, 11 módulos con versión/generación/estado/reloadable/protected, revisiones 1 activa/27 superseded, operaciones agrupadas pending0/transit0/world0 y errores agrupados saneados, updatePaths immediate,nextCycle,supportedReload,reconnect,restart, protected `Config,Storage`, reloadable 8 módulos; sin SteamID/nombres/auditoría privada/secretos. `admin.reload` Storage/Config → `protected_module` sin cambiar gen y 2 auditorías module.reload fallidas; `protocol=99` inyectado en Jobs (restaurado hash) → `reload_protocol_mismatch`, gen206/status running/recursos3 intactos. `tools/test.ps1` OK. | Clic físico del botón de informe no ejecutado (acción de red + botón renderizado probados). Siguiente H03.2. |
+| 2026-12-16 | H03.4 parcial (servidor vivo; UI física/pendiente) | Inventory gen6 con `admin.repairSearch/Preview/Commit`. Búsquedas personaje/instancia/operación OK; preview item recovery→bolsa (4,3) con efecto/ubicación/token/historial sin mutar; motivo inválido `invalid_reason` sin cambio; commit `h034_commit_001` movió `item_h034_test` a bolsa, 1 auditoría `inventory.repair` con motivo y 1 request; repetir request id devolvió igual sin nueva reparación/auditoría. Operación pendiente `h034_op_test` reconciliada con 1 entidad (527), op done, 1 auditoría con motivo, idempotente. Estado cambiado tras preview (`Inventory.Recover` externo) → `state_changed` sin auditoría y nuevo preview `canRepair=false`. UI Maintenance muestra sección "Repair without SQL" a 1280×600 con `admin_panel.lua` recargado. Artefactos borrados; pending0/transit0/world0/entities0; totales originales; 2 auditorías repair; rev28. `tools/test.ps1` OK. | Pendiente: entrada física de campos/botones del nuevo formulario y capturas 720p/1080p. Siguiente H03.5. |
+| 2026-12-16 | H03.3 parcial (POR VALIDAR reinicio versión/tipo); H03.1 bloqueado | Vivo rev26: exportar→modificar motd→SaveDraft importado base26→publicar rev27→revertir rev26 como rev28; saldo 2238 e inventario idénticos. Rechazos sin cambiar rev28/payload: `offers[1].item_id` desconocido, `jobs[1].max=501`, quitar `citizen` ocupado por 2 (campo jobs "still has 2 occupied character(s)"); quitar bread+offer con 6 instancias creó borrador y se descartó (instancias intactas). `jobs="notatable"` rechazado con error Lua interno viejo; corregido `validateJobs` en fuente. Export envuelto `{schemaVersion,payload}`; `Service.SaveDraft` importado rechaza `invalid_version`/`invalid_payload`; **ambos cambios de Config/ConfigSchema requieren reinicio limpio** para validar en srcds activo. H03.1: addons servidor sin ULX/ULib (`cami`, `liferp_dev`, `rp_chile`), un solo Steam account → **BLOQUEADO**. `tools/test.ps1` OK; rev activa 28, sin draft. | H03.3 pendiente validar en reinicio mensaje de tipo y guarda versión; H03.1 bloqueado ULX/ULib + cuentas. Siguiente H03.4. |
+| 2026-12-16 | H02.6 parcial (1 cliente; falta vacío literal + clic Derma fallo) | Vivo `rp_chile`, rev26, 1 cliente. 100+100 reloads Jobs OK gen1→201; hooks64/actions41/commands15/pushes/módulos estables; Jobs recursos3; memoria reposo 4420 KB vs base4391 KB. Op pendiente `h026_pending_test_001` → reload Inventory `module_busy` gen5/18 recursos intacto; fila borrada. ctx viejo gen201 `IsCurrent()=false`, timer `LifeRP.Jobs.201.timer.1`→`202...`; guard en ctx.Timer. Fallo controlado en `Jobs.start` (backup/restore SHA-256 igual): `reload_failed_rolled_back`, running/5 jobs/Citizen/resources3/actions41/commands15, diagnósticos `start_failed`/`reload_start_failed`/`reload_rolled_back`; reload posterior gen206. Recarga exitosa → push `core.module_reloaded` y exactamente 1 notificación `Module Jobs reloaded (generation 206).`; quitada notificación duplicada en callback del panel Admin (`client/admin_panel.lua`). `tools/test.ps1` OK (34 Lua, chat, grid/capacity, storage failures, SQLite). | Parcial: 200 recargas con cliente conectado (no servidor vacío) y aviso error panel validado por código/servidor, no clic Derma. Siguiente H02.7 bloqueado por 2º cliente; avanzar H03 u otros ejecutables. |
+| 2026-12-16 | H02.5 parcial (gate Sandbox vivo pendiente) | Nuevo `tools/test_storage.py` en test.ps1: base no disponible (`database_error`, Ready false, `storage_unavailable`, sentinel intacto), esquema futuro (`unsupported_schema`, sin cambios), historial no secuencial (`invalid_schema_history`), migración fallida (rollback deja solo `liferp_schema` vacío, sin regenerar), escritura/COMMIT fallidos (rollback y siguientes escrituras OK). **Fix `storage.lua`:** `rollback()` conservaba diagnóstico perdido (`lastError`). Vivo rev24/25: retirar `h025_test_def` preservó `item_h025_test` en recovery (`Unknown item` + descripción accionable), `admin.returnItem` lo devolvió a bolsa (4,3) y auditó `inventory.return` actor/target/details `{ok:true}`; `test_fail_adapter` devolvió `equip_failed` accionable, `item_h025_fail` preservado en attached (4,0), sin arma/request; artefactos borrados, config revertida a defaults rev26, totales restaurados. `tools/test.ps1`: 34 Lua + chat + grid/capacity + storage failures + SQLite OK. | Pendiente solo bloquear Sandbox libre a nivel motor en vivo sin tumbar el único srcds. Siguiente H02.6. |
+| 2026-12-16 | H02.4 parcial (BLOQUEADO arresto/2º cliente) | Vivo SQLite `SummerTYT`, Inventory gen4, rev final 23. Muerte directa: 13 filas no-pocket → 13 objetos/entidades mundo únicas, pocket equipado, sin contenedor adjunto, totales pan9/medkit5/pistol2/crowbar1/backpack1/pocket1; respawn en spawn, sin loadout equipado retenido; recuperados los 13. Pistola en `transit`+`pending` sobrevivió muerte (world12, pending1) y `Reconcile()` ×2 → una entidad 527, op done, rev15. Límite mundo rev20 max16 con 10 dummies: 6 mundo +7 recovery; hallado contenedor adjunto vacío huérfano por mochila equipada a recovery; corregido `DropAll` y retesteado con límite lleno (16 dummies): 13 recovery, sin contenedor `att_…`, pocket equipado, totales conservados. Dummies eliminados, config revertida rev23 max256, todo recuperado. `retry` y cambio `PilotH011`↔`SummerTYT` sin cruzar saldos/objetos/custodia (no hubo arresto). `tools/test.ps1` OK. | **BLOQUEADO**: arrestar durante compra y cruce de custodia requieren segundo cliente/policía. Siguiente ejecutable H02.5 en copia aislada. |
+| 2026-12-16 | H02.3 parcial (BLOQUEADO 2º cliente) | Vivo 1 cliente `SummerTYT`, Inventory gen3. Pocket: `prop_physics` excluida → `entity_not_pocketable`, entidad intacta, 0 items; pan mundo `item_c5fd…` → `PocketStore` lo pasó a pocket (entidad eliminada tras tick, sin huérfana), `PocketDrop` lo devolvió a mundo y `PickupWorld` a bolsa. Inyección de fallo drop en `transit`+`pending` reconciliada ×2: una entidad (527), una ubicación world, op done, 2ª pasada sin cambios; fallo pickup reconciliado ×2: una fila en bolsa, op done, rev13. Mapa simulado (`world_map='rp_other_map'`) → Reconcile movió a recovery y removió entidad 545; tras tick 0 entidades; `Recover` devolvió a `PilotH011` bolsa. Final pending=0, transit=0, 0 entidades mundo. | **BLOQUEADO**: falta segundo cliente Steam para disputa de misma instancia y arresto; pendiente desconexión física en traslado y `changelevel` real. Siguiente ejecutable H02.4 (muerte/límite mundo/reconexión) y H02.5. |
+| 2026-12-16 | H02.2 hecho | Vivo SQLite, `SummerTYT`. Compra pan id `h022_buy_001` x2: saldo 2253→2228, pan 7→8, 1 libro/1 request; venta pan qty1 `h022_sell_001` ×2: +4 (2249→2253), pan 8→7, 1 libro; salario 83 filas/83 request ids distintos, replay `duplicate=true` sin cambio. Precio pan rev13 `$30` con shop abierto: compra `h022_price_001` cobró 30 (saldo 2228→2198, pan 8→9); etiqueta seguía en `$25`, corregido `Config.OnChange`→`UI.Refresh` en `client/ui.lua`, UI gen3; rev18 mostró `$30` y rev19 `$25`. Fondos insuficientes `h022_funds_001` (backpack 999999) → `insufficient_funds` sin débito. Capacidad: qty100 `h022_full_002` reveló `UNIQUE constraint` por filas sin x/y en `deliverItemTx`; corregido y Inventory gen3; `h022_full_003` → `inventory_full` con estado idéntico; qty2 `h022_qty2_001` entregó 2 medkits en celdas distintas, débito 120 único. `tools/test.ps1` OK (34 Lua). Rev activa 19, ofertas por defecto. | H02.2 cerrado. Siguiente H02.3; requiere segundo cliente para competencia. |
+| 2026-12-16 | H02.1 hecho | `rp_chile`, `0.1.0`, `SummerTYT`, SQLite. Vivo: split pan 5→3+2 (suma 8), Stack 2→5 (suma 8), giro crowbar a `2×1 rotated=1` rev31, rechazos `grid_full` por límite/solape sin mutar; transferencia bolsa→pocket→attached→bolsa (rev 19/20/21, suma 8); retirada mochila llena: reproducido defecto de mutación parcial pese a `inventory_full`, corregido `server/inventory.lua` con plan+transacción atómica y módulo Inventory recargado gen2; rechazo dejó estado idéntico y éxito movió crowbar+pan+mochila a bolsa (totales 8/1/2); reducción `pocket_cols` 4→2 (rev11) movió pan a recovery (grid7+recovery1=8), revertida rev12 y `Recover` devolvió a bolsa (grid8). `tools/test.ps1` OK (34 Lua, grid/capacity, SQLite). | H02.1 cerrado. Siguiente H02.2. |
+| 2026-12-16 | H02.1 parcial (pruebas puras) | Nuevo `gamemodes/liferp/tests/grid_capacity.lua` cargado por `tools/test.py`: cubre límites/out_of_bounds, solape en bordes, exclusión del propio id, `FindFreeRotated` con y sin giro, división de pila conservando suma y rechazo sin celda, transferencia bolsa/bolsillo/mochila con suma conservada, retirada de mochila todo-o-nada sin mutar en fallo, y `Grid.Overflowing` al reducir capacidad con retenidos+recuperados = total. `tools/test.ps1` → 34 Lua, chat aislado, grid/capacity y SQLite OK. | **Pendiente validación en vivo SQLite** de apilar/dividir/girar/transferir, retirada de mochila llena y reducción de capacidad publicada. Siguiente: H02.2 puro. |
+| 2026-12-16 | H01.5 parcial (POR VALIDAR reinicio) | `rp_chile`, `0.1.0`, revisión 10, 1 cliente. Doble `economy.purchase` mismo request id `h015_repeat_buy_001`: ambos callbacks mismo resultado, saldo 1185→1160 una vez, pan 2→3 una vez, libro 3→4 una fila, una fila en `liferp_requests`; `config.public` e `inventory.snapshot` devolvieron estado completo (pan 3, 2 contenedores). Listas `clientFiles` de `init.lua` y `cl_init.lua` idénticas: 9 archivos, 6 shared, todos legibles tras reconectar. `tools/test.ps1` OK. | **POR VALIDAR**: `shared/core.lua` (hello/protocol_error + bloqueo) y `client/config.lua` (revisión monótona) requieren reinicio limpio de srcds; no hay supervisor y recargar Core en caliente no está soportado. Siguiente ejecutable sin motor: H02.1. |
+| 2026-12-16 | H01.4 parcial (BLOQUEADO capturas 720p/1080p) | `rp_chile`, `0.1.0`, revisión 10, 1 cliente en 1280×600. Entrada OS real: 20/20 ciclos F1 y 20/20 F4 abiertos/cerrados, pestañas Jobs/Shop/Properties/Character/Help/Admin y scroll de Jobs; F2 alternó `SummerTYT`↔`PilotH011`; `/inventory`; giro crowbar con R (revisión 26, `1×2 rotated=1`); arrastre bread y crowbar; menú contextual y diálogo Split/Cancel; drop a mundo (entidad 527) y recogida con `E` (revisión 30); denegación sin Pocket y sincronización restaurada; `W` real movió con inventario abierto; cierre inmediato no reabrió por respuesta tardía. Defectos corregidos: toggle F1/F4 con foco DFrame, stale snapshot al cambiar personaje, R que cerraba en vez de rotar, drag-out imposible en pantalla completa. `tools/test.ps1`: 33 Lua, chat y SQLite OK. | **BLOQUEADO**: capturas nativas 1280×720 y 1920×1080 (cliente en videomode 1280×600; escritorio 1366×768; `MoveWindow`/`render.Capture` forzados no válidos). Pendiente voz con micrófono y chat físico `y`. No cerrar H01.4 hasta capturas. Siguiente ejecutable: H01.5. |
+| 2026-12-16 | H01.3 hecho | `rp_chile`, `0.1.0`, administrador en cliente, revisión inicial 7. Capturas con `config.capturePosition` (sin coordenadas cliente): spawn `(-312,-1696,-262.43)` en plaza, jail `(-2444.56,1001.98,173.03)` dentro de celda de comisaría (caminado con `os_key_down("w")` real), release `(-248,-1416,-262.91)` con distancia a jail `3295.68` (>500). Borrador+publicación → revisión 8; muerte+respawn en spawn exacto; `W` real movió a `(-407.97,-1696,-262.97)`; `Config.Revert(7,8)` → revisión 9 sin posiciones; republicación → revisión 10; `retry`+selección de `PilotH011` cayó en spawn configurado, cliente con revisión pública 10 y posiciones intactas. | H01.3 cerrado; no se probó la transición real arresto→release (requiere segundo jugador/flujo policial) ni el formulario visual de posiciones. Siguiente: H01.4. |
+| 2026-12-16 | H01.2 hecho | [PILOT](docs/PILOT.md), [UI](docs/UI.md), [DEVELOPMENT_SERVER](docs/DEVELOPMENT_SERVER.md) y README corregidos: F4 sin pestaña Inventory, inventario a pantalla completa con Pocket, estado histórico separado del 2026-12-16. `Test-Path` confirmó ausencia de `tools/dev_rcon.py`, `tools/dev_server.ps1`, `tools/dev_addon`, `tools/LorettaCheck`, `tools/liferp_pilot_check.lua` y addon local. [DEVELOPMENT_SERVER](docs/DEVELOPMENT_SERVER.md#mcp-equivalents-available-in-this-revision) añade tabla de equivalencias MCP. | Seguir con H01.3 (posiciones reales con administrador) o H01.4/H01.5. |

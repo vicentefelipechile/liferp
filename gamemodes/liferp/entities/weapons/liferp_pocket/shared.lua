@@ -66,6 +66,10 @@ function SWEP:Reload()
     if CLIENT then
         if self._lifeRPReloadHeld then return end
         self._lifeRPReloadHeld = true
-        RunConsoleCommand("liferp_inventory")
+        if LifeRP and LifeRP.UI and LifeRP.UI.InventoryKey then
+            LifeRP.UI.InventoryKey()
+        else
+            RunConsoleCommand("liferp_inventory")
+        end
     end
 end

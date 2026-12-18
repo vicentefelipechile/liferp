@@ -1,0 +1,239 @@
+-- =========================================================================================================
+-- LifeRP / shared/schema/defaults.lua
+-- Default configuration payload, editor presets and normalization.
+-- =========================================================================================================
+local U = LifeRP.Internal.Util
+local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
+LifeRP.ConfigSchema = Schema
+
+-- Presets and advanced controls belong to the configuration definition, not to the interface.
+local editorOptions = {
+    ["general.character_slots"] = { presets = { { "One character", 1 }, { "Standard", 3 }, { "Extended", 5 } } },
+    ["general.starting_money"] = { presets = { { "None", 0 }, { "Standard", 500 }, { "Generous", 2000 } } },
+    ["general.character_switch_cooldown"] = { presets = { { "None", 0 }, { "Standard", 30 }, { "Long", 120 } } },
+    ["players.death_respawn_delay"] = { presets = { { "Short", 2 }, { "Standard", 5 }, { "Long", 15 } } },
+    ["players.idle_seconds"] = { presets = { { "5 minutes", 300 }, { "15 minutes", 900 }, { "30 minutes", 1800 } } },
+    ["inventory.bag_cols"] = { presets = { { "Narrow", 4 }, { "Standard", 6 }, { "Wide", 10 } } },
+    ["inventory.bag_rows"] = { presets = { { "Small", 2 }, { "Standard", 4 }, { "Large", 8 } } },
+    ["inventory.confiscated_cols"] = { presets = { { "Small", 4 }, { "Standard", 8 }, { "Large", 12 } } },
+    ["inventory.confiscated_rows"] = { presets = { { "Small", 4 }, { "Standard", 8 }, { "Large", 12 } } },
+    ["inventory.pickup_range"] = { control = "slider", presets = { { "Close", 64 }, { "Standard", 120 }, { "Far", 200 } } },
+    ["inventory.drop_range"] = { control = "slider", presets = { { "Close", 64 }, { "Standard", 150 }, { "Far", 250 } } },
+    ["inventory.max_world_items"] = { presets = { { "Low", 128 }, { "Standard", 256 }, { "High", 512 } } },
+    ["economy.max_balance"] = { presets = { { "Low", 1000000 }, { "Standard", 10000000 }, { "High", 100000000 } } },
+    ["economy.sell_percent"] = { control = "slider", presets = { { "Low", 25 }, { "Standard", 50 }, { "Full value", 100 } } },
+    ["economy.salary_interval"] = { presets = { { "5 minutes", 300 }, { "10 minutes", 600 }, { "20 minutes", 1200 } } },
+    ["economy.currency"] = { presets = { { "Dollar", "$" }, { "Euro", "EUR" }, { "Peso", "CLP" } } },
+    ["properties.default_price"] = { presets = { { "Low", 150 }, { "Standard", 300 }, { "High", 1000 } } },
+    ["properties.max_per_account"] = { presets = { { "One", 1 }, { "Standard", 3 }, { "Unlimited", 0 } } },
+    ["properties.max_access"] = { presets = { { "Small", 5 }, { "Standard", 10 }, { "Large", 25 } } },
+    ["police.arrest_duration"] = { presets = { { "Short", 120 }, { "Standard", 300 }, { "Long", 600 } } },
+    ["police.arrest_range"] = { control = "slider", presets = { { "Close", 64 }, { "Standard", 120 }, { "Far", 200 } } },
+    ["protection.max_props"] = { presets = { { "Low", 20 }, { "Standard", 40 }, { "High", 80 } } },
+    ["protection.allowed_tools"] = { presets = {
+        { "Standard", { "spawner", "paint", "colour", "material", "remover" } },
+        { "Appearance only", { "paint", "colour", "material" } }, { "None", {} },
+    } },
+    ["chat.rate_window"] = { presets = { { "Short", 5 }, { "Standard", 10 }, { "Long", 20 } } },
+    ["chat.rate_max"] = { presets = { { "Strict", 3 }, { "Standard", 6 }, { "Relaxed", 12 } } },
+    ["chat.max_length"] = { presets = { { "Short", 100 }, { "Standard", 200 }, { "Long", 400 } } },
+    ["chat.local_radius"] = { control = "slider", presets = { { "Quiet", 250 }, { "Standard", 500 }, { "Loud", 800 } } },
+    ["chat.enabled_channels"] = { presets = {
+        { "All channels", { "ic", "ooc", "me" } }, { "Roleplay only", { "ic", "me" } }, { "In character only", { "ic" } },
+    } },
+}
+local function applyEditorOptions()
+    for key, options in pairs(editorOptions) do
+        local definition = Schema.byKey and Schema.byKey[key]
+        if definition then definition.editor = options end
+    end
+end
+Schema.ApplyEditorOptions = applyEditorOptions
+
+local defaults = {
+    general = {
+        server_name = "LifeRP - Mapping Latam",
+        motd = "Welcome to LifeRP.\nRespect other players. Roleplay before violence.\nRules are managed by Mapping Latam staff.",
+        default_job = "citizen",
+        character_slots = 3,
+        starting_money = 500,
+        death_drop = true,
+        arrest_confiscate = true,
+        character_switch_cooldown = 30,
+    },
+    players = {
+        death_respawn_delay = 5,
+        idle_seconds = 900,
+    },
+    inventory = {
+        bag_cols = 6,
+        bag_rows = 4,
+        pocket_cols = 4,
+        pocket_rows = 2,
+        pocketable_entities = {},
+        confiscated_cols = 8,
+        confiscated_rows = 8,
+        pickup_range = 120,
+        drop_range = 150,
+        max_world_items = 256,
+    },
+    economy = {
+        max_balance = 10000000,
+        sell_percent = 50,
+        salary_enabled = true,
+        salary_interval = 600,
+        salary_while_arrested = false,
+        salary_ignore_afk = true,
+        currency = "$",
+        death_penalty_percent = 10,
+        death_penalty_rounding = "floor",
+        death_penalty_min = 0,
+        death_penalty_max = 0,
+        bank_range = 150,
+        direct_pay_range = 160,
+        trade_range = 180,
+        contract_range = 200,
+        craft_range = 180,
+        service_range = 180,
+        clandestine_range = 180,
+    },
+    properties = {
+        enabled = true,
+        default_price = 300,
+        max_per_account = 3,
+        max_access = 10,
+        resale_percent = 60,
+        rental_price = 100,
+        rental_duration = 3600,
+    },
+    police = {
+        enabled = true,
+        arrest_duration = 300,
+        arrest_range = 120,
+    },
+    protection = {
+        enabled = true,
+        max_props = 40,
+        max_props_global = 200,
+        disconnect_grace_seconds = 120,
+        allow_prop_damage = false,
+        allow_physgun = true,
+        allowed_tools = { "spawner", "paint", "colour", "material", "remover" },
+    },
+    chat = {
+        rate_window = 10,
+        rate_max = 6,
+        max_length = 200,
+        local_radius = 500,
+        enabled_channels = { "ic", "ooc", "me" },
+    },
+    jobs = {
+        {
+            id = "citizen", name = "Citizen", description = "A regular resident.",
+            salary = 40, max = 0, color = { 205, 205, 205 }, capabilities = {}, sort = 10,
+        },
+        {
+            id = "police", name = "Police Officer", description = "Keeps the peace and can arrest.",
+            salary = 65, max = 4, color = { 70, 110, 220 }, capabilities = { "police.arrest" }, sort = 20,
+        },
+        {
+            id = "paramedic", name = "Paramedic", description = "Heals other characters.",
+            salary = 55, max = 3, color = { 230, 80, 80 }, capabilities = { "players.heal" }, sort = 30,
+        },
+        {
+            id = "trader", name = "Trader", description = "Works the local economy.",
+            salary = 50, max = 3, color = { 120, 200, 120 }, capabilities = {}, sort = 50,
+        },
+    },
+    items = {
+        {
+            id = "bread", name = "Bread", category = "Food", description = "A simple meal.",
+            model = "models/props_junk/garbage_takeoutcarton001a.mdl",
+            width = 1, height = 1, stackable = true, max_stack = 5,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 10,
+            sell_price = 8, sellable = true, enabled = true, sort = 10,
+        },
+        {
+            id = "water", name = "Water Bottle", category = "Food", description = "Cold water.",
+            model = "models/props_junk/garbage_plasticbottle001a.mdl",
+            width = 1, height = 1, stackable = true, max_stack = 5,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 5,
+            sell_price = 5, sellable = true, enabled = true, sort = 20,
+        },
+        {
+            id = "medkit", name = "Medkit", category = "Medical", description = "Restores health.",
+            model = "models/items/healthkit.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 40,
+            sell_price = 60, sellable = true, enabled = true, sort = 30,
+        },
+        {
+            id = "pistol", name = "Pistol", category = "Weapons", description = "A licensed sidearm.",
+            model = "models/weapons/w_pistol.mdl",
+            width = 2, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "weapon_pistol", adapter = "swep",
+            usable = "none", use_health = 0, sell_price = 400, sellable = true, enabled = true, sort = 40,
+        },
+        {
+            id = "crowbar", name = "Crowbar", category = "Weapons", description = "A useful tool.",
+            model = "models/weapons/w_crowbar.mdl",
+            width = 2, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "weapon_crowbar", adapter = "swep",
+            usable = "none", use_health = 0, sell_price = 150, sellable = true, enabled = true, sort = 50,
+        },
+        {
+            id = "pocket", name = "Pocket", category = "Gear",
+            description = "Slot 2 tool: left-click pockets the aimed item and opens your inventory, right-click takes the last one out, R toggles the inventory. Required to access your inventory.",
+            model = "models/props_c17/briefcase001a.mdl",
+            width = 1, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "liferp_pocket", adapter = "swep",
+            usable = "none", use_health = 0, sell_price = 0, sellable = false, enabled = true, sort = 60,
+        },
+        {
+            id = "backpack", name = "Backpack", category = "Gear",
+            description = "Equip it to carry a second 8x6 grid. Empty it before unequipping.",
+            model = "models/props_c17/suitcase001a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "",
+            usable = "none", use_health = 0, sell_price = 750, sellable = true, enabled = true, sort = 70,
+            container_cols = 8, container_rows = 6,
+        },
+    },
+    offers = {
+        { id = "offer_bread", item_id = "bread", price = 25, quantity = 1, enabled = true, sort = 10 },
+        { id = "offer_water", item_id = "water", price = 15, quantity = 1, enabled = true, sort = 20 },
+        { id = "offer_medkit", item_id = "medkit", price = 120, quantity = 1, enabled = true, sort = 30 },
+        { id = "offer_pistol", item_id = "pistol", price = 850, quantity = 1, enabled = true, sort = 40 },
+        { id = "offer_crowbar", item_id = "crowbar", price = 200, quantity = 1, enabled = true, sort = 50 },
+        { id = "offer_backpack", item_id = "backpack", price = 1500, quantity = 1, enabled = true, sort = 60 },
+    },
+    doors = { overrides = {} },
+    positions = { maps = {} },
+}
+
+local function merge(defaultValue, value)
+    if type(value) ~= "table" then return U.Copy(value) end
+    if type(defaultValue) ~= "table" or U.IsArray(defaultValue) or U.IsArray(value) then
+        return U.Copy(value)
+    end
+    local result = U.Copy(defaultValue)
+    for key, child in pairs(value) do
+        result[key] = merge(defaultValue[key], child)
+    end
+    return result
+end
+
+function Schema.Defaults()
+    return U.Copy(defaults)
+end
+
+function Schema.Normalize(payload)
+    if type(payload) ~= "table" then return Schema.Defaults() end
+    return merge(defaults, payload)
+end
+
+function Schema.GetEntry(key)
+    applyEditorOptions()
+    return Schema.byKey[key]
+end
+

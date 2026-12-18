@@ -1,6 +1,8 @@
+-- =========================================================================================================
 -- LifeRP / server/storage.lua
 -- SQLite persistence, schema migrations, transactions and safe SQL helpers.
 -- All game data lives behind this module. No client ever receives raw SQL.
+-- =========================================================================================================
 
 LifeRP = LifeRP or {}
 LifeRP.Internal = LifeRP.Internal or {}
@@ -41,10 +43,14 @@ local function rawQuery(query)
 end
 
 local function rollback()
+    local previousError = lastError
     local ok = pcall(rawQuery, "ROLLBACK")
     if not ok then
         ready = false
         Core.Diagnostics.Report("Storage", "rollback_failed", "SQLite rollback failed; restart required.")
+    else
+        -- rawQuery clears lastError on success; keep the failure that caused the rollback.
+        lastError = previousError
     end
 end
 

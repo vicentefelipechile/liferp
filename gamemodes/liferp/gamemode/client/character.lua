@@ -43,6 +43,7 @@ local function selectCharacter(characterId)
             return
         end
         closeFrame()
+        if UI.InventoryFrame then UI.Close(UI.InventoryFrame) end
         UI.Notify("Character selected.", "success")
     end)
 end
@@ -53,6 +54,20 @@ local function buildFrame()
     Characters.frame = frame
     frame.OnRemove = function(self)
         if Characters.frame == self then Characters.frame = nil end
+    end
+    frame.OnKeyCodePressed = function(self, key)
+        if key == KEY_F2 then
+            closeFrame()
+            return
+        elseif key == KEY_F4 then
+            closeFrame()
+            if UI.OpenMain then UI.OpenMain(UI.CurrentMainTab or "jobs") end
+            return
+        elseif key == KEY_F1 then
+            closeFrame()
+            if UI.OpenMain then UI.OpenMain("help") end
+            return
+        end
     end
 
     local viewport = UI.CreateScroll(frame)
@@ -172,6 +187,7 @@ function UI.OnCharacters(data)
 end
 
 function UI.OpenCharacters()
+    if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
     if IsValid(Characters.frame) then
         Characters.frame:MakePopup()
         Characters.frame:Center()
