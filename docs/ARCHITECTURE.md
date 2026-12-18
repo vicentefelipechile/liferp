@@ -68,7 +68,7 @@ Legacy single-file modules still declare with `LifeRP.Core.Module(id, spec)` (`v
 
 `init` prepares state, `start` activates resources, `quiesce` refuses a reload while work is pending, `exportState`/`importState` preserve in-memory state across a controlled reload, and `stop` releases resources.
 
-Protected infrastructure: `Storage` and `Config`. Not declared reloadable: `UI`. Controlled reload is declared for `Admin`, `Inventory`, `Economy`, `Jobs`, `Properties`, `Protection`, `Police` and `Chat`; handle-based categories (`Economy`, `Players`) reload per defining file, with category state kept in the root `Shared` holder so it survives submodule reloads.
+Protected infrastructure: `Storage` and `Config` (`Protected(true)` on their handles; reloads are refused while running). Not declared reloadable: `UI`. Every other category is handle-based and reloads per defining file, with category state kept in the root `Shared` holder so it survives submodule reloads; `Inventory` additionally refuses a root reload while operations are pending or items are in transit.
 
 The reload flow:
 
