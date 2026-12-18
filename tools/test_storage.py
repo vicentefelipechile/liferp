@@ -70,22 +70,43 @@ def make_runtime(bridge):
     lua.globals().py_query = bridge.query
     lua.globals().py_last_error = bridge.last_error_text
     lua.execute("""
-        LifeRP = {
-            Core = {
-                Module = function(id, spec) LifeRP._spec = spec end,
-                Diagnostics = { Report = function(moduleId, code, message)
-                    LifeRP._diagnostics = LifeRP._diagnostics or {}
-                    LifeRP._diagnostics[#LifeRP._diagnostics + 1] = { module = moduleId, code = code, message = message }
-                end },
-            },
-            Enums = { Realm = { SERVER = "server" }, OperationStatus = { PENDING = "pending" } },
-            Internal = { Util = {
-                Thrown = function(code, message) return { code = code, message = message } end,
-                IsFiniteNumber = function(value)
-                    return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
-                end,
-            } },
+        LifeRP = { _capture = { api = {} } }
+        local function stubHandle()
+            local handle = { Shared = {}, Service = {} }
+            function handle.To() return stubHandle() end
+            function handle.Category() return handle end
+            function handle.Parent() return handle end
+            function handle.Requires() end
+            function handle.Protected() end
+            function handle.Api(name, fn) LifeRP._capture.api[name] = fn end
+            function handle.RawApi() end
+            function handle.Init(fn) LifeRP._capture.init = fn end
+            function handle.Start(fn) LifeRP._capture.start = fn end
+            function handle.Stop(fn) LifeRP._capture.stop = fn end
+            function handle.Health(fn) LifeRP._capture.health = fn end
+            function handle.Action() end
+            function handle.Hook() end
+            function handle.Command() end
+            function handle.Timer() end
+            function handle.TimerSimple() end
+            function handle.OnPush() end
+            return handle
+        end
+        LifeRP.Core = {
+            Extend = function() return stubHandle() end,
+            Log = function() end,
+            Diagnostics = { Report = function(moduleId, code, message)
+                LifeRP._diagnostics = LifeRP._diagnostics or {}
+                LifeRP._diagnostics[#LifeRP._diagnostics + 1] = { module = moduleId, code = code, message = message }
+            end },
         }
+        LifeRP.Enums = { Realm = { SERVER = "server" }, OperationStatus = { PENDING = "pending" } }
+        LifeRP.Internal = { Util = {
+            Thrown = function(code, message) return { code = code, message = message } end,
+            IsFiniteNumber = function(value)
+                return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+            end,
+        } }
         sql = {
             Query = function(query)
                 local result = py_query(query)
@@ -104,16 +125,16 @@ def make_runtime(bridge):
     lua.execute(STORAGE.read_text(encoding="utf-8"))
     lua.execute("""
         function _storage_init()
-            LifeRP._ctx = { Api = {}, SetService = function() end, Log = function() end }
-            LifeRP._spec.init(LifeRP._ctx)
+            LifeRP._ctx = { Api = LifeRP._capture.api, SetService = function() end, Log = function() end, Report = function() end }
+            LifeRP._capture.init(LifeRP._ctx)
             return LifeRP._ctx
         end
         function _storage_start()
-            local ok, err = pcall(LifeRP._spec.start, LifeRP._ctx)
+            local ok, err = pcall(LifeRP._capture.start, LifeRP._ctx)
             return ok, err
         end
         function _storage_health()
-            return LifeRP._spec.health()
+            return LifeRP._capture.health()
         end
         function _storage_ready()
             return LifeRP._ctx.Api.Ready()

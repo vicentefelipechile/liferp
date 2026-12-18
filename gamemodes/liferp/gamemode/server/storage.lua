@@ -1,22 +1,39 @@
 -- =========================================================================================================
 -- LifeRP / server/storage.lua
--- SQLite persistence, schema migrations, transactions and safe SQL helpers.
--- All game data lives behind this module. No client ever receives raw SQL.
+-- SQLite persistence, schema migrations, transactions and safe SQL helpers. All game data lives behind this module.
 -- =========================================================================================================
 
-LifeRP = LifeRP or {}
-LifeRP.Internal = LifeRP.Internal or {}
+-- =========================================================================================================
+-- Imports
+-- =========================================================================================================
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 
-local Storage = {}
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Storage = LifeRP.Core.Extend("storage")
+local Shared = Storage.Shared
+
+Storage.Protected(true)
+
+local Service = {}
+local migrations = {}
+
+local PRUNE_AGE_SECONDS = 30 * 86400
+
 local ready = false
 local schemaVersion = 0
 local depth = 0
 local lastError = ""
 local idCounter = 0
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 
 local function throw(code, message)
     error(U.Thrown(code, message), 0)
@@ -54,19 +71,40 @@ local function rollback()
     end
 end
 
-function Storage.Ready()
+local function execStatement(query)
+    rawQuery(query)
+end
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+function Service.Ready()
     return ready
 end
 
-function Storage.SchemaVersion()
+function Service.SchemaVersion()
     return schemaVersion
 end
 
-function Storage.Now()
+function Service.Now()
     return os.time()
 end
 
-function Storage.Escape(value)
+function Service.JsonEncode(value)
+    local ok, json = pcall(util.TableToJSON, value)
+    if not ok or type(json) ~= "string" then throw("json_encode_failed", "Could not encode JSON.") end
+    return json
+end
+
+function Service.JsonDecode(value, fallback)
+    if type(value) ~= "string" or value == "" then return fallback end
+    local ok, decoded = pcall(util.JSONToTable, value)
+    if not ok or type(decoded) ~= "table" then return fallback end
+    return decoded
+end
+
+function Service.Escape(value)
     local kind = type(value)
     if value == nil then return "NULL" end
     if kind == "boolean" then return value and "1" or "0" end
@@ -81,25 +119,12 @@ function Storage.Escape(value)
         return escaped
     end
     if kind == "table" then
-        return Storage.Escape(Storage.JsonEncode(value))
+        return Service.Escape(Service.JsonEncode(value))
     end
     throw("invalid_value", "Unsupported SQL value type: " .. kind)
 end
 
-function Storage.JsonEncode(value)
-    local ok, json = pcall(util.TableToJSON, value)
-    if not ok or type(json) ~= "string" then throw("json_encode_failed", "Could not encode JSON.") end
-    return json
-end
-
-function Storage.JsonDecode(value, fallback)
-    if type(value) ~= "string" or value == "" then return fallback end
-    local ok, decoded = pcall(util.JSONToTable, value)
-    if not ok or type(decoded) ~= "table" then return fallback end
-    return decoded
-end
-
-function Storage.GenerateId(prefix)
+function Service.GenerateId(prefix)
     idCounter = idCounter + 1
     local entropy = table.concat({
         tostring(prefix or "id"),
@@ -116,22 +141,22 @@ function Storage.GenerateId(prefix)
     return string.format("%s_%s", tostring(prefix or "id"), hash:sub(1, 32))
 end
 
-function Storage.Query(query)
+function Service.Query(query)
     if not ready then throw("storage_unavailable", "Database is not ready.") end
     return rawQuery(query)
 end
 
-function Storage.Execute(query)
-    return Storage.Query(query)
+function Service.Execute(query)
+    return Service.Query(query)
 end
 
-function Storage.Row(query)
-    local rows = Storage.Query(query)
+function Service.Row(query)
+    local rows = Service.Query(query)
     return rows[1] or nil
 end
 
-function Storage.Scalar(query)
-    local row = Storage.Row(query)
+function Service.Scalar(query)
+    local row = Service.Row(query)
     if not row then return nil end
     local keys = {}
     for key in pairs(row) do keys[#keys + 1] = key end
@@ -140,7 +165,7 @@ function Storage.Scalar(query)
     return row[keys[1]]
 end
 
-function Storage.Transaction(fn)
+function Service.Transaction(fn)
     if type(fn) ~= "function" then throw("invalid_transaction", "Transaction requires a function.") end
     if depth > 0 then return fn() end
 
@@ -162,12 +187,6 @@ function Storage.Transaction(fn)
     end
     return result
 end
-
-local function execStatement(query)
-    rawQuery(query)
-end
-
-local migrations = {}
 
 migrations[1] = function()
     execStatement([[
@@ -402,7 +421,7 @@ local function migrate()
         if not migration then
             throw("database_error", "Missing migration " .. version)
         end
-        Storage.Transaction(function()
+        Service.Transaction(function()
             migration()
             rawQuery("INSERT INTO liferp_schema(version, applied_at) VALUES(" .. version .. "," .. os.time() .. ")")
         end)
@@ -411,58 +430,64 @@ local function migrate()
 end
 
 local function prune()
-    local cutoff = os.time() - (30 * 86400)
+    local cutoff = os.time() - PRUNE_AGE_SECONDS
     local ok = pcall(function()
-        Storage.Query("DELETE FROM liferp_requests WHERE created_at < " .. cutoff)
-        Storage.Query("DELETE FROM liferp_operations WHERE status <> "
-            .. Storage.Escape(Enums.OperationStatus.PENDING) .. " AND updated_at < " .. cutoff)
+        Service.Query("DELETE FROM liferp_requests WHERE created_at < " .. cutoff)
+        Service.Query("DELETE FROM liferp_operations WHERE status <> "
+            .. Service.Escape(Enums.OperationStatus.PENDING) .. " AND updated_at < " .. cutoff)
     end)
     if not ok then
         Core.Diagnostics.Report("Storage", "prune_failed", "Could not prune old requests and operations.")
     end
 end
 
-LifeRP.Core.Module("Storage", {
-    version = "0.1.0",
-    realm = Enums.Realm.SERVER,
-    protected = true,
-    api = {
-        "Ready", "SchemaVersion", "Now", "Escape", "JsonEncode", "JsonDecode",
-        "GenerateId", "Query", "Execute", "Row", "Scalar", "Transaction",
-    },
-    rawApi = { "Ready", "SchemaVersion", "Now", "Escape", "JsonEncode", "JsonDecode", "GenerateId" },
-    description = "SQLite persistence, schema and transactions.",
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
 
-    init = function(ctx)
-        if not sql or type(sql.Query) ~= "function" then
-            error("SQL library unavailable")
-        end
-        for _, name in ipairs({
-            "Ready", "SchemaVersion", "Now", "Escape", "JsonEncode", "JsonDecode",
-            "GenerateId", "Query", "Execute", "Row", "Scalar", "Transaction",
-        }) do
-            ctx.Api[name] = Storage[name]
-        end
-        ctx.SetService(Storage)
-    end,
+Storage.RawApi("Ready")
+Storage.Api("Ready", Service.Ready)
+Storage.RawApi("SchemaVersion")
+Storage.Api("SchemaVersion", Service.SchemaVersion)
+Storage.RawApi("Now")
+Storage.Api("Now", Service.Now)
+Storage.RawApi("Escape")
+Storage.Api("Escape", Service.Escape)
+Storage.RawApi("JsonEncode")
+Storage.Api("JsonEncode", Service.JsonEncode)
+Storage.RawApi("JsonDecode")
+Storage.Api("JsonDecode", Service.JsonDecode)
+Storage.RawApi("GenerateId")
+Storage.Api("GenerateId", Service.GenerateId)
+Storage.Api("Query", Service.Query)
+Storage.Api("Execute", Service.Execute)
+Storage.Api("Row", Service.Row)
+Storage.Api("Scalar", Service.Scalar)
+Storage.Api("Transaction", Service.Transaction)
 
-    start = function(ctx)
-        if ready then return end
-        migrate()
-        ready = true
-        prune()
-        ctx.Log("Database ready. Schema version %d.", schemaVersion)
-    end,
+Storage.Init(function(ctx)
+    if not sql or type(sql.Query) ~= "function" then
+        error("SQL library unavailable", 0)
+    end
+    ctx.SetService(Service)
+end)
 
-    stop = function()
-        ready = false
-    end,
+Storage.Stop(function()
+    ready = false
+end)
 
-    health = function()
-        return {
-            ready = ready,
-            schemaVersion = schemaVersion,
-            lastError = lastError,
-        }
-    end,
-})
+Storage.Health(function()
+    return {
+        ready = ready,
+        schemaVersion = schemaVersion,
+        lastError = lastError,
+    }
+end)
+
+Storage.Start(function()
+    if ready then return end
+    migrate()
+    ready = true
+    prune()
+    Core.Log("Storage", "Database ready. Schema version %d.", schemaVersion)
+end)
