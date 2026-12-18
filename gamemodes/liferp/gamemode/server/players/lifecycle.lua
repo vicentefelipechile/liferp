@@ -1,22 +1,40 @@
 -- =========================================================================================================
 -- LifeRP / server/players/lifecycle.lua
--- Session lifecycle helpers: last-seen updates, death drops and player lookup.
+-- Spawn, death and disconnect hooks for the players category, plus the medical heal action.
+-- =========================================================================================================
+
+-- =========================================================================================================
+-- Imports
 -- =========================================================================================================
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
-local Internal = LifeRP.Modules.Folder("players")
-local PLAYERS = LifeRP.Modules.Table("players", "PLAYERS")
+
+-- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+local Lifecycle = LifeRP.Core.Extend("players").To("lifecycle")
+local Shared = Lifecycle.Category().Shared
+
+local HEAL_RANGE = 150
+local HEAL_AMOUNT = 25
+local HEAL_COOLDOWN = 20
+
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
 
 local function updateLastSeen(characterId)
     if not characterId then return end
-    pcall(function()
-        Internal.Storage.Query("UPDATE liferp_characters SET last_seen = " .. Internal.now() .. " WHERE id = " .. Internal.Storage.Escape(characterId))
+    local ok, err = pcall(function()
+        Shared.Storage.Query("UPDATE liferp_characters SET last_seen = " .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(characterId))
     end)
+    if not ok then Core.Diagnostics.Report("Players", "last_seen_failed", tostring(err)) end
 end
 
 local function dropOnDeath(ply)
-    local session = Internal.getSession(ply)
+    local session = Shared.getSession(ply)
     if not session or not session.characterId or session.deathHandled then return end
     session.deathHandled = true
     if not LifeRP.Config.Get("general.death_drop") then return end
@@ -58,40 +76,115 @@ local function findPlayer(actor, query)
     return nil, "Player not found."
 end
 
-function PLAYERS.Heal(actor, targetPly)
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
+
+local function heal(actor, targetPly)
     if not IsValid(actor) or not IsValid(targetPly) then
         return U.Err("invalid_target", "Invalid target.")
     end
-    local session = Internal.getSession(actor)
+    local session = Shared.getSession(actor)
     if not session or not session.characterId then
         return U.Err("no_character", "Select a character first.")
     end
-    if not Internal.hasJobCapability(actor, "players.heal") then
+    if not Shared.hasJobCapability(actor, "players.heal") then
         return U.Err("not_authorized", "Only medical jobs can heal.")
     end
     if not targetPly:Alive() then
         return U.Err("target_dead", "The target is not alive.")
     end
-    if actor:GetPos():Distance(targetPly:GetPos()) > Internal.HEAL_RANGE then
+    if actor:GetPos():Distance(targetPly:GetPos()) > HEAL_RANGE then
         return U.Err("too_far", "The target is too far away.")
     end
-    if Internal.now() < session.healReadyAt then
+    if Shared.now() < session.healReadyAt then
         return U.Err("cooldown", "You are not ready to heal yet.")
     end
     if targetPly:Health() >= targetPly:GetMaxHealth() then
         return U.Err("full_health", "The target is already at full health.")
     end
 
-    session.healReadyAt = Internal.now() + Internal.HEAL_COOLDOWN
-    targetPly:SetHealth(math.min(targetPly:GetMaxHealth(), targetPly:Health() + Internal.HEAL_AMOUNT))
+    session.healReadyAt = Shared.now() + HEAL_COOLDOWN
+    targetPly:SetHealth(math.min(targetPly:GetMaxHealth(), targetPly:Health() + HEAL_AMOUNT))
     Core.Notify(actor, "You healed " .. targetPly:Nick() .. ".", "success")
     Core.Notify(targetPly, actor:Nick() .. " healed you.", "success")
     return U.Ok(true)
 end
 
-LifeRP.Modules.Define("players", {
-    updateLastSeen = updateLastSeen,
-    dropOnDeath = dropOnDeath,
-    findPlayer = findPlayer,
-})
+-- =========================================================================================================
+-- Registration
+-- =========================================================================================================
 
+Lifecycle.Api("Heal", heal)
+
+Lifecycle.Start(function()
+    Lifecycle.Hook("PlayerInitialSpawn", function(ply)
+        if not Shared.isPersistable(ply) then
+            Core.Notify(ply, "This server requires a valid Steam account.", "error")
+            return
+        end
+        Shared.ensureSession(ply)
+        Lifecycle.TimerSimple(0.5, function()
+            if IsValid(ply) then Shared.sendCharacters(ply, true) end
+        end)
+    end)
+
+    Lifecycle.Hook("PlayerSpawn", function(ply)
+        local session = Shared.ensureSession(ply)
+        if session then session.deathHandled = false end
+        if not session or not session.characterId then
+            ply:StripWeapons()
+            Lifecycle.TimerSimple(0.2, function()
+                if IsValid(ply) then
+                    local live = Shared.getSession(ply)
+                    if not live or not live.characterId then ply:StripWeapons() end
+                end
+            end)
+            return
+        end
+        Shared.applyCharacter(ply)
+        Shared.sendState(ply)
+    end)
+
+    Lifecycle.Hook("PlayerDeath", function(ply)
+        local session = Shared.getSession(ply)
+        if not session then return end
+        dropOnDeath(ply)
+        local characterId = session.characterId
+        local generation = session.generation
+        local delay = LifeRP.Config.Get("players.death_respawn_delay") or 5
+        Lifecycle.TimerSimple(delay, function()
+            if not IsValid(ply) then return end
+            local current = Shared.getSession(ply)
+            if not current or current.generation ~= generation or current.characterId ~= characterId then return end
+            if not ply:Alive() then ply:Spawn() end
+        end)
+    end)
+
+    Lifecycle.Hook("PlayerDisconnected", function(ply)
+        local session = Shared.getSession(ply)
+        if not session then return end
+        updateLastSeen(session.characterId)
+        local inventory = Core.Service("Inventory")
+        if inventory and inventory.SessionCleanup then
+            local ok, err = pcall(inventory.SessionCleanup, ply)
+            if not ok then Core.Diagnostics.Report("Players", "session_cleanup_failed", tostring(err)) end
+        end
+        Shared.sessions[ply] = nil
+    end)
+
+    Lifecycle.Command("heal", "Heal a nearby player (medical jobs).", function(ply, args)
+        local query = table.concat(args or {}, " ")
+        local target, errorMessage = findPlayer(ply, query)
+        if not target then
+            Core.Notify(ply, errorMessage or "Player not found.", "error")
+            return
+        end
+        local result = heal(ply, target)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Lifecycle.Command("character", "Open the character menu.", function(ply)
+        Core.OpenMenu(ply, "characters")
+    end)
+end)
