@@ -71,13 +71,19 @@ jobs:
             PROHIBIDO usar Web Search o Web Fetch: en CI no hay quien apruebe ese
             permiso interactivo y cancela todo el run. Trabaja solo con el repo y `gh`.
             Escribe tu respuesta en un archivo llamado `triage-answer.md` en la raíz,
-            con: (1) resumen de lo pedido, (2) preguntas concretas que hay que responder
-            antes de implementar (alcance exacto, categoría única, casos borde, criterios
-            de aceptación, riesgos; en lenguaje simple, quien abrió el issue puede no ser
-            programador), (3) plan propuesto en 3-5 pasos. Lo que ya esté claro en el hilo,
-            dalo por entendido sin repetirlo.
-            Termina indicando que para implementar hace falta el visto bueno explícito:
-            el comentario `/opencode implementa`.
+            con EXACTAMENTE este formato y nada más:
+            Entendí: <una línea con lo pedido, en lenguaje simple>
+            Preguntas:
+            1. <pregunta corta y simple, idealmente de sí/no o de una opción; si tienes
+            una opción por defecto razonable, agrégala entre paréntesis>
+            (máximo 5 preguntas; si el pedido ya está claro, máximo 2)
+            Si no sabes alguna, responde «no sé» y elijo la opción por defecto.
+            Cierre de una línea: para implementar, el visto bueno es el comentario
+            `/opencode implementa`.
+            Máximo 150 palabras en total. Sin secciones extra, sin plan detallado,
+            sin referencias a archivos/secciones de documentos y sin tecnicismos
+            (nada de categorías, hooks ni schemas: eso lo resuelves tú internamente).
+            Quien pregunta puede no saber programar: escribe para un jugador, breve.
         run: |
           set +e
           opencode run --standalone --auto --model "$OPENCODE_MODEL" "$PROMPT"
