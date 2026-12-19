@@ -4,6 +4,8 @@ Code completion is not a live gameplay pass. Keep engine/client checks pending u
 
 > Status note (2026-12-16): the dated sections below up to 2026-12-09 are historical pilot-pass notes and their harnesses are not in this checkout. The current verified state is the latest **Live check — 2026-12-16 (H01.1)** section at the bottom; it does not close the pending manual checklist or later milestones.
 
+> Audit note (2026-12-18): this file is now the single evidence log; `docs/INVENTORY.md`, `docs/OPERATIONS.md` and `docs/DECISIONS.md` were merged into `docs/ARCHITECTURE.md`/`docs/API.md` and deleted, and `CHANGELOG.md`/`CONTRIBUTING.md`/`Plan_LifeRP_Mapping_Latam.md` were deleted (history lives in git and in `ROADMAP.md`). Entries below predate the `Core.Extend` handle migration (`3a71f96`..present): module generations and "F4 tab" descriptions there reflect the tree at the time of each check and are superseded by later entries (notably the H07.3 F4/entity correction) and by `AGENTS.md`/`ROADMAP.md`. No entry below was re-run for this audit; `tools/test.ps1` (115 Lua files parsed) passed on 2026-12-18.
+
 ## Live single-client check — 2026-12-09
 
 On local `rp_chile` with one Steam client, character `SummerTYT` and configuration revision 3:

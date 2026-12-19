@@ -2,7 +2,9 @@
 
 LifeRP is a roleplay gamemode for Garry's Mod built for Mapping Latam. It is an independent implementation: no DarkRP source, renamed snippets or copied UI is part of this repository.
 
-Version `0.1.0` is the first playable pilot. The core, persistence, configuration panel, inventory, economy, jobs, properties, protection, police, chat and UI are implemented. Some optional roleplay mechanics remain explicitly out of scope (see [docs/DECISIONS.md](docs/DECISIONS.md)).
+Version `0.1.0` is the first playable pilot. The core, persistence, configuration panel, inventory, economy (cash/bank, trade, contracts, crafting, player shops, restricted goods), jobs, properties, protection, police, chat and UI are implemented. Some mechanics remain explicitly out of scope for the opening (see [Architecture — scope decisions](docs/ARCHITECTURE.md#scope-decisions-and-independence) and [ROADMAP](ROADMAP.md)).
+
+Documentation map: [AGENTS.md](AGENTS.md) is the coding contract, [ROADMAP.md](ROADMAP.md) the product state and evidence summary. Everything else lives in three files: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (runtime, persistence, inventory, interface, addons, operations), [docs/API.md](docs/API.md) (public API, actions, configuration) and [docs/PILOT.md](docs/PILOT.md) (live-evidence log).
 
 ## Required dependencies
 
@@ -22,27 +24,28 @@ If CAMI is missing, LifeRP falls back to Garry's Mod's `IsAdmin`/`IsSuperAdmin` 
 6. Configure `positions.maps` for the current map before using arrests: `spawn`, `jail` and `release`.
 7. Configure jobs, items, offers and door overrides as needed and publish a revision.
 
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for the full procedure.
+See [Architecture — operations](docs/ARCHITECTURE.md#operations) for the full procedure.
 
 ## Interface in this pilot
 
-- **F1** opens Help, **F2** opens Characters, and **F4** opens the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. F4 is not a toggle in the current build; close the window with its X.
+- **F1** opens Help, **F2** opens Characters, and **F4** toggles the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. No gameplay feature opens as an F4 tab: banking, payments, trade, contracts, crafting, market, collection and clandestine sales open work panels from world entities (terminals, stations, points) or their proximity commands.
 - **Inventory** is not an F4 tab. The full-screen inventory opens from chat `/inventory` or with the equipped pocket weapon; it requires the pocket weapon to be present.
 - The client commands `liferp_menu`, `liferp_character`, `liferp_inventory` and `liferp_admin` exist as console equivalents.
 
-The local-development tools (`tools/dev_rcon.py`, `tools/dev_server.ps1`, `tools/dev_addon`, `LorettaCheck` and the dev addon) are not shipped in this checkout; [docs/DEVELOPMENT_SERVER.md](docs/DEVELOPMENT_SERVER.md) documents the historical procedure and the MCP equivalents actually available.
+The historical local-development tools (`tools/dev_rcon.py`, `tools/dev_server.ps1`, `tools/dev_addon`, `LorettaCheck` and the dev addon) are not shipped in this checkout; [Architecture — local development server](docs/ARCHITECTURE.md#local-development-server) documents the MCP equivalents actually available.
 
 ## First-run defaults
 
 - Characters: 3 per Steam account.
 - Starting money: 500.
 - Bag: 6 × 4 grid; confiscated container: 8 × 8.
-- Jobs: Citizen, Police Officer, Paramedic, Builder, Trader.
-- Items: Bread, Water Bottle, Medkit, Pistol, Crowbar.
-- Shop offers for each item.
+- Jobs: Citizen, Police Officer, Paramedic, Trader. (There is no Builder job; construction is a common rule for every active character.)
+- Items: Bread, Water Bottle, Medkit, Pistol, Crowbar, Pocket, Backpack.
+- Shop offers for every item except the Pocket (which is intrinsic equipment).
 - Default door price: 300.
 - Arrest duration: 300 seconds.
-- Salaries every 250 seconds (`economy.salary_interval`; adjustable in configuration).
+- Salaries every 600 seconds (`economy.salary_interval`; adjustable in configuration).
+- Death penalty: 10% of cash by default (`economy.death_penalty_percent`, floor rounding, no min/max cap); bank balance is never charged.
 
 All of these are operational configuration and can be edited in-game, validated and published without restarting the process.
 
@@ -50,7 +53,7 @@ All of these are operational configuration and can be edited in-game, validated 
 
 - One Steam account can own several characters. Money and items belong to a character.
 - Properties belong to the Steam account and are paid from the active character.
-- On death, carried and equipped items are dropped into the world; excess items go to recovery if the world-item limit is full. Money is not dropped.
+- On death, carried and equipped items are dropped into the world; excess items go to recovery if the world-item limit is full. Money is not dropped as a world item, but the configured death penalty charges a percent of cash (see defaults above). Bank money is untouched.
 - On arrest, inventory is confiscated into the character's confiscated container and returned on release when there is space.
 - On disconnect, inventory is preserved.
 - On map change, world items from the previous map are moved to the character's recovery state instead of being deleted.
@@ -80,11 +83,22 @@ All of these are operational configuration and can be edited in-game, validated 
 | `/release <player>` | Release (police job). |
 | `/heal <player>` | Heal (medical job). |
 | `/cleanupprops` | Remove your props; administrators remove all. |
+| `/bank` | Open the bank terminal you are near. |
+| `/pay` | Open the pay terminal you are near. |
+| `/trade` | Open the trade terminal you are near. |
+| `/contracts` | Open the contracts terminal you are near. |
+| `/market` | Open the player-market terminal you are near. |
+| `/craft` | Open crafting (hand recipes anywhere, station recipes at a station). |
+| `/collect` | Open the collection node you are near. |
+| `/sell` | Open the buyer point you are near. |
+| `/clandestine` | Open the clandestine point you are near. |
 | `liferp_admin` | Console command: open the admin panel if CAMI allows it. |
+| `liferp_health` / `liferp_modules` / `liferp_privileges` | Server console: health, module list, CAMI privilege check. |
+| `liferp_reload <module>` | Server console: reload a reloadable module (requires `liferp.module.reload`). |
 
 ## Tests and packaging
 
-Non-engine Lua syntax, isolated chat and SQLite backup/restore checks (Python 3 + `pip install lupa`; no Garry's Mod process required):
+Non-engine Lua syntax (115 files), isolated chat/grid/dimensions/job-template checks, storage-failure checks and SQLite backup/restore checks (Python 3 + `pip install lupa`; no Garry's Mod process required):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/test.ps1
@@ -96,20 +110,15 @@ Package a clean addon folder and, when available, a `.gma`:
 powershell -ExecutionPolicy Bypass -File tools/package.ps1
 ```
 
-The package script builds an allowlisted folder and, if `gmad.exe` is installed, a `.gma` under `build/`. It does not publish to Steam Workshop. These checks do not replace the live pilot checklist in [docs/PILOT.md](docs/PILOT.md).
+The package script builds an allowlisted folder (`gamemodes/liferp` sources only) and, if `gmad.exe` is installed, a `.gma` under `build/`. It does not publish to Steam Workshop. These checks do not replace the live pilot checklist in [docs/PILOT.md](docs/PILOT.md).
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Configuration](docs/CONFIGURATION.md)
-- [API contracts](docs/API.md)
-- [Inventory](docs/INVENTORY.md)
-- [Operations](docs/OPERATIONS.md)
-- [Local development server](docs/DEVELOPMENT_SERVER.md)
-- [Pilot acceptance checklist and remaining blockers](docs/PILOT.md)
-- [Loretta validation](docs/LORETTA.md)
-- [Scope decisions](docs/DECISIONS.md)
-- [Provenance](docs/PROVENANCE.md)
+- [AGENTS.md](AGENTS.md) — coding contract (source of truth for how code is written).
+- [ROADMAP.md](ROADMAP.md) — product milestones, resume point and continuity log (source of truth for state).
+- [Architecture, operations and interface](docs/ARCHITECTURE.md)
+- [Public API and configuration](docs/API.md)
+- [Pilot evidence log](docs/PILOT.md)
 
 ## License
 
