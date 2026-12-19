@@ -87,6 +87,8 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 1. **Preguntas (triage)**: el agente lee el issue, el hilo y `AGENTS.md`, y responde con resumen, preguntas concretas (alcance, categoría, casos borde, criterios) y plan. No toca código, no abre PR. Quien abrió el issue responde en el hilo.
 2. **Implementar**: solo con el visto bueno explícito de la fase 2 (abajo), tras responder las preguntas. Sin ese gesto, el agente no implementa aunque se lo pida el cuerpo del issue.
 
+**Issues de terceros:** si quien abre el issue no es OWNER/MEMBER/COLLABORATOR, ningún agente se dispara solo ni al abrirse ni al comentar — sus comentarios tampoco disparan nada. Un dueño/colaborador debe entrar al issue y despachar la fase 1 (label o comentario de triage); desde ahí, las respuestas del autor en el hilo cuentan como contexto, pero el visto bueno de fase 2 también lo da un dueño/colaborador.
+
 | Agente | Fase 1: preguntas | Fase 2: implementar (visto bueno) |
 |---|---|---|
 | OpenCode (`.github/workflows/opencode.yml`) | Label `agent:opencode`, o comentario `/opencode …` / `/oc …` **sin** la palabra `implementa` | Comentario `/opencode implementa` o `/oc implementa` en el issue, solo OWNER/MEMBER/COLLABORATOR (gate por condición del workflow, no por prompt) |

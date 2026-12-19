@@ -31,6 +31,6 @@ body:
       value: |
         ---
         **Así funciona** (detalle en `AGENTS.md` §10):
-        1. Un admin le pone el label `agent:opencode` / `agent:grok`, o comenta `@codex pregúntame…` — la IA responde con preguntas, **sin tocar código todavía**.
+        1. Un admin le pone el label `agent:opencode` / `agent:grok`, o comenta `@codex pregúntame…` — la IA responde con preguntas, **sin tocar código todavía**. Si abriste el issue y no eres admin, la IA no se mueve hasta que un admin lo despache así.
         2. Respondes las preguntas en este hilo.
         3. Con el visto bueno (`/opencode implementa`, `@codex visto bueno…`, o label `ai-approved`), la IA recién ahí implementa y abre el PR.
