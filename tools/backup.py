@@ -53,18 +53,23 @@ def publish(stage, destination):
 
 
 def ensure_offline(game_dir):
-    if os.name != "nt":
-        raise RuntimeError("Offline restore is supported only on Windows.")
-    result = subprocess.run(
-        ["tasklist", "/FI", "IMAGENAME eq srcds.exe", "/FO", "CSV", "/NH"],
-        capture_output=True, text=True, check=True,
-    )
-    if any(row and row[0].lower() == "srcds.exe"
-           for row in csv.reader(result.stdout.splitlines())):
-        raise RuntimeError("Stop all srcds.exe processes before restoring sv.db.")
     if any((game_dir / f"sv.db{suffix}").exists()
            for suffix in ("-wal", "-shm", "-journal")):
         raise RuntimeError("Unrecovered sv.db journal/WAL files exist; do not restore.")
+    if os.name == "nt":
+        result = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq srcds.exe", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, check=True,
+        )
+        running = any(row and row[0].lower() == "srcds.exe"
+                      for row in csv.reader(result.stdout.splitlines()))
+    elif shutil.which("pgrep"):
+        result = subprocess.run(["pgrep", "-f", "srcds"], capture_output=True, text=True)
+        running = result.returncode == 0 and bool(result.stdout.strip())
+    else:
+        running = False
+    if running:
+        raise RuntimeError("Stop all srcds processes before restoring sv.db.")
 
 
 # ==========================================================================================================
