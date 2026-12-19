@@ -1,67 +1,36 @@
 name: Tarea para agentes IA
-description: Crea una tarea acotada para que OpenCode, Codex o Grok Build la implementen y abran un PR
+description: Cuéntales a OpenCode, Codex o Grok qué quieres, con tus palabras
 title: "[AI] "
 labels: ["ai-ready"]
 body:
   - type: markdown
     attributes:
       value: |
-        Describe la tarea de forma clara y acotada. El agente leerá el issue completo y `AGENTS.md`.
-        Al terminar debe abrir un Pull Request con `Closes #<issue>` y comentar el enlace aquí.
+        **No necesitas saber de programación.** Cuenta el problema o lo que quieres
+        como se lo contarías a una persona. La IA te hará preguntas antes de tocar nada.
 
   - type: textarea
     id: description
     attributes:
-      label: Descripción
-      description: Qué se quiere lograr y por qué
-      placeholder: "Ej.: el terminal bancario no valida montos negativos al transferir..."
-    validations:
-      required: true
-
-  - type: dropdown
-    id: category
-    attributes:
-      label: Categoría (una sola, regla de AGENTS.md §8)
-      options:
-        - core
-        - schema
-        - base
-        - config
-        - economy
-        - inventory
-        - jobs
-        - players
-        - properties
-        - protection
-        - client/UI
-        - tools/tests
-        - docs
-    validations:
-      required: true
-
-  - type: textarea
-    id: acceptance
-    attributes:
-      label: Criterios de aceptación
-      description: Condiciones verificables que debe cumplir la solución
+      label: ¿Qué quieres que se haga o qué problema viste?
+      description: Con tus palabras. Si tiene que ver con algo que viste en el juego, di dónde pasó.
       placeholder: |
-        - [ ] Comportamiento descrito implementado en el servidor (el cliente nunca decide)
-        - [ ] `powershell -ExecutionPolicy Bypass -File tools/test.ps1` pasa (en CI: los tres scripts de `tools/`)
-        - [ ] Sin regresión en runtime conocida; si algo no se probó en servidor real, se declara en el PR
+        Ej.: "Quiero poder ..."
+        Ej.: "Me molesta que cuando hago X, pasa Y. Debería pasar Z."
     validations:
       required: true
 
   - type: textarea
-    id: notes
+    id: details
     attributes:
-      label: Notas adicionales (opcional)
-      description: Archivos relevantes, restricciones, links, etc.
+      label: Detalles extra (opcional)
+      description: ¿Pasa siempre o solo a veces? ¿Tienes una idea de cómo debería ser? Si no sabes, déjalo vacío y la IA te preguntará.
 
   - type: markdown
     attributes:
       value: |
         ---
-        **Despacho a un agente** (requerido, ver `AGENTS.md` §10):
-        - OpenCode: label `agent:opencode` o comentario `/opencode …`
-        - Codex (nube, suscripción): comentario `@codex implement this issue…`
-        - Grok Build (nube, suscripción): label `agent:grok`
+        **Así funciona** (detalle en `AGENTS.md` §10):
+        1. Un admin le pone el label `agent:opencode` / `agent:grok`, o comenta `@codex pregúntame…` — la IA responde con preguntas, **sin tocar código todavía**.
+        2. Respondes las preguntas en este hilo.
+        3. Con el visto bueno (`/opencode implementa`, `@codex visto bueno…`, o label `ai-approved`), la IA recién ahí implementa y abre el PR.

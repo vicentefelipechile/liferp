@@ -1,9 +1,12 @@
 name: opencode
 
 # Official OpenCode GitHub Action (https://opencode.ai/docs/github/).
-# Triggers: `/opencode` or `/oc` in an issue/PR comment by OWNER/MEMBER/COLLABORATOR,
-# or the `agent:opencode` label on an issue. No GitHub App install needed:
-# `use_github_token: true` makes the workflow's own GITHUB_TOKEN post/push.
+# TWO PHASES, tokens are not spent on implementation before approval:
+#   Phase 1 (questions only): `agent:opencode` label, or an `/opencode`/`/oc` comment
+#     by OWNER/MEMBER/COLLABORATOR that does NOT contain "implementa".
+#   Phase 2 (implement): an `/opencode implementa` (or `/oc implementa`) comment on the
+#     issue by OWNER/MEMBER/COLLABORATOR — that comment IS the explicit approval.
+# `use_github_token: true`: the workflow's own GITHUB_TOKEN posts/pushes, no GitHub App.
 # Required secret: OPENCODE_API_KEY (OpenCode Console key, opencode.ai/console).
 # Model provider is `opencode` (Zen/Go catalog), not Anthropic: no Claude anywhere.
 # Change OPENCODE_MODEL and the secret together if switching providers.
@@ -21,49 +24,31 @@ permissions:
   issues: write
   pull-requests: write
 
-concurrency:
-  group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
-  cancel-in-progress: false
-
 env:
   OPENCODE_MODEL: opencode/muse-ember-1.1
 
 jobs:
-  comment:
+  triage:
     if: |
-      (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
-      (contains(github.event.comment.body, '/opencode') || contains(github.event.comment.body, '/oc')) &&
-      (github.event.comment.author_association == 'OWNER' ||
-       github.event.comment.author_association == 'MEMBER' ||
-       github.event.comment.author_association == 'COLLABORATOR')
+      (github.event_name == 'issues' && github.event.label.name == 'agent:opencode') ||
+      ((github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
+       (contains(github.event.comment.body, '/opencode') || contains(github.event.comment.body, '/oc')) &&
+       !contains(github.event.comment.body, 'implementa') &&
+       (github.event.comment.author_association == 'OWNER' ||
+        github.event.comment.author_association == 'MEMBER' ||
+        github.event.comment.author_association == 'COLLABORATOR'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    concurrency:
+      group: opencode-triage-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v6
       - name: Configure git bot
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - name: Run OpenCode
-        uses: anomalyco/opencode/github@latest
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          model: ${{ env.OPENCODE_MODEL }}
-          use_github_token: true
-
-  labeled:
-    if: github.event_name == 'issues' && github.event.label.name == 'agent:opencode'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-      - name: Configure git bot
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - name: Run OpenCode
+      - name: Run OpenCode (triage, questions only)
         uses: anomalyco/opencode/github@latest
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -72,13 +57,55 @@ jobs:
           model: ${{ env.OPENCODE_MODEL }}
           use_github_token: true
           prompt: |
+            Modo TRIAGE, solo preguntas. Lee el issue/PR completo, todo el hilo de
+            comentarios y `AGENTS.md` (es el contrato de código).
+            NO implementes nada: sin commits, sin ramas, sin PRs, sin tocar archivos.
+            Responde en el hilo con: (1) resumen de lo pedido, (2) preguntas concretas
+            que hay que responder antes de implementar (alcance exacto, categoría única,
+            casos borde, criterios de aceptación, riesgos), (3) plan propuesto en 3-5
+            pasos. Lo que ya esté claro en el hilo, dalo por entendido sin repetirlo.
+            Termina diciendo que para implementar hace falta el visto bueno explícito:
+            el comentario `/opencode implementa`.
+
+  implement:
+    if: |
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request == null &&
+      (contains(github.event.comment.body, '/opencode implementa') ||
+       contains(github.event.comment.body, '/oc implementa')) &&
+      (github.event.comment.author_association == 'OWNER' ||
+       github.event.comment.author_association == 'MEMBER' ||
+       github.event.comment.author_association == 'COLLABORATOR')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: opencode-impl-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure git bot
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Run OpenCode (implement, approval given)
+        uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          model: ${{ env.OPENCODE_MODEL }}
+          use_github_token: true
+          prompt: |
+            Modo IMPLEMENTACIÓN. El comentario `/opencode implementa` de este hilo es el
+            visto bueno explícito: las preguntas de triage ya fueron respondidas ahí.
             Implementa el issue #${{ github.event.issue.number }} de este repositorio.
-            Lee el issue completo y `AGENTS.md` (es el contrato de código, síguelo entero).
+            Lee el issue completo, todo el hilo y `AGENTS.md` (síguelo entero, incluidas
+            las respuestas ya dadas).
             Haz el cambio más pequeño posible en una sola categoría.
             Antes de abrir el PR ejecuta los checks sin motor de juego:
             `pip install lupa` y luego `python tools/test.py`, `python tools/test_storage.py`
             y `python tools/test_backup.py`. Si alguno falla, arréglalo o no abras el PR.
             Abre un Pull Request que cierre el issue («Closes #${{ github.event.issue.number }}»
             en el cuerpo), comenta el enlace del PR en el issue, quita los labels
-            `agent:opencode`/`ai-ready` y pon `ai-done`. Si el issue es ambiguo o demasiado
-            grande, comenta pidiendo aclaración en vez de adivinar.
+            `agent:opencode`/`ai-ready`/`ai-approved` y pon `ai-done`. Si al releer el hilo
+            falta una respuesta necesaria, detente y pregunta en vez de adivinar.
