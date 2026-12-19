@@ -28,7 +28,7 @@ permissions:
   pull-requests: write
 
 env:
-  OPENCODE_MODEL: opencode/muse-ember-1.1
+  OPENCODE_MODEL: opencode-go/muse-ember-1.1
 
 jobs:
   triage:
@@ -51,6 +51,12 @@ jobs:
         run: |
           curl -fsSL https://opencode.ai/install | bash
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      - name: Show models available to this key (diagnostic)
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          opencode auth list --standalone
+          opencode models --standalone | grep -i muse || echo "No Muse models for this key; check the OPENCODE_API_KEY secret (fresh key from opencode.ai/console, workspace with Go)"
       - name: Run OpenCode (triage, questions only)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -102,6 +108,12 @@ jobs:
         run: |
           curl -fsSL https://opencode.ai/install | bash
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      - name: Show models available to this key (diagnostic)
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          opencode auth list --standalone
+          opencode models --standalone | grep -i muse || echo "No Muse models for this key; check the OPENCODE_API_KEY secret (fresh key from opencode.ai/console, workspace with Go)"
       - name: Run OpenCode (implement, approval given)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
