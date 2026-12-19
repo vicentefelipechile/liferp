@@ -1,0 +1,67 @@
+name: Tarea para agentes IA
+description: Crea una tarea acotada para que OpenCode, Codex o Grok Build la implementen y abran un PR
+title: "[AI] "
+labels: ["ai-ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe la tarea de forma clara y acotada. El agente leerá el issue completo y `AGENTS.md`.
+        Al terminar debe abrir un Pull Request con `Closes #<issue>` y comentar el enlace aquí.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción
+      description: Qué se quiere lograr y por qué
+      placeholder: "Ej.: el terminal bancario no valida montos negativos al transferir..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Categoría (una sola, regla de AGENTS.md §8)
+      options:
+        - core
+        - schema
+        - base
+        - config
+        - economy
+        - inventory
+        - jobs
+        - players
+        - properties
+        - protection
+        - client/UI
+        - tools/tests
+        - docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación
+      description: Condiciones verificables que debe cumplir la solución
+      placeholder: |
+        - [ ] Comportamiento descrito implementado en el servidor (el cliente nunca decide)
+        - [ ] `powershell -ExecutionPolicy Bypass -File tools/test.ps1` pasa (en CI: los tres scripts de `tools/`)
+        - [ ] Sin regresión en runtime conocida; si algo no se probó en servidor real, se declara en el PR
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notas adicionales (opcional)
+      description: Archivos relevantes, restricciones, links, etc.
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        **Despacho a un agente** (requerido, ver `AGENTS.md` §10):
+        - OpenCode: label `agent:opencode` o comentario `/opencode …`
+        - Codex (nube, suscripción): comentario `@codex implement this issue…`
+        - Grok Build (nube, suscripción): label `agent:grok`

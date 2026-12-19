@@ -78,3 +78,21 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
+
+## 10. Agentes en GitHub (issues → PR)
+
+Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (categoría única obligatoria, criterios de aceptación) se despacha a **un** agente; varios a la vez solo para comparar propuestas, nunca en paralelo sobre el mismo issue sin coordinación.
+
+| Disparo | Agente | Mecanismo |
+|---|---|---|
+| Label `agent:opencode` o comentario `/opencode` / `/oc` | OpenCode | `.github/workflows/opencode.yml` (acción oficial `anomalyco/opencode/github`, token del workflow; solo OWNER/MEMBER/COLLABORATOR) |
+| Comentario `@codex …` en el issue | Codex (nube, suscripción ChatGPT) | **Sin workflow ni API key**: conectar el repo en los ajustes de Codex de ChatGPT (app *ChatGPT Codex Connector*, solo este repo) y crear un Environment con setup `pip install lupa`. El comentario `@codex implement this issue completely…` lanza la tarea en la nube y abre el PR |
+| Label `agent:grok` en el issue | Grok Build (nube, suscripción) | **Sin workflow ni API key**: Automation en Grok Build (Agents Window → Automations) con trigger *Issue label changed* = `agent:grok`, repo este, herramienta de creación de PR activada, y el prompt de abajo |
+
+- Por qué sin workflow: `openai/codex-action` solo autentica con API key u OIDC, y meter la sesión de suscripción (`auth.json`) en Actions está **prohibido por la doc oficial de OpenAI en repos públicos** — este repo es público. La CLI de Grok en CI pide API key según su doc oficial. Con suscripción, ambos agentes corren en su nube; en el repo solo quedan este contrato, la plantilla y los labels.
+- Prompt para la Automation de Grok: «Lee el issue completo y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready` y pon `ai-done`. Si el issue es ambiguo, pide aclaración en vez de adivinar.»
+- Labels: crearlos una vez con `powershell -ExecutionPolicy Bypass -File tools/sync-agent-labels.ps1` (requiere `gh` autenticado); GitHub no los crea desde el repo.
+- Único secret, en Settings → Secrets → Actions: `OPENCODE_API_KEY` (OpenCode Console, opencode.ai/console; modelo `opencode/muse-ember-1.1`, proveedor `opencode` Zen/Go). Codex y Grok van por suscripción en su nube: ninguna otra key vive en este repo. Cambiar modelo y secret juntos si se cambia de proveedor.
+- Un PR creado con `GITHUB_TOKEN` no dispara otros workflows: `ci.yml` no corre solo sobre esos PRs; ejecutar los checks a mano o cambiar el publish a un PAT si se quiere CI automático en PRs de agente.
+- Todo PR de agente pasa por `.github/workflows/ci.yml` (mismos checks que `tools/test.ps1`) y por revisión humana antes de mergear; «runtime verificado» sigue exigiendo evidencia viva (§9).
+- Si un agente se atasca, se comenta en el issue (aclaración o cancelación) y se re-despacha; no se le deja iterando en silencio.
