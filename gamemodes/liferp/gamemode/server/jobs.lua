@@ -10,6 +10,8 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+local A = LifeRP.Internal.Admin
 
 -- =========================================================================================================
 -- Constants
@@ -90,6 +92,34 @@ local function getJobs()
     return copy
 end
 
+local function registerJob(actor, definition)
+    if not A.Can(actor, Enums.Privilege.CONFIG_PUBLISH) then
+        return U.Err("not_authorized", "You are not allowed to register jobs.")
+    end
+    if type(definition) ~= "table" or type(definition.id) ~= "string"
+        or not definition.id:match("^[a-z][a-z0-9_%-]*$") then
+        return U.Err("invalid_job", "A job definition with a valid id is required.")
+    end
+
+    local existing = jobById(definition.id)
+    if existing then
+        return U.Ok({ job = existing, registered = false })
+    end
+
+    -- Jobs are configuration data: creation publishes a new revision with the job appended.
+    local payload = LifeRP.Config.GetAll()
+    payload.jobs = getJobs()
+    table.insert(payload.jobs, U.Copy(definition))
+
+    local draft = LifeRP.Config.SaveDraft(actor, payload, LifeRP.Config.GetRevision())
+    if not draft.ok then return draft end
+
+    local published = LifeRP.Config.Publish(actor, draft.data.draftId, draft.data.baseRevision)
+    if not published.ok then return published end
+
+    return U.Ok({ job = jobById(definition.id) or definition, registered = true, revision = published.data.revision })
+end
+
 local function validateConfig(payload)
     local jobs = type(payload) == "table" and payload.jobs or {}
     local currentIds, newIds = {}, {}
@@ -123,6 +153,7 @@ Shared.sendState = sendState
 Shared.SendState = sendState
 Shared.GetJob = getJob
 Shared.GetJobs = getJobs
+Shared.RegisterJob = registerJob
 Shared.ValidateConfig = validateConfig
 
 -- =========================================================================================================
@@ -134,6 +165,7 @@ Jobs.RawApi("GetJob")
 Jobs.Api("GetJob", getJob)
 Jobs.RawApi("GetJobs")
 Jobs.Api("GetJobs", getJobs)
+Jobs.Api("RegisterJob", registerJob)
 Jobs.RawApi("SendState")
 Jobs.Api("SendState", sendState)
 

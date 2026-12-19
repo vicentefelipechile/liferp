@@ -164,6 +164,7 @@ Internal service methods used by other domains: `CreateCharacterAccount`, `Deliv
 | `Assign(actor, playerId, jobId)` | server | Self-service; assigning another player requires `liferp.jobs.assign`. |
 | `ValidateConfig(payload)` | server | Rejects removing occupied jobs. |
 | `GetJob(jobId)` / `GetJobs()` | server | Definitions from the active revision. |
+| `RegisterJob(actor, definition)` | server | Creates a job by publishing a new config revision. Requires `liferp.config.publish`; returns `{ job, registered }` (`registered=false` when the id already exists). |
 | `SendState(actor)` | server | Pushes current job. |
 
 Network: `jobs.assign`.
