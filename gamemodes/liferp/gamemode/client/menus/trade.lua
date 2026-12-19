@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -28,7 +29,7 @@ local function buildTrade(scroll)
     UI.PageHeading(content, "Secure trade", "Offer items and cash to a nearby player. Any change invalidates both acceptances; confirmation is all-or-nothing.", width)
 
     local trade = UI.State.trade
-    local active = trade and trade.status == "open"
+    local active = trade and trade.status == Enums.TradeStatus.OPEN
     local receipt = UI.State.tradeReceipt
 
     if active then

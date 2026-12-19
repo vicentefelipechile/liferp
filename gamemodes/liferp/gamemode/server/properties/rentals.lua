@@ -9,6 +9,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -51,7 +52,7 @@ end
 local function storageKeyFor(map, key)
     local zones = Shared.loadActiveZones(map)
     for _, zone in ipairs(zones) do
-        if zone.kind == "property" and type(zone.doors) == "table" then
+        if zone.kind == Enums.ZoneKind.PROPERTY and type(zone.doors) == "table" then
             for _, doorKey in ipairs(zone.doors) do
                 if doorKey == key then return "zone:" .. tostring(zone.id) end
             end

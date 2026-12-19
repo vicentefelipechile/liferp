@@ -130,7 +130,7 @@ local function releasePosition(ply)
     local players = Core.Service("Players")
     if not players or not players.ApplyPosition then return false end
     if players.ApplyPosition(ply, "release") then return true end
-    return players.ApplyPosition(ply, "spawn")
+    return players.ApplyPosition(ply, Enums.PositionKind.SPAWN)
 end
 
 local function releaseRecord(record, actor, requestId, status, reason)

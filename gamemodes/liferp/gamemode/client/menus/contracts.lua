@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -119,7 +120,7 @@ local function buildContracts(scroll)
             local row = UI.Panel(canvas, 0, y, 332, rowHeight, UI.Theme.border)
             local cond = contract.condition or {}
             local header = UI.Label(row, string.format("%s  |  %s", string.upper(tostring(contract.status)), tostring(cond.type)),
-                "LifeRP.Body", contract.status == "open" and UI.Theme.accent or (contract.status == "completed" and UI.Theme.good or UI.Theme.muted))
+                "LifeRP.Body", contract.status == Enums.ContractStatus.OPEN and UI.Theme.accent or (contract.status == Enums.ContractStatus.COMPLETED and UI.Theme.good or UI.Theme.muted))
             header:SetPos(10, 8); header:SetSize(312, 18)
             local detail = string.format("%s x%d  |  Reward %s  |  Progress %d/%d\nCreator: %s%s\nExpires: %s",
                 tostring(cond.itemName), tonumber(cond.quantity) or 0, UI.Money(tonumber(contract.amount) or 0),
@@ -130,11 +131,11 @@ local function buildContracts(scroll)
             local detailLabel = UI.Label(row, detail, "LifeRP.Small", UI.Theme.muted)
             detailLabel:SetPos(10, 28); detailLabel:SetSize(312, 60)
             local buttons = {}
-            if contract.status == "open" and contract.creator and contract.creator.steamid == mySteam then
+            if contract.status == Enums.ContractStatus.OPEN and contract.creator and contract.creator.steamid == mySteam then
                 buttons[#buttons + 1] = { text = "Cancel", tone = "danger", action = "economy.contractCancel" }
-            elseif contract.status == "open" then
+            elseif contract.status == Enums.ContractStatus.OPEN then
                 buttons[#buttons + 1] = { text = "Accept", tone = "primary", action = "economy.contractAccept" }
-            elseif contract.status == "accepted" and contract.executor and contract.executor.steamid == mySteam
+            elseif contract.status == Enums.ContractStatus.ACCEPTED and contract.executor and contract.executor.steamid == mySteam
                 and cond.type == "deliver" then
                 buttons[#buttons + 1] = { text = "Deliver item", tone = "primary", action = "economy.contractDeliver" }
             end

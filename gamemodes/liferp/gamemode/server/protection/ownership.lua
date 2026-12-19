@@ -75,7 +75,7 @@ local function propertyAuthority(ply, zone)
 end
 
 local function constructionMessage(reason)
-    if reason == "exclusion" then return "This area is protected by an exclusion zone." end
+    if reason == Enums.ZoneKind.EXCLUSION then return "This area is protected by an exclusion zone." end
     if reason == "property_restricted" then return "Only the property owner and authorized players can build here." end
     if reason == "arrested" then return "You cannot build while arrested." end
     if reason == "dead" then return "Wait until you respawn to build." end
@@ -93,7 +93,7 @@ local function constructionCheck(ply, position)
     if character.arrested then return false, "arrested", nil, nil end
     local zone = zoneAt(position)
     if not zone then return true, "exterior", nil, "public" end
-    if zone.kind == "exclusion" then return false, "exclusion", zone, "excluded" end
+    if zone.kind == Enums.ZoneKind.EXCLUSION then return false, "exclusion", zone, "excluded" end
     local authority = propertyAuthority(ply, zone)
     if authority == "owner" or authority == "authorized" then
         return true, zone.kind, zone, authority
@@ -594,7 +594,7 @@ Ownership.Start(function()
             if IsValid(target) and not (attackerPly and isBypass(attackerPly)) then
                 local zone = zoneAt(target:GetPos())
                 if zone then
-                    if zone.kind == "exclusion" then return true end
+                    if zone.kind == Enums.ZoneKind.EXCLUSION then return true end
                     if not attackerPly then return true end
                     local allowed = constructionCheck(attackerPly, target:GetPos())
                     if not allowed then return true end

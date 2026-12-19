@@ -267,7 +267,7 @@ local function applyCharacter(ply)
     if session.arrested then
         applyPosition(ply, "jail")
     else
-        applyPosition(ply, "spawn")
+        applyPosition(ply, Enums.PositionKind.SPAWN)
     end
 
     Players.TimerSimple(0.2, function()

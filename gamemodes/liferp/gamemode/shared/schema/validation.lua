@@ -7,6 +7,8 @@
 -- Imports
 -- =========================================================================================================
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+Enums.Define("SchemaFieldKind", { "string", "text", "int", "number", "bool", "enum", "stringlist" })
 
 -- =========================================================================================================
 -- Constants
@@ -25,29 +27,29 @@ end
 
 local function validateBasic(value, definition, errors)
     local kind = definition.type
-    if kind == "string" or kind == "text" then
+    if kind == Enums.SchemaFieldKind.STRING or kind == Enums.SchemaFieldKind.TEXT then
         if type(value) ~= "string" then failure(errors, definition.key, "Must be text.") return end
         if #value < (definition.min or 0) then failure(errors, definition.key, "Too short.") return end
         if #value > (definition.max or 100000) then failure(errors, definition.key, "Too long.") return end
         if definition.min and #value == 0 and definition.min > 0 then failure(errors, definition.key, "Required.") end
-        if U.HasControlCharacters(value) and kind ~= "text" then failure(errors, definition.key, "Contains control characters.") end
-    elseif kind == "int" then
+        if U.HasControlCharacters(value) and kind ~= Enums.SchemaFieldKind.TEXT then failure(errors, definition.key, "Contains control characters.") end
+    elseif kind == Enums.SchemaFieldKind.INT then
         if not U.IsInteger(value) then failure(errors, definition.key, "Must be an integer.") return end
         if definition.min ~= nil and value < definition.min then failure(errors, definition.key, "Below minimum.") end
         if definition.max ~= nil and value > definition.max then failure(errors, definition.key, "Above maximum.") end
-    elseif kind == "number" then
+    elseif kind == Enums.SchemaFieldKind.NUMBER then
         if not U.IsFiniteNumber(value) then failure(errors, definition.key, "Must be a finite number.") return end
         if definition.min ~= nil and value < definition.min then failure(errors, definition.key, "Below minimum.") end
         if definition.max ~= nil and value > definition.max then failure(errors, definition.key, "Above maximum.") end
-    elseif kind == "bool" then
+    elseif kind == Enums.SchemaFieldKind.BOOL then
         if type(value) ~= "boolean" then failure(errors, definition.key, "Must be true or false.") end
-    elseif kind == "enum" then
+    elseif kind == Enums.SchemaFieldKind.ENUM then
         local valid = false
         for _, option in ipairs(definition.values or {}) do
             if value == option then valid = true break end
         end
         if not valid then failure(errors, definition.key, "Invalid option.") end
-    elseif kind == "stringlist" then
+    elseif kind == Enums.SchemaFieldKind.STRINGLIST then
         if type(value) ~= "table" then failure(errors, definition.key, "Must be a list.") return end
         if #value < (definition.minItems or 0) then failure(errors, definition.key, "Too few entries.") end
         if #value > (definition.maxItems or 1000) then failure(errors, definition.key, "Too many entries.") end

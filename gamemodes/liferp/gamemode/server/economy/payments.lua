@@ -9,6 +9,9 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+Enums.Define("PaymentStatus", { "pending", "used", "expired", "canceled", "invalid" })
+Enums.Define("MoneySource", { "cash", "bank" })
 
 -- =========================================================================================================
 -- Constants
@@ -37,7 +40,7 @@ local function characterInfo(characterId)
 end
 
 local function settleDirectPayment(actor, sourceCharacterId, targetCharacterId, amount, source, requestId, reason)
-    local sourceKind = source == "bank" and "bank" or "cash"
+    local sourceKind = source == Enums.MoneySource.BANK and Enums.MoneySource.BANK or Enums.MoneySource.CASH
     local fromInfo = characterInfo(sourceCharacterId)
     local toInfo = characterInfo(targetCharacterId)
     if not fromInfo then Shared.throw("source_not_found", "The paying character does not exist.") end
@@ -50,7 +53,7 @@ local function settleDirectPayment(actor, sourceCharacterId, targetCharacterId, 
         if sourceKind == "cash" and sourceCash < amount then
             Shared.throw("insufficient_funds", "You do not have enough cash.")
         end
-        if sourceKind == "bank" and sourceBank < amount then
+        if sourceKind == Enums.MoneySource.BANK and sourceBank < amount then
             Shared.throw("insufficient_bank_funds", "You do not have enough bank balance.")
         end
         local targetCash = Shared.balanceOf(targetCharacterId)
@@ -66,7 +69,7 @@ local function settleDirectPayment(actor, sourceCharacterId, targetCharacterId, 
         end
         local newTargetCash = targetCash + amount
         Shared.setBalance(targetCharacterId, newTargetCash)
-        local fromAccount = sourceKind == "bank" and ("bank:" .. sourceCharacterId) or sourceCharacterId
+        local fromAccount = sourceKind == Enums.MoneySource.BANK and ("bank:" .. sourceCharacterId) or sourceCharacterId
         local reasonText = U.SanitizeChat(reason or "Direct payment", 120) or "Direct payment"
         Shared.ledger(actor, fromAccount, targetCharacterId, amount, reasonText, requestId)
         local ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
@@ -173,7 +176,7 @@ local function payQuote(actor, request)
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         Shared.ensureTradingAllowed(actor)
         local sourceId = Shared.currentCharacter(actor)
-        local source = request.source == "bank" and "bank" or "cash"
+        local source = request.source == Enums.MoneySource.BANK and Enums.MoneySource.BANK or Enums.MoneySource.CASH
         local amount = U.ToInt(request.amount, 1, Shared.maxBalance())
         if not amount then Shared.throw("invalid_amount", "Amount must be a positive integer.") end
         local sourceInfo = characterInfo(sourceId)
@@ -190,8 +193,8 @@ local function payQuote(actor, request)
         end
         local distance = actor:GetPos():Distance(targetPly:GetPos())
         if distance > directPayRange() then Shared.throw("too_far", "Move closer to the target player.") end
-        local sourceBalance = source == "bank" and (Shared.bankOf(sourceId) or 0) or (Shared.balanceOf(sourceId) or 0)
-        if source == "bank" and sourceBalance < amount then Shared.throw("insufficient_bank_funds", "You do not have enough bank balance.") end
+        local sourceBalance = source == Enums.MoneySource.BANK and (Shared.bankOf(sourceId) or 0) or (Shared.balanceOf(sourceId) or 0)
+        if source == Enums.MoneySource.BANK and sourceBalance < amount then Shared.throw("insufficient_bank_funds", "You do not have enough bank balance.") end
         if source == "cash" and sourceBalance < amount then Shared.throw("insufficient_funds", "You do not have enough cash.") end
         local targetBalance = Shared.balanceOf(targetChar.id)
         if targetBalance == nil then Shared.throw("target_account_not_found", "The target character has no account.") end
@@ -204,7 +207,7 @@ local function payQuote(actor, request)
             payerName = sourceInfo and sourceInfo.name or sourceId,
             targetSteam = tostring(request.targetSteam), targetCharacterId = targetChar.id,
             targetName = targetChar.name, amount = amount, source = source,
-            createdAt = timestamp, expiresAt = timestamp + PAYMENT_QUOTE_TTL, status = "pending",
+            createdAt = timestamp, expiresAt = timestamp + PAYMENT_QUOTE_TTL, status = Enums.PaymentStatus.PENDING,
         }
         paymentQuotes[quoteId] = quote
         return U.Ok({
@@ -224,10 +227,10 @@ local function payCancel(actor, quoteId)
     local quote = paymentQuotes[quoteId]
     if not quote then return U.Err("quote_not_found", "That payment quote does not exist.") end
     if quote.payerSteam ~= Shared.steamidOf(actor) then return U.Err("not_authorized", "That payment quote belongs to another player.") end
-    if quote.status == "used" then return U.Err("already_processed", "That payment was already confirmed.") end
-    quote.status = "canceled"
+    if quote.status == Enums.PaymentStatus.USED then return U.Err("already_processed", "That payment was already confirmed.") end
+    quote.status = Enums.PaymentStatus.CANCELED
     quote.canceledAt = Shared.now()
-    return U.Ok({ quoteId = quoteId, status = "canceled" })
+    return U.Ok({ quoteId = quoteId, status = Enums.PaymentStatus.CANCELED })
 end
 
 local function payConfirm(actor, quoteId, requestId)
@@ -240,27 +243,27 @@ local function payConfirm(actor, quoteId, requestId)
         local quote = paymentQuotes[quoteId]
         if not quote then Shared.throw("quote_not_found", "That payment quote does not exist.") end
         if quote.payerSteam ~= Shared.steamidOf(actor) then Shared.throw("not_authorized", "That payment quote belongs to another player.") end
-        if quote.status == "canceled" then Shared.throw("payment_canceled", "That payment was canceled.") end
-        if quote.status == "used" then Shared.throw("already_processed", "That payment was already confirmed.") end
-        if quote.status == "invalid" then Shared.throw("quote_invalid", "That payment quote is no longer valid; review it again.") end
+        if quote.status == Enums.PaymentStatus.CANCELED then Shared.throw("payment_canceled", "That payment was canceled.") end
+        if quote.status == Enums.PaymentStatus.USED then Shared.throw("already_processed", "That payment was already confirmed.") end
+        if quote.status == Enums.PaymentStatus.INVALID then Shared.throw("quote_invalid", "That payment quote is no longer valid; review it again.") end
         if Shared.now() > quote.expiresAt then
-            quote.status = "expired"
+            quote.status = Enums.PaymentStatus.EXPIRED
             Shared.throw("quote_expired", "That payment quote expired; review it again.")
         end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         Shared.ensureTradingAllowed(actor)
         local sourceId = Shared.currentCharacter(actor)
         if sourceId ~= quote.payerCharacterId then
-            quote.status = "invalid"
+            quote.status = Enums.PaymentStatus.INVALID
             Shared.throw("payer_changed", "The active character changed; review the payment again.")
         end
         local targetPly, targetChar, targetError = resolvePaymentTarget(actor, quote.targetSteam, quote.targetCharacterId)
         if not targetPly then
-            quote.status = "invalid"
+            quote.status = Enums.PaymentStatus.INVALID
             Shared.throw(targetError or "target_not_found", "The target player is no longer available; payment was not sent.")
         end
         if actor:GetPos():Distance(targetPly:GetPos()) > directPayRange() then
-            quote.status = "invalid"
+            quote.status = Enums.PaymentStatus.INVALID
             Shared.throw("too_far", "Move closer to the target player; payment was not sent.")
         end
         local ok, receipt = pcall(function()
@@ -274,7 +277,7 @@ local function payConfirm(actor, quoteId, requestId)
             end
             Shared.throw("payment_failed", tostring(receipt))
         end
-        quote.status = "used"
+        quote.status = Enums.PaymentStatus.USED
         quote.usedAt = Shared.now()
         quote.usedRequestId = requestId
         for _, playerInfo in ipairs({ actor, targetPly }) do
@@ -284,7 +287,7 @@ local function payConfirm(actor, quoteId, requestId)
             end
         end
         Core.Notify(actor, string.format("Paid %s%d to %s from %s.", Shared.currency(), receipt.amount,
-            receipt.to.name, receipt.source == "bank" and "bank" or "cash"), "success")
+            receipt.to.name, receipt.source == Enums.MoneySource.BANK and Enums.MoneySource.BANK or Enums.MoneySource.CASH), "success")
         Core.Notify(targetPly, string.format("Received %s%d from %s.", Shared.currency(), receipt.amount, receipt.from.name), "success")
         if LifeRP.Admin and LifeRP.Admin.Audit then
             pcall(LifeRP.Admin.Audit, actor, "economy.directPayment", receipt.to.characterId, {

@@ -9,6 +9,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -85,7 +86,7 @@ local function invalidateTradeAccepts(trade)
 end
 
 local function closeTrade(trade, status, reason)
-    if trade.status ~= "open" then return end
+    if trade.status ~= Enums.TradeStatus.OPEN then return end
     trade.status = status
     trade.reason = reason
     trade.closedAt = Shared.now()
@@ -96,8 +97,8 @@ local function cancelTradesForPlayer(ply, reason)
     local steam = Shared.steamidOf(ply)
     if not steam then return end
     for _, trade in pairs(trades) do
-        if trade.status == "open" and trade.participants[steam] then
-            closeTrade(trade, "canceled", reason or "participant_left")
+        if trade.status == Enums.TradeStatus.OPEN and trade.participants[steam] then
+            closeTrade(trade, Enums.TradeStatus.CANCELED, reason or "participant_left")
         end
     end
 end
@@ -136,7 +137,7 @@ local function validateTradeOfferItems(trade, steam)
         local ok, err = pcall(inventory.TradeItemSnapshot, characterId, instanceId)
         if not ok then return false, "item_unavailable" end
         for otherId, otherTrade in pairs(trades) do
-            if otherId ~= trade.id and otherTrade.status == "open" then
+            if otherId ~= trade.id and otherTrade.status == Enums.TradeStatus.OPEN then
                 for _, otherOffer in pairs(otherTrade.offers or {}) do
                     if otherOffer.items and otherOffer.items[instanceId] then return false, "item_committed" end
                 end
@@ -172,7 +173,7 @@ local function tradeCreate(actor, targetSteam, targetCharacterId)
             Shared.throw("too_far", "Move closer to the target player to start a trade.")
         end
         for _, trade in pairs(trades) do
-            if trade.status == "open" and (trade.participants[sourceSteam] or trade.participants[Shared.steamidOf(targetPly)]) then
+            if trade.status == Enums.TradeStatus.OPEN and (trade.participants[sourceSteam] or trade.participants[Shared.steamidOf(targetPly)]) then
                 Shared.throw("already_trading", "One of the players is already in an open trade.")
             end
         end
@@ -183,7 +184,7 @@ local function tradeCreate(actor, targetSteam, targetCharacterId)
         local id = "trade_" .. util.SHA1(string.format("%s|%s|%d|%d", sourceChar, targetChar.id, timestamp,
             math.random(1, 1000000000))):sub(1, 20)
         local trade = {
-            id = id, status = "open", revision = 1, createdAt = timestamp, expiresAt = timestamp + TRADE_TTL,
+            id = id, status = Enums.TradeStatus.OPEN, revision = 1, createdAt = timestamp, expiresAt = timestamp + TRADE_TTL,
             participantA = sourceSteam, participantB = targetSteamId,
             participants = {
                 [sourceSteam] = { steam = sourceSteam, characterId = sourceChar, name = sourceName },
@@ -214,9 +215,9 @@ local function tradeOffer(actor, tradeId, data)
         Shared.ensureTradingAllowed(actor)
         local trade, steam = tradeForActor(actor, tradeId)
         if not trade then Shared.throw("trade_not_found", "That trade does not exist.") end
-        if trade.status ~= "open" then Shared.throw("trade_closed", "That trade is already closed.") end
+        if trade.status ~= Enums.TradeStatus.OPEN then Shared.throw("trade_closed", "That trade is already closed.") end
         if Shared.now() > trade.expiresAt then
-            closeTrade(trade, "expired", "trade_expired")
+            closeTrade(trade, Enums.TradeStatus.EXPIRED, "trade_expired")
             Shared.throw("trade_expired", "That trade expired.")
         end
         local ok, characterOrError = validateTradeParticipant(actor, trade.participants[steam].characterId)
@@ -239,7 +240,7 @@ local function tradeOffer(actor, tradeId, data)
                 Shared.throw("item_unavailable", "That item cannot be offered.")
             end
             for otherId, otherTrade in pairs(trades) do
-                if otherId ~= trade.id and otherTrade.status == "open" then
+                if otherId ~= trade.id and otherTrade.status == Enums.TradeStatus.OPEN then
                     for _, otherOffer in pairs(otherTrade.offers or {}) do
                         if otherOffer.items and otherOffer.items[instanceId] then
                             Shared.throw("item_committed", "That item is already offered in another trade.")
@@ -278,9 +279,9 @@ local function tradeAccept(actor, tradeId)
         Shared.ensureTradingAllowed(actor)
         local trade, steam = tradeForActor(actor, tradeId)
         if not trade then Shared.throw("trade_not_found", "That trade does not exist.") end
-        if trade.status ~= "open" then Shared.throw("trade_closed", "That trade is already closed.") end
+        if trade.status ~= Enums.TradeStatus.OPEN then Shared.throw("trade_closed", "That trade is already closed.") end
         if Shared.now() > trade.expiresAt then
-            closeTrade(trade, "expired", "trade_expired")
+            closeTrade(trade, Enums.TradeStatus.EXPIRED, "trade_expired")
             Shared.throw("trade_expired", "That trade expired.")
         end
         local ok, characterOrError = validateTradeParticipant(actor, trade.participants[steam].characterId)
@@ -304,8 +305,8 @@ local function tradeCancel(actor, tradeId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     local trade = tradeForActor(actor, tradeId)
     if not trade then return U.Err("trade_not_found", "That trade does not exist.") end
-    if trade.status == "open" then
-        closeTrade(trade, "canceled", "canceled_by_player")
+    if trade.status == Enums.TradeStatus.OPEN then
+        closeTrade(trade, Enums.TradeStatus.CANCELED, "canceled_by_player")
     end
     return U.Ok(tradePublicState(trade))
 end
@@ -318,12 +319,12 @@ local function tradeConfirm(actor, tradeId, requestId)
         if existing then return existing end
         local trade, steam = tradeForActor(actor, tradeId)
         if not trade then Shared.throw("trade_not_found", "That trade does not exist.") end
-        if trade.status ~= "open" then
-            if trade.status == "completed" then Shared.throw("trade_completed", "That trade was already completed.") end
+        if trade.status ~= Enums.TradeStatus.OPEN then
+            if trade.status == Enums.TradeStatus.COMPLETED then Shared.throw("trade_completed", "That trade was already completed.") end
             Shared.throw("trade_closed", "That trade is closed.")
         end
         if Shared.now() > trade.expiresAt then
-            closeTrade(trade, "expired", "trade_expired")
+            closeTrade(trade, Enums.TradeStatus.EXPIRED, "trade_expired")
             Shared.throw("trade_expired", "That trade expired.")
         end
         if trade.accepted[trade.participantA] ~= trade.revision or trade.accepted[trade.participantB] ~= trade.revision then
@@ -332,10 +333,10 @@ local function tradeConfirm(actor, tradeId, requestId)
         local plyA, charA = playerForTradeParticipant(trade, trade.participantA)
         local plyB, charB = playerForTradeParticipant(trade, trade.participantB)
         if not plyA then
-            invalidateTradeAccepts(trade); closeTrade(trade, "canceled", charA); Shared.throw(charA, "A participant is no longer available.")
+            invalidateTradeAccepts(trade); closeTrade(trade, Enums.TradeStatus.CANCELED, charA); Shared.throw(charA, "A participant is no longer available.")
         end
         if not plyB then
-            invalidateTradeAccepts(trade); closeTrade(trade, "canceled", charB); Shared.throw(charB, "A participant is no longer available.")
+            invalidateTradeAccepts(trade); closeTrade(trade, Enums.TradeStatus.CANCELED, charB); Shared.throw(charB, "A participant is no longer available.")
         end
         if plyA:GetPos():Distance(plyB:GetPos()) > tradeRange() then
             invalidateTradeAccepts(trade); pushTradeState(trade)
@@ -426,7 +427,7 @@ local function tradeConfirm(actor, tradeId, requestId)
             if U.IsThrown(txError) then Shared.throw(txError.code, txError.message) end
             Shared.throw("trade_failed", tostring(txError))
         end
-        trade.status = "completed"
+        trade.status = Enums.TradeStatus.COMPLETED
         trade.completedAt = Shared.now()
         trade.receipt = receipt
         pushTradeState(trade)

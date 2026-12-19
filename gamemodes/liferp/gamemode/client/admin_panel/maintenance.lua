@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -366,7 +367,7 @@ local function buildPanel()
     mode:SetSize(180, 28)
     mode:AddChoice("Simple", "simple")
     mode:AddChoice("Advanced", "advanced")
-    mode:SetValue(Shared.Admin.mode == "simple" and "Simple" or "Advanced")
+    mode:SetValue(Shared.Admin.mode == Enums.AdminMode.SIMPLE and "Simple" or "Advanced")
     mode.OnSelect = function(_, _, _, selected)
         if selected ~= "simple" and selected ~= "advanced" then return end
         Shared.Admin.mode = selected
@@ -385,7 +386,7 @@ local function buildPanel()
 
     if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then
         Shared.buildSettings(sheet)
-        if Shared.Admin.mode == "advanced" then Shared.buildCatalog(sheet) end
+        if Shared.Admin.mode == Enums.AdminMode.ADVANCED then Shared.buildCatalog(sheet) end
         Shared.buildPocketTab(sheet)
         Shared.buildHistory(sheet)
     end

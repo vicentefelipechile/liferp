@@ -110,9 +110,9 @@ function UI.Refresh()
 end
 
 local function notificationColor(kind)
-    if kind == "success" then return UI.Theme.good end
-    if kind == "warning" then return UI.Theme.warning end
-    if kind == "error" then return UI.Theme.danger end
+    if kind == Enums.NotifyKind.SUCCESS then return UI.Theme.good end
+    if kind == Enums.NotifyKind.WARNING then return UI.Theme.warning end
+    if kind == Enums.NotifyKind.ERROR then return UI.Theme.danger end
     return UI.Theme.accent
 end
 
@@ -434,8 +434,8 @@ Ui.Start(function(ctx)
                 local mins = Vector(low.x - center.x, low.y - center.y, low.z - center.z)
                 local maxs = Vector(high.x - center.x, high.y - center.y, high.z - center.z)
                 local color = Color(80, 160, 255)
-                if zone.kind == "exclusion" then
-                    color = zone.role == "jail" and Color(240, 90, 90) or Color(80, 220, 120)
+                if zone.kind == Enums.ZoneKind.EXCLUSION then
+                    color = zone.role == Enums.ZoneRole.JAIL and Color(240, 90, 90) or Color(80, 220, 120)
                 end
                 render.DrawWireframeBox(center, Angle(0, 0, 0), mins, maxs, color, true)
             end

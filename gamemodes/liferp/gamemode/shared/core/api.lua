@@ -5,6 +5,8 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+Enums.Define("NotifyKind", { "info", "success", "warning", "error" })
 local Diagnostics = LifeRP.Core.Diagnostics
 
 
@@ -24,7 +26,7 @@ function Core.RegisterAction(name, handler, options, owner)
     }
     Core._actions[name] = entry
     if owner then
-        owner.resources[#owner.resources + 1] = { kind = "action", name = name, entry = entry }
+        owner.resources[#owner.resources + 1] = { kind = Enums.ResourceKind.ACTION, name = name, entry = entry }
     end
     return entry
 end
@@ -35,7 +37,7 @@ function Core.RegisterPushHandler(name, fn, owner)
     Core._pushHandlers[name] = Core._pushHandlers[name] or {}
     Core._pushHandlers[name][id] = fn
     if owner then
-        owner.resources[#owner.resources + 1] = { kind = "push", name = name, id = id }
+        owner.resources[#owner.resources + 1] = { kind = Enums.ResourceKind.PUSH, name = name, id = id }
     end
     return function()
         local handlers = Core._pushHandlers[name]
@@ -101,7 +103,7 @@ end
 function Core.Notify(ply, message, kind)
     if not SERVER then return end
     message = U.Truncate(message, 300)
-    Core.Push(ply, "core.notify", { message = message, kind = kind or "info" })
+    Core.Push(ply, "core.notify", { message = message, kind = kind or Enums.NotifyKind.INFO })
 end
 
 function Core.OpenMenu(ply, menu, data)

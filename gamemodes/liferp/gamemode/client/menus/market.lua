@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -79,14 +80,14 @@ local function buildMarket(scroll)
         local own = result.data.own
         ownStatus:SetText(string.format("%s  |  %s", tostring(own and string.upper(own.status) or "no shop yet"),
             result.data.isTrader and "Trader" or "Trader job required to sell"))
-        openBtn:SetEnabled(own ~= nil and own.status == "closed")
-        closeBtn:SetEnabled(own ~= nil and own.status == "open")
+        openBtn:SetEnabled(own ~= nil and own.status == Enums.ShopStatus.CLOSED)
+        closeBtn:SetEnabled(own ~= nil and own.status == Enums.ShopStatus.OPEN)
 
         local canvas = shopsScroll:GetCanvas()
         local y = 0
         local openCount = 0
         for _, shop in ipairs(shops) do
-            if shop.status == "open" and shop.ownerSteam ~= mySteam then
+            if shop.status == Enums.ShopStatus.OPEN and shop.ownerSteam ~= mySteam then
                 openCount = openCount + 1
                 local card = UI.Panel(canvas, 0, y, 368, 68 + math.max(1, #shop.items) * 42, UI.Theme.border)
                 local title = UI.Label(card, string.format("%s's shop  |  %d item stack(s)", tostring(shop.ownerName), #shop.items),

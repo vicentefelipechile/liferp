@@ -11,6 +11,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+Enums.Define("RepairTarget", { "auto", "character", "item", "operation" })
 local A = LifeRP.Internal.Admin
 
 -- =========================================================================================================
@@ -138,7 +139,7 @@ local function repairPreviewItem(itemId)
     if bag then fingerprint = fingerprint .. "|bag:" .. repairRowString(bag, CONTAINER_FINGERPRINT_FIELDS) end
     if op then fingerprint = fingerprint .. "|op:" .. repairRowString(op, OPERATION_FINGERPRINT_FIELDS) end
     return U.Ok({
-        kind = "item",
+        kind = Enums.RepairTarget.ITEM,
         id = item.id,
         targetId = item.id,
         operationId = operationId,
@@ -168,9 +169,9 @@ local function repairPreviewOperation(operationId)
     local effect
     if pending then
         local expected = "operation resolved once"
-        if op.kind == "drop" then
+        if op.kind == Enums.OperationKind.DROP then
             expected = "item moved to the world with one entity and the operation marked done"
-        elseif op.kind == "pickup" then
+        elseif op.kind == Enums.OperationKind.PICKUP then
             expected = "item placed into the owner's bag/containers (or recovery if full) and the operation marked done"
         end
         effect = "Reconcile pending " .. tostring(op.kind) .. " operation " .. tostring(op.id)
@@ -182,7 +183,7 @@ local function repairPreviewOperation(operationId)
         .. "|item:" .. (item and repairRowString(item, ITEM_FINGERPRINT_FIELDS) or "missing")
         .. "|bag:" .. (bag and repairRowString(bag, CONTAINER_FINGERPRINT_FIELDS) or "nobag")
     return U.Ok({
-        kind = "operation",
+        kind = Enums.RepairTarget.OPERATION,
         id = op.id,
         targetId = op.id,
         operationId = op.id,
@@ -225,7 +226,7 @@ local function repairPreviewCharacter(characterId)
         fingerprint = fingerprint .. "|op:" .. repairRowString(op, { "id", "kind", "status", "error", "updated_at" })
     end
     return U.Ok({
-        kind = "character",
+        kind = Enums.RepairTarget.CHARACTER,
         id = character.id,
         targetId = character.id,
         characterId = character.id,
@@ -312,7 +313,7 @@ local function repairSearch(query)
         local itemCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(row.id))) or 0
         local opCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE character_id = " .. Shared.Storage.Escape(row.id) .. " AND status = '" .. Enums.OperationStatus.PENDING .. "'")) or 0
         results[#results + 1] = {
-            kind = "character", id = row.id,
+            kind = Enums.RepairTarget.CHARACTER, id = row.id,
             summary = string.format("%s | job %s | %d item(s) | %d pending operation(s)", tostring(row.name), tostring(row.job_id), itemCount, opCount),
         }
     end
@@ -323,7 +324,7 @@ local function repairSearch(query)
         if row.container_id and row.container_id ~= "NULL" then where = where .. " / " .. tostring(row.container_id) end
         if row.grid_x and row.grid_x ~= "NULL" then where = where .. string.format(" @ (%s,%s)", tostring(row.grid_x), tostring(row.grid_y)) end
         results[#results + 1] = {
-            kind = "item", id = row.id,
+            kind = Enums.RepairTarget.ITEM, id = row.id,
             summary = string.format("%s x%s | %s | character %s", tostring(row.definition_id), tostring(row.quantity), where, tostring(row.character_id)),
         }
     end
@@ -331,7 +332,7 @@ local function repairSearch(query)
         .. q .. ")) > 0 OR instr(lower(character_id), lower(" .. q .. ")) > 0 OR instr(lower(kind), lower(" .. q
         .. ")) > 0 ORDER BY updated_at DESC LIMIT 20")) do
         results[#results + 1] = {
-            kind = "operation", id = row.id,
+            kind = Enums.RepairTarget.OPERATION, id = row.id,
             summary = string.format("%s | %s%s | character %s | updated %s", tostring(row.kind), tostring(row.status),
                 row.error and row.error ~= "NULL" and (" | " .. tostring(row.error)) or "", tostring(row.character_id), tostring(row.updated_at)),
         }
@@ -344,15 +345,15 @@ local function repairPreview(_, request)
     local id = type(request.id) == "string" and string.Trim(request.id) or ""
     if id == "" or #id > 128 then return U.Err("invalid_target", "A character, item instance or operation id is required.") end
     local kind = type(request.kind) == "string" and string.lower(request.kind) or "auto"
-    if kind == "auto" or kind == "" then
-        if repairFindCharacter(id) then kind = "character"
-        elseif repairFindItem(id) then kind = "item"
-        elseif Shared.operationRow(id) then kind = "operation"
+    if kind == Enums.RepairTarget.AUTO or kind == "" then
+        if repairFindCharacter(id) then kind = Enums.RepairTarget.CHARACTER
+        elseif repairFindItem(id) then kind = Enums.RepairTarget.ITEM
+        elseif Shared.operationRow(id) then kind = Enums.RepairTarget.OPERATION
         else return U.Err("not_found", "No character, item instance or operation matches that identifier.") end
     end
-    if kind == "character" then return repairPreviewCharacter(id) end
-    if kind == "item" then return repairPreviewItem(id) end
-    if kind == "operation" then return repairPreviewOperation(id) end
+    if kind == Enums.RepairTarget.CHARACTER then return repairPreviewCharacter(id) end
+    if kind == Enums.RepairTarget.ITEM then return repairPreviewItem(id) end
+    if kind == Enums.RepairTarget.OPERATION then return repairPreviewOperation(id) end
     return U.Err("invalid_target", "Target kind must be character, item, operation or auto.")
 end
 
@@ -398,7 +399,7 @@ local function repairCommit(actor, data)
             end
             local after = Shared.operationRow(opId)
             if ok and after and after.status == Enums.OperationStatus.DONE then
-                result = U.Ok({ kind = plan.kind, targetId = plan.id, operationId = opId, action = plan.action, status = "done" })
+                result = U.Ok({ kind = plan.kind, targetId = plan.id, operationId = opId, action = plan.action, status = Enums.OperationStatus.DONE })
             else
                 result = U.Err("repair_failed", "The operation could not be completed; inspect the updated record and preview again.")
             end

@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 local Schema = LifeRP.ConfigSchema
 
 -- =========================================================================================================
@@ -140,7 +141,7 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
             local defaults = Schema.Defaults()
             local record = U.Copy((defaults[key] or {})[1] or {})
             if key == "doors" then record = { map = game.GetMap(), key = "", price = payload.properties.default_price } end
-            if key == "positions" then record = { map = game.GetMap(), kind = "spawn", x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0 } end
+            if key == "positions" then record = { map = game.GetMap(), kind = Enums.PositionKind.SPAWN, x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0 } end
             if record.id then record.id = ""; record.name = key ~= "offers" and "" or nil end
             edit(record, false)
         end)
@@ -199,7 +200,7 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
             duplicate:SetEnabled(editable and selected ~= nil)
         end
         if key == "doors" or key == "positions" then
-            local captureKind = "spawn"
+            local captureKind = Enums.PositionKind.SPAWN
             if key == "positions" then
                 local kind = UI.ComboBox(content)
                 kind:SetPos(206, 176)

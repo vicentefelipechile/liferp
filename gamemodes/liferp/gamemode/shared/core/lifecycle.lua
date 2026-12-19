@@ -28,7 +28,7 @@ local function runPhase(record, phase)
 end
 
 local function markDown(record, message)
-    record.status = "down"
+    record.status = Enums.ModuleStatus.DOWN
     record.downReason = message
 end
 
@@ -100,7 +100,7 @@ local function resolveOrder()
 
     for _, id in ipairs(ids) do
         local record = selected[id]
-        if state[record.id] ~= 2 and record.status == "registered" then
+        if state[record.id] ~= 2 and record.status == Enums.ModuleStatus.REGISTERED then
             markDown(record, "unresolved_dependency")
         end
     end
@@ -112,7 +112,7 @@ function Core.IsGameplayReady()
     if not SERVER then return false end
     for _, id in ipairs(REQUIRED_GAMEPLAY_MODULES) do
         local record = Core.modules[id]
-        if not record or record.status ~= "running" then return false end
+        if not record or record.status ~= Enums.ModuleStatus.RUNNING then return false end
     end
     local storage = Core.Service("Storage")
     return storage ~= nil and storage.Ready() == true
@@ -126,10 +126,10 @@ function Core.Boot()
 
     local order = resolveOrder()
     for _, record in ipairs(order) do
-        if record.status == "registered" then
+        if record.status == Enums.ModuleStatus.REGISTERED then
             local ok = runPhase(record, "init")
             if ok then
-                record.status = "initialized"
+                record.status = Enums.ModuleStatus.INITIALIZED
             else
                 markDown(record, "init_failed")
                 Core._cleanupRecord(record)
@@ -138,11 +138,11 @@ function Core.Boot()
     end
 
     for _, record in ipairs(order) do
-        if record.status == "initialized" then
+        if record.status == Enums.ModuleStatus.INITIALIZED then
             local blocked
             for _, dependency in ipairs(nodeDependencies(record)) do
                 local dep = Core._findNode(dependency)
-                if not dep or dep.status ~= "running" then blocked = dependency break end
+                if not dep or dep.status ~= Enums.ModuleStatus.RUNNING then blocked = dependency break end
             end
             if blocked then
                 markDown(record, "dependency_down:" .. blocked)
@@ -150,7 +150,7 @@ function Core.Boot()
             else
                 local ok = runPhase(record, "start")
                 if ok then
-                    record.status = "running"
+                    record.status = Enums.ModuleStatus.RUNNING
                 else
                     markDown(record, "start_failed")
                     Core._cleanupRecord(record)
@@ -237,10 +237,10 @@ end
 function Core.StopAll()
     for i = #Core._moduleOrder, 1, -1 do
         local record = Core.modules[Core._moduleOrder[i]]
-        if record and (record.status == "running" or record.status == "initialized") then
+        if record and (record.status == Enums.ModuleStatus.RUNNING or record.status == Enums.ModuleStatus.INITIALIZED) then
             runPhase(record, "stop")
             Core._cleanupRecord(record)
-            record.status = "stopped"
+            record.status = Enums.ModuleStatus.STOPPED
         end
     end
 end

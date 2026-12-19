@@ -9,6 +9,7 @@
 
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -54,7 +55,7 @@ local function buildHistory(sheet)
                 tostring(change.apply or "immediate"))
         end
         local row = UI.Panel(content, 4, y, content:GetWide() - 8, 110,
-            revision.status == "active" and UI.Theme.accent or UI.Theme.border)
+            revision.status == Enums.ConfigRevisionStatus.ACTIVE and UI.Theme.accent or UI.Theme.border)
         local label = UI.Label(row, string.format("#%d | %s | %s | %s", revision.revision, revision.status,
             revision.author, U.DateStamp(revision.timestamp)), "DermaDefault", UI.Theme.text)
         label:SetPos(10, 7)
@@ -63,7 +64,7 @@ local function buildHistory(sheet)
         detail:SetPos(10, 40)
         detail:SetSize(content:GetWide() - 148, 64)
 
-        if Shared.can(Priv.CONFIG_PUBLISH) and revision.status ~= "active" then
+        if Shared.can(Priv.CONFIG_PUBLISH) and revision.status ~= Enums.ConfigRevisionStatus.ACTIVE then
             local revert = UI.Button(row, "Revert", function()
                 UI.ConfirmRequest(content, "Activate revision #" .. tostring(revision.revision) .. " as a new revision?",
                     "config.revert", {
@@ -113,7 +114,7 @@ local function buildModules(sheet)
                 reload:SetPos(content:GetWide() - 108, 6)
                 reload:SetSize(90, 28)
             end
-            UI.Collapsible(content, module.id .. (module.status == "running" and " - Running" or " - Unavailable"),
+            UI.Collapsible(content, module.id .. (module.status == Enums.ModuleStatus.RUNNING and " - Running" or " - Unavailable"),
                 "modules." .. module.id, content:GetWide(), row, false)
         end
 

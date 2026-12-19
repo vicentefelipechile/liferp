@@ -9,6 +9,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -87,8 +88,8 @@ local function normalizeShopsOnStart()
     local shops = loadShops(map)
     local changed = false
     for id, shop in pairs(shops) do
-        if type(shop) == "table" and shop.status == "open" then
-            shop.status = "closed"
+        if type(shop) == "table" and shop.status == Enums.ShopStatus.OPEN then
+            shop.status = Enums.ShopStatus.CLOSED
             shop.updatedAt = Shared.now()
             shops[id] = shop
             changed = true
@@ -104,8 +105,8 @@ local function closeShopsForPlayer(ply, reason)
     local shops = loadShops(map)
     local changed = false
     for id, shop in pairs(shops) do
-        if type(shop) == "table" and shop.ownerSteam == steam and shop.status == "open" then
-            shop.status = "closed"
+        if type(shop) == "table" and shop.ownerSteam == steam and shop.status == Enums.ShopStatus.OPEN then
+            shop.status = Enums.ShopStatus.CLOSED
             shop.updatedAt = Shared.now()
             shop.closedReason = reason or "disconnect"
             shops[id] = shop
@@ -138,14 +139,14 @@ local function shopList(actor)
             if shop.ownerSteam == steam then
                 own = pub
                 list[#list + 1] = pub
-            elseif shop.status == "open" then
+            elseif shop.status == Enums.ShopStatus.OPEN then
                 list[#list + 1] = pub
             end
         end
     end
     table.sort(list, function(a, b)
         if a.status == b.status then return tostring(a.ownerName):lower() < tostring(b.ownerName):lower() end
-        return a.status == "open"
+        return a.status == Enums.ShopStatus.OPEN
     end)
     return U.Ok({
         map = map, shops = list, own = own, isTrader = (function()
@@ -187,7 +188,7 @@ local function shopDeposit(actor, instanceId, price, requestId)
                 local row = Shared.Storage.Row("SELECT name FROM liferp_characters WHERE id = " .. Shared.Storage.Escape(character.id))
                 shop = {
                     id = id, ownerSteam = Shared.steamidOf(actor), ownerCharacterId = character.id,
-                    ownerName = row and row.name or actor:Nick(), status = "closed", items = {}, updatedAt = Shared.now(),
+                    ownerName = row and row.name or actor:Nick(), status = Enums.ShopStatus.CLOSED, items = {}, updatedAt = Shared.now(),
                 }
             end
             local snapshot = inventory.HoldItem(character.id, instanceId)
@@ -276,7 +277,7 @@ local function setShopStatus(actor, open)
             local shop = shops[id]
             if type(shop) ~= "table" then Shared.throw("shop_not_found", "You do not have a shop yet.") end
             if open and next(shop.items or {}) == nil then Shared.throw("empty_shop", "Stock at least one item before opening your shop.") end
-            shop.status = open and "open" or "closed"
+            shop.status = open and Enums.ShopStatus.OPEN or Enums.ShopStatus.CLOSED
             shop.updatedAt = Shared.now()
             shops[id] = shop
             saveShops(map, shops)
@@ -363,7 +364,7 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
             local shops = loadShops(map)
             local shop = shops[shopId]
             if type(shop) ~= "table" then Shared.throw("shop_not_found", "That shop does not exist.") end
-            if shop.status ~= "open" then Shared.throw("shop_closed", "That shop is closed.") end
+            if shop.status ~= Enums.ShopStatus.OPEN then Shared.throw("shop_closed", "That shop is closed.") end
             if shop.ownerCharacterId == buyerId then Shared.throw("own_shop", "You cannot buy from your own shop.") end
             local entry = shop.items and shop.items[instanceId]
             if type(entry) ~= "table" or (tonumber(entry.quantity) or 0) < quantity then

@@ -10,6 +10,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 local Schema = LifeRP.ConfigSchema
 local A = LifeRP.Internal.Admin
 
@@ -129,7 +130,7 @@ local function validatePayload(payload, checkResources)
     for _, domain in ipairs(domains) do
         local record = Core.GetRecord(domain[1])
         if record then
-            if record.status ~= "running" then
+            if record.status ~= Enums.ModuleStatus.RUNNING then
                 errors[#errors + 1] = {
                     key = domain[1],
                     message = "Module " .. domain[1] .. " is not running; publication is blocked.",
@@ -265,9 +266,9 @@ end
 
 local function seedDefaults()
     local payload = Schema.Normalize(Schema.Defaults())
-    local revision = insertRevision("active", "system", 0, payload, "Initial defaults")
+    local revision = insertRevision(Enums.ConfigRevisionStatus.ACTIVE, "system", 0, payload, "Initial defaults")
     Shared.Storage.Transaction(function()
-        Shared.Storage.Query("UPDATE liferp_config_revisions SET status = 'superseded' WHERE status = 'active' AND revision <> " .. tonumber(revision))
+        Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.SUPERSEDED) .. " WHERE status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE) .. " AND revision <> " .. tonumber(revision))
         writeMeta("config.active_revision", tostring(revision))
         writeMeta("config.schema_version", tostring(Schema.version))
     end)
@@ -276,7 +277,7 @@ local function seedDefaults()
 end
 
 local function bootstrap()
-    Shared.Storage.Query("UPDATE liferp_config_revisions SET status = 'orphaned' WHERE status = 'pending'")
+    Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ORPHANED) .. " WHERE status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.PENDING))
 
     local stored = tonumber(readMeta("config.active_revision"))
     if stored then
@@ -292,18 +293,17 @@ local function bootstrap()
         end
     end
 
-    local candidates = Shared.Storage.Query([[
-        SELECT revision, status, payload FROM liferp_config_revisions
-        WHERE status IN ('active', 'superseded')
-        ORDER BY revision DESC
-    ]])
+    local candidates = Shared.Storage.Query(
+        "SELECT revision, status, payload FROM liferp_config_revisions WHERE status IN ("
+            .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE) .. ", "
+            .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.SUPERSEDED) .. ") ORDER BY revision DESC")
     for _, row in ipairs(candidates) do
         local payload = loadFromRevision(row)
         if payload then
             local revision = tonumber(row.revision)
             Shared.Storage.Transaction(function()
-                Shared.Storage.Query("UPDATE liferp_config_revisions SET status = 'invalid' WHERE status = 'active' AND revision <> " .. revision)
-                Shared.Storage.Query("UPDATE liferp_config_revisions SET status = 'active' WHERE revision = " .. revision)
+                Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.INVALID) .. " WHERE status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE) .. " AND revision <> " .. revision)
+                Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE) .. " WHERE revision = " .. revision)
                 writeMeta("config.active_revision", tostring(revision))
                 writeMeta("config.schema_version", tostring(Schema.version))
             end)
@@ -345,14 +345,14 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     local previousRevision = Shared.state.activeRevision
     local author = actorId(actor)
 
-    local revision = insertRevision("pending", author, Shared.state.activeRevision, normalized, note)
+    local revision = insertRevision(Enums.ConfigRevisionStatus.PENDING, author, Shared.state.activeRevision, normalized, note)
     if not revision then
         return nil, U.Err("database_error", messages.insert)
     end
 
     local failures = notifyListeners(normalized, previousPayload)
     if #failures > 0 then
-        setRevisionStatus(revision, "failed")
+        setRevisionStatus(revision, Enums.ConfigRevisionStatus.FAILED)
         notifyListeners(previousPayload, normalized)
         return nil, U.Err("apply_failed", messages.apply, failures)
     end
@@ -360,8 +360,8 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     setLive(normalized, revision)
     local commitOk = pcall(function()
         Shared.Storage.Transaction(function()
-            Shared.Storage.Query("UPDATE liferp_config_revisions SET status = 'superseded' WHERE status = 'active'")
-            Shared.Storage.Query("UPDATE liferp_config_revisions SET status = 'active' WHERE revision = " .. revision)
+            Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.SUPERSEDED) .. " WHERE status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE))
+            Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE) .. " WHERE revision = " .. revision)
             writeMeta("config.active_revision", tostring(revision))
             writeMeta("config.schema_version", tostring(Schema.version))
             if deleteDraftId then
@@ -371,7 +371,7 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     end)
 
     if not commitOk then
-        setRevisionStatus(revision, "failed")
+        setRevisionStatus(revision, Enums.ConfigRevisionStatus.FAILED)
         setLive(previousPayload, previousRevision)
         notifyListeners(previousPayload, normalized)
         return nil, U.Err("database_error", messages.commit)

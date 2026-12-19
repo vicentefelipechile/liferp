@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
 
@@ -27,7 +28,7 @@ local function buildContainerSection(content, container, x, y, cell, readOnly)
     local gridW, gridH = container.cols * cell, container.rows * cell
     local used = 0
     for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
-        if item.location == "grid" and item.containerId == container.id then
+        if item.location == Enums.InventoryLocation.GRID and item.containerId == container.id then
             used = used + (item.width or 1) * (item.height or 1)
         end
     end
@@ -72,7 +73,7 @@ local function buildContainerSection(content, container, x, y, cell, readOnly)
         cols = container.cols, rows = container.rows, readOnly = readOnly,
     }
     for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
-        if item.location == "grid" and item.containerId == container.id and item.x and item.y then
+        if item.location == Enums.InventoryLocation.GRID and item.containerId == container.id and item.x and item.y then
             Shared.makeItemButton(grid, item, item.x * cell + 1, item.y * cell + 1,
                 item.width * cell - 2, item.height * cell - 2, readOnly)
         end
@@ -90,7 +91,7 @@ local function buildInspector(content, x, y, width)
     name:SetSize(width - 122, 36)
     local meta = "Nothing selected."
     if chosen then
-        local where = chosen.location == "equipment" and "Equipped"
+        local where = chosen.location == Enums.InventoryLocation.EQUIPMENT and "Equipped"
             or ((Shared.containerById(Shared.Inv.snapshot, chosen.containerId) or {}).label or "Stored")
         meta = string.format("%s · %dx%d · x%d · %s", chosen.category or "?", chosen.width or 1,
             chosen.height or 1, chosen.quantity or 1, where)
@@ -131,7 +132,7 @@ local function buildInspector(content, x, y, width)
             equip:SetPos(bx, by)
             equip:SetSize(84, 32)
             bx = bx + 92
-        elseif chosen.location == "equipment" and chosen.definitionId ~= "pocket" then
+        elseif chosen.location == Enums.InventoryLocation.EQUIPMENT and chosen.definitionId ~= "pocket" then
             local unequip = UI.Button(panel, "Unequip", function()
                 Core.Request("inventory.unequip", { itemId = itemId, requestId = UI.RequestId() }, function(result)
                     Shared.afterOperation(result, "Item unequipped.")
@@ -150,7 +151,7 @@ local function buildInspector(content, x, y, width)
             rotate:SetSize(84, 32)
             bx = bx + 92
         end
-        if chosen.definitionId ~= "pocket" and (inCarried or chosen.location == "equipment") then
+        if chosen.definitionId ~= "pocket" and (inCarried or chosen.location == Enums.InventoryLocation.EQUIPMENT) then
             local drop = UI.Button(panel, "Drop", function()
                 Core.Request("inventory.drop", {
                     itemId = itemId, quantity = (Shared.selectedItem(itemId) or {}).quantity or 1,
@@ -271,7 +272,7 @@ function UI.BuildInventory()
     end
     if showConfiscated then
         y = y + buildContainerSection(content, {
-            id = confiscated.id, kind = "confiscated", label = "Confiscated",
+            id = confiscated.id, kind = Enums.ContainerKind.CONFISCATED, label = "Confiscated",
             cols = confiscated.cols, rows = confiscated.rows,
         }, leftX, y, cell, true) + 6
     end

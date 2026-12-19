@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -156,7 +157,7 @@ local function dragThink()
             Shared.Inv.drag.rotated = not Shared.Inv.drag.rotated
         elseif Shared.Inv.selectedId and not down then
             local item = Shared.selectedItem()
-            if item and item.location == "grid" then Shared.rotateItem(item) end
+            if item and item.location == Enums.InventoryLocation.GRID then Shared.rotateItem(item) end
         end
     end
     Shared.Inv.prevRotate = rotateDown
@@ -170,7 +171,7 @@ local function dragThink()
         for button, itemId in pairs(Shared.Inv.buttons) do
             if IsValid(button) and button:IsHovered() then
                 local item = Shared.selectedItem(itemId)
-                if item and item.location == "grid" and item.x ~= nil then
+                if item and item.location == Enums.InventoryLocation.GRID and item.x ~= nil then
                     local bx, by = button:LocalToScreen(0, 0)
                     Shared.Inv.pending = { item = item, sx = mx, sy = my, grabX = mx - bx, grabY = my - by }
                 end

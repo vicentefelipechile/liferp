@@ -9,6 +9,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -32,7 +33,7 @@ local function processCraftSessions()
     local inventory = Core.Service("Inventory")
     local changedIds = {}
     for characterId, session in pairs(snapshot) do
-        if type(session) == "table" and session.status == "crafting" then
+        if type(session) == "table" and session.status == Enums.CraftStatus.CRAFTING then
             local changed = false
             local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
             local character = IsValid(ply) and players.GetCharacter and players.GetCharacter(ply) or nil
@@ -63,7 +64,7 @@ local function processCraftSessions()
                     Shared.Storage.Transaction(function()
                         local fresh = Crafting.LoadCraftSessions()
                         local current = fresh[characterId]
-                        if type(current) ~= "table" or current.status ~= "crafting" then return end
+                        if type(current) ~= "table" or current.status ~= Enums.CraftStatus.CRAFTING then return end
                         local ids = inventory.DeliverCrafted(characterId, current.results)
                         fresh[characterId] = nil
                         Crafting.SaveCraftSessions(fresh)
@@ -74,8 +75,8 @@ local function processCraftSessions()
                     -- Output did not fit: keep the finished product claimable exactly once.
                     local fresh = Crafting.LoadCraftSessions()
                     local current = fresh[characterId]
-                    if type(current) == "table" and current.status == "crafting" then
-                        current.status = "claimable"
+                    if type(current) == "table" and current.status == Enums.CraftStatus.CRAFTING then
+                        current.status = Enums.CraftStatus.CLAIMABLE
                         current.paused = true
                         current.remaining = 0
                         current.lastTick = timestamp
@@ -101,7 +102,7 @@ local function processCraftSessions()
                 Shared.Storage.Transaction(function()
                     local fresh = Crafting.LoadCraftSessions()
                     local current = fresh[characterId]
-                    if type(current) == "table" and current.status == "crafting" then
+                    if type(current) == "table" and current.status == Enums.CraftStatus.CRAFTING then
                         current.paused = session.paused
                         current.remaining = session.remaining
                         current.lastTick = session.lastTick
@@ -121,7 +122,7 @@ local function normalizeCraftSessionsOnStart()
     local sessions = Crafting.LoadCraftSessions()
     local changed = false
     for _, session in pairs(sessions) do
-        if type(session) == "table" and session.status == "crafting" then
+        if type(session) == "table" and session.status == Enums.CraftStatus.CRAFTING then
             session.paused = true
             session.lastTick = Shared.now()
             changed = true
@@ -172,7 +173,7 @@ local function craftStart(actor, recipeId, requestId)
             local sessions = Crafting.LoadCraftSessions()
             local active = sessions[characterId]
             if type(active) == "table" then
-                if active.status == "claimable" then Shared.throw("claim_pending", "Claim your finished craft before starting another.") end
+                if active.status == Enums.CraftStatus.CLAIMABLE then Shared.throw("claim_pending", "Claim your finished craft before starting another.") end
                 Shared.throw("already_crafting", "Finish or pause your current craft first.")
             end
             for _, ingredient in ipairs(recipe.ingredients) do
@@ -187,7 +188,7 @@ local function craftStart(actor, recipeId, requestId)
             session = {
                 characterId = characterId, recipeId = recipeId, recipeName = recipe.name,
                 stationName = recipe.stationName, duration = recipe.duration, remaining = recipe.duration,
-                status = "crafting", paused = false, startedAt = Shared.now(), lastTick = Shared.now(),
+                status = Enums.CraftStatus.CRAFTING, paused = false, startedAt = Shared.now(), lastTick = Shared.now(),
                 ingredients = U.Copy(recipe.ingredients), results = U.Copy(recipe.results),
                 requirements = U.Copy(recipe.requirements or {}),
             }
@@ -230,7 +231,7 @@ local function craftClaim(actor, requestId)
                 local sessions = Crafting.LoadCraftSessions()
                 local session = sessions[characterId]
                 if type(session) ~= "table" then Shared.throw("no_claim", "You have no craft to claim.") end
-                if session.status ~= "claimable" then Shared.throw("not_claimable", "Your craft is not finished yet.") end
+                if session.status ~= Enums.CraftStatus.CLAIMABLE then Shared.throw("not_claimable", "Your craft is not finished yet.") end
                 local ids = inventory.DeliverCrafted(characterId, session.results)
                 sessions[characterId] = nil
                 Crafting.SaveCraftSessions(sessions)

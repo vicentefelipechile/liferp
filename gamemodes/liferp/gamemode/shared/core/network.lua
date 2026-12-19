@@ -9,6 +9,8 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+Enums.Define("NetMessage", { "hello", "req", "reply", "push", "protocol_error" })
 local Diagnostics = LifeRP.Core.Diagnostics
 
 local NET_C2S = "liferp_net_c2s"
@@ -256,7 +258,7 @@ local function handleRequest(ply, envelope)
 end
 
 local function dispatchClient(envelope)
-    if envelope.type == "reply" then
+    if envelope.type == Enums.NetMessage.REPLY then
         local requestId = envelope.id
         local pending = Net.pending[requestId]
         if not pending then return end
@@ -265,14 +267,14 @@ local function dispatchClient(envelope)
         if envelope.ok == true then
             result = { ok = true, data = envelope.data }
         else
-            local errorInfo = type(envelope.error) == "table" and envelope.error or { code = "error", message = "Request failed." }
+            local errorInfo = type(envelope.error) == "table" and envelope.error or { code = Enums.NotifyKind.ERROR, message = "Request failed." }
             result = { ok = false, error = errorInfo }
         end
         if type(pending.callback) == "function" then
             local ok, err = pcall(pending.callback, result)
             if not ok then Diagnostics.Report("Core", "request_callback_failed", tostring(err)) end
         end
-    elseif envelope.type == "push" then
+    elseif envelope.type == Enums.NetMessage.PUSH then
         local action = envelope.action
         if type(action) ~= "string" then return end
         local handlers = Core._pushHandlers[action]
@@ -291,7 +293,7 @@ local function showProtocolError(message)
     if chat and chat.AddText then
         chat.AddText(Color(255, 90, 90), "[LifeRP] ", Color(255, 255, 255), message)
     end
-    if LifeRP.UI and LifeRP.UI.Notify then LifeRP.UI.Notify(message, "error") end
+    if LifeRP.UI and LifeRP.UI.Notify then LifeRP.UI.Notify(message, Enums.NotifyKind.ERROR) end
 end
 
 local function processIncoming(ply, data)
@@ -301,7 +303,7 @@ local function processIncoming(ply, data)
         return
     end
 
-    if envelope.type == "hello" then
+    if envelope.type == Enums.NetMessage.HELLO then
         if SERVER and IsValid(ply) then
             local hello = type(envelope.data) == "table" and envelope.data or {}
             local clientProtocol = tonumber(hello.protocol) or tonumber(envelope.v)
@@ -311,7 +313,7 @@ local function processIncoming(ply, data)
                     "LifeRP protocol mismatch: client protocol %s / API %s, server requires protocol %d / API %d. Restart Garry's Mod so the addon updates, then reconnect.",
                     tostring(clientProtocol or "?"), tostring(clientApi or "?"), Core.PROTOCOL, Core.API_VERSION)
                 Diagnostics.Report("Core", "protocol_mismatch", message)
-                sendEnvelope(ply, { type = "protocol_error", data = {
+                sendEnvelope(ply, { type = Enums.NetMessage.PROTOCOL_ERROR, data = {
                     message = message, serverProtocol = Core.PROTOCOL, serverApi = Core.API_VERSION,
                 } })
             end
@@ -319,7 +321,7 @@ local function processIncoming(ply, data)
         return
     end
 
-    if envelope.type == "protocol_error" and not SERVER then
+    if envelope.type == Enums.NetMessage.PROTOCOL_ERROR and not SERVER then
         local info = type(envelope.data) == "table" and envelope.data or {}
         local message = type(info.message) == "string" and info.message
             or "LifeRP protocol mismatch. Restart Garry's Mod so the addon updates, then reconnect."
@@ -329,11 +331,11 @@ local function processIncoming(ply, data)
 
     if envelope.v ~= Core.PROTOCOL then
         Diagnostics.Report("Core", "invalid_envelope", "Dropped malformed network envelope.")
-        if SERVER and IsValid(ply) and envelope.type == "req" then
+        if SERVER and IsValid(ply) and envelope.type == Enums.NetMessage.REQ then
             local message = string.format(
                 "LifeRP protocol mismatch: client protocol %s, server requires protocol %d / API %d. Restart Garry's Mod so the addon updates, then reconnect.",
                 tostring(envelope.v), Core.PROTOCOL, Core.API_VERSION)
-            sendEnvelope(ply, { type = "protocol_error", data = {
+            sendEnvelope(ply, { type = Enums.NetMessage.PROTOCOL_ERROR, data = {
                 message = message, serverProtocol = Core.PROTOCOL, serverApi = Core.API_VERSION,
             } })
         end

@@ -101,12 +101,12 @@ local function buildZone(data, actor, existing)
     if #name < 1 or #name > 48 or U.HasControlCharacters(name) then
         return nil, "Zone name must be 1-48 visible characters."
     end
-    local kind = data.kind ~= nil and tostring(data.kind) or tostring(zone.kind or "property")
-    if kind ~= "property" and kind ~= "exclusion" then return nil, "Zone kind must be property or exclusion." end
+    local kind = data.kind ~= nil and tostring(data.kind) or tostring(zone.kind or Enums.ZoneKind.PROPERTY)
+    if kind ~= Enums.ZoneKind.PROPERTY and kind ~= Enums.ZoneKind.EXCLUSION then return nil, "Zone kind must be property or exclusion." end
     local role = nil
-    if kind == "exclusion" then
+    if kind == Enums.ZoneKind.EXCLUSION then
         role = data.role ~= nil and tostring(data.role) or tostring(zone.role or "")
-        if role ~= "spawn" and role ~= "jail" then return nil, "Exclusion zones must be spawn or jail." end
+        if role ~= Enums.ZoneRole.SPAWN and role ~= Enums.ZoneRole.JAIL then return nil, "Exclusion zones must be spawn or jail." end
     end
     local doors, doorsError = normaliseDoors(data.doors ~= nil and data.doors or zone.doors or {}, actor, data.linkLookedDoor == true)
     if not doors then return nil, doorsError or "Door keys are invalid." end
@@ -156,9 +156,9 @@ local function validateZoneList(zones)
             else
                 names[name:lower()] = true
             end
-            if zone.kind ~= "property" and zone.kind ~= "exclusion" then
+            if zone.kind ~= Enums.ZoneKind.PROPERTY and zone.kind ~= Enums.ZoneKind.EXCLUSION then
                 errors[#errors + 1] = { key = prefix .. ".kind", zoneId = zone.id, message = "Invalid zone kind." }
-            elseif zone.kind == "exclusion" and zone.role ~= "spawn" and zone.role ~= "jail" then
+            elseif zone.kind == Enums.ZoneKind.EXCLUSION and zone.role ~= "spawn" and zone.role ~= "jail" then
                 errors[#errors + 1] = { key = prefix .. ".role", zoneId = zone.id, message = "Exclusion zones must be spawn or jail." }
             end
             local okBounds, boundsMessage = zoneBoundsValid(zone)

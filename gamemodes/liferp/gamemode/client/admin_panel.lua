@@ -11,6 +11,7 @@ LifeRP.UI = LifeRP.UI or {}
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+Enums.Define("AdminMode", { "simple", "advanced" })
 
 -- =========================================================================================================
 -- Constants
@@ -78,7 +79,7 @@ local function addCategory(content, text, y)
 end
 
 local function addField(content, definition, y)
-    local simple = Shared.Admin.mode == "simple"
+    local simple = Shared.Admin.mode == Enums.AdminMode.SIMPLE
     local editor = definition.editor or {}
     local choices = editor.presets
     local value = U.GetPath(Shared.Admin.payload, definition.key)

@@ -9,6 +9,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -98,7 +99,7 @@ local function settleContract(contract, actor)
     local requestId = "contract_pay_" .. contract.id
     Shared.ledger(nil, escrowAccount(contract.id), executor.characterId, contract.amount, "Contract payment", requestId)
     local ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
-    contract.status = "completed"
+    contract.status = Enums.ContractStatus.COMPLETED
     contract.completedAt = Shared.now()
     contract.closedAt = contract.completedAt
     contract.settlement = {
@@ -120,7 +121,7 @@ local function processExpiredContracts()
     local timestamp = Shared.now()
     local expiredIds = {}
     for id, contract in pairs(snapshot) do
-        if type(contract) == "table" and (contract.status == "open" or contract.status == "accepted")
+        if type(contract) == "table" and (contract.status == Enums.ContractStatus.OPEN or contract.status == Enums.ContractStatus.ACCEPTED)
             and (tonumber(contract.expiresAt) or 0) <= timestamp then
             expiredIds[#expiredIds + 1] = id
         end
@@ -133,9 +134,9 @@ local function processExpiredContracts()
             Shared.Storage.Transaction(function()
                 local contracts = loadContracts()
                 local contract = contracts[id]
-                if type(contract) ~= "table" or (contract.status ~= "open" and contract.status ~= "accepted")
+                if type(contract) ~= "table" or (contract.status ~= Enums.ContractStatus.OPEN and contract.status ~= Enums.ContractStatus.ACCEPTED)
                     or (tonumber(contract.expiresAt) or 0) > timestamp then return end
-                contract.status = "expired"
+                contract.status = Enums.ContractStatus.EXPIRED
                 contract.closedAt = timestamp
                 contract.expiredAt = timestamp
                 contract.executorPaid = false
@@ -177,7 +178,7 @@ end
 local function expireContractNow(id)
     local contracts = loadContracts()
     local contract = contracts[id]
-    if type(contract) == "table" and (contract.status == "open" or contract.status == "accepted")
+    if type(contract) == "table" and (contract.status == Enums.ContractStatus.OPEN or contract.status == Enums.ContractStatus.ACCEPTED)
         and (tonumber(contract.expiresAt) or 0) <= Shared.now() then
         processExpiredContracts()
     end
@@ -198,7 +199,7 @@ local function contractList(actor)
             local involved = contract.creator and contract.creator.steamid == steam
             involved = involved or (contract.executor and contract.executor.steamid == steam)
             involved = involved or (contract.target and contract.target.steamid == steam)
-            if contract.status == "open" then involved = true end
+            if contract.status == Enums.ContractStatus.OPEN then involved = true end
             if involved then list[#list + 1] = contractState(contract) end
         end
     end
@@ -268,7 +269,7 @@ local function contractCreate(actor, data)
             Shared.setBalance(creatorId, cash - amount)
             Shared.ledger(actor, creatorId, escrowAccount(id), amount, "Contract escrow", "contract_fund_" .. id)
             contract = {
-                id = id, status = "open", amount = amount, progress = 0,
+                id = id, status = Enums.ContractStatus.OPEN, amount = amount, progress = 0,
                 createdAt = timestamp, expiresAt = timestamp + duration,
                 creator = { steamid = creatorSteam, characterId = creatorId, name = creatorName },
                 target = target,
@@ -309,8 +310,8 @@ local function contractAccept(actor, contractId, requestId)
             local contracts = loadContracts()
             local contract = contracts[contractId]
             if type(contract) ~= "table" then Shared.throw("contract_not_found", "That contract does not exist.") end
-            if contract.status ~= "open" then
-                if contract.status == "accepted" then Shared.throw("contract_taken", "Another player already accepted this contract.") end
+            if contract.status ~= Enums.ContractStatus.OPEN then
+                if contract.status == Enums.ContractStatus.ACCEPTED then Shared.throw("contract_taken", "Another player already accepted this contract.") end
                 Shared.throw("contract_closed", "That contract is no longer open.")
             end
             if (tonumber(contract.expiresAt) or 0) <= Shared.now() then Shared.throw("contract_expired", "That contract has expired.") end
@@ -325,7 +326,7 @@ local function contractAccept(actor, contractId, requestId)
             local row = Shared.Storage.Row("SELECT name FROM liferp_characters WHERE id = " .. Shared.Storage.Escape(executorId))
             contract.executor = { steamid = executorSteam, characterId = executorId,
                 name = row and row.name or actor:Nick() }
-            contract.status = "accepted"
+            contract.status = Enums.ContractStatus.ACCEPTED
             contract.acceptedAt = Shared.now()
             contracts[contractId] = contract
             saveContracts(contracts)
@@ -363,12 +364,12 @@ local function contractCancel(actor, contractId, requestId)
             if contract.creator.steamid ~= steam then
                 Shared.throw("not_authorized", "Only the creator can cancel this contract.")
             end
-            if contract.status == "accepted" then
+            if contract.status == Enums.ContractStatus.ACCEPTED then
                 Shared.throw("cannot_cancel", "Accepted contracts cannot be canceled; they expire at the deadline.")
             end
-            if contract.status ~= "open" then Shared.throw("contract_closed", "That contract is no longer open.") end
+            if contract.status ~= Enums.ContractStatus.OPEN then Shared.throw("contract_closed", "That contract is no longer open.") end
             if (tonumber(contract.expiresAt) or 0) <= Shared.now() then Shared.throw("contract_expired", "That contract already expired.") end
-            contract.status = "canceled"
+            contract.status = Enums.ContractStatus.CANCELED
             contract.closedAt = Shared.now()
             refundContractEscrow(contract, "Contract cancel refund", "contract_refund_" .. contractId)
             contracts[contractId] = contract
@@ -408,7 +409,7 @@ local function contractDeliver(actor, contractId, instanceId, requestId)
             local contracts = loadContracts()
             local contract = contracts[contractId]
             if type(contract) ~= "table" then Shared.throw("contract_not_found", "That contract does not exist.") end
-            if contract.status ~= "accepted" then Shared.throw("contract_closed", "That contract is not active.") end
+            if contract.status ~= Enums.ContractStatus.ACCEPTED then Shared.throw("contract_closed", "That contract is not active.") end
             if (tonumber(contract.expiresAt) or 0) <= Shared.now() then Shared.throw("contract_expired", "That contract has expired.") end
             if contract.condition.type ~= "deliver" then Shared.throw("invalid_condition", "This contract does not require a delivery.") end
             if not contract.executor or contract.executor.characterId ~= executorId then
@@ -493,7 +494,7 @@ local function progressContractsForEvent(executorCharacterId, conditionType, ite
             local contracts = loadContracts()
             local changed = false
             for id, contract in pairs(contracts) do
-                if type(contract) == "table" and contract.status == "accepted"
+                if type(contract) == "table" and contract.status == Enums.ContractStatus.ACCEPTED
                     and contract.executor and contract.executor.characterId == executorCharacterId
                     and contract.condition.type == conditionType and contract.condition.itemId == itemId
                     and (tonumber(contract.expiresAt) or 0) > Shared.now() then
@@ -523,7 +524,7 @@ local function progressContractsForEvent(executorCharacterId, conditionType, ite
                 if IsValid(ply) then
                     Shared.sendState(ply)
                     Core.Push(ply, "economy.contract", contractState(contract))
-                    if contract.status == "completed" then
+                    if contract.status == Enums.ContractStatus.COMPLETED then
                         Core.Notify(ply, string.format("Contract completed via %s; %s%d paid to %s.",
                             sourceLabel or conditionType, Shared.currency(), contract.amount,
                             contract.executor and contract.executor.name or "executor"), "success")

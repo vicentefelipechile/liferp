@@ -51,7 +51,7 @@ local function initializeRecord(record)
     record.api = {}
     record.resources = {}
     record.service = nil
-    record.status = "registered"
+    record.status = Enums.ModuleStatus.REGISTERED
     Core._newContext(record)
     Core._makeFacade(record)
 
@@ -61,7 +61,7 @@ local function initializeRecord(record)
         Core._cleanupRecord(record)
         return false
     end
-    record.status = "initialized"
+    record.status = Enums.ModuleStatus.INITIALIZED
     return true
 end
 
@@ -81,7 +81,7 @@ local function startRecord(record, state)
         Core._cleanupRecord(record)
         return false, err
     end
-    record.status = "running"
+    record.status = Enums.ModuleStatus.RUNNING
     return true
 end
 
@@ -100,7 +100,7 @@ local function reloadNodeInternal(record)
             return U.Err("module_busy", "Module " .. moduleId .. " cannot be reloaded: " .. tostring(reason or "busy"))
         end
     end
-    if type(desc.quiesce) == "function" and record.status == "running" then
+    if type(desc.quiesce) == "function" and record.status == Enums.ModuleStatus.RUNNING then
         local ok, allowed = pcall(desc.quiesce, record.ctx)
         if not ok or allowed == false then
             return U.Err("module_busy", "Module " .. moduleId .. " refused to quiesce.")
@@ -108,7 +108,7 @@ local function reloadNodeInternal(record)
     end
 
     local state = nil
-    if type(desc.exportState) == "function" and record.status == "running" then
+    if type(desc.exportState) == "function" and record.status == Enums.ModuleStatus.RUNNING then
         local ok, exported = pcall(desc.exportState, record.ctx)
         if not ok then return U.Err("export_state_failed", tostring(exported)) end
         state = exported
@@ -116,7 +116,7 @@ local function reloadNodeInternal(record)
 
     local isRoot = Core._rootNameOf(record.id) == record.id
     local savedApi = record.api
-    record.status = "reloading"
+    record.status = Enums.ModuleStatus.RELOADING
     Core._cleanupRecord(record)
     record.desc.init, record.desc.start, record.desc.stop = nil, nil, nil
     record.generation = record.generation + 1
@@ -188,7 +188,7 @@ function Core.ReloadModuleInternal(moduleId)
         end
     end
 
-    if type(oldDesc.quiesce) == "function" and record.status == "running" then
+    if type(oldDesc.quiesce) == "function" and record.status == Enums.ModuleStatus.RUNNING then
         local ok, allowed = pcall(oldDesc.quiesce, record.ctx)
         if not ok or allowed == false then
             return U.Err("module_busy", "Module " .. moduleId .. " refused to quiesce.")
@@ -196,7 +196,7 @@ function Core.ReloadModuleInternal(moduleId)
     end
 
     local state = nil
-    if type(oldDesc.exportState) == "function" and record.status == "running" then
+    if type(oldDesc.exportState) == "function" and record.status == Enums.ModuleStatus.RUNNING then
         local ok, exported = pcall(oldDesc.exportState, record.ctx)
         if not ok then
             return U.Err("export_state_failed", tostring(exported))
@@ -221,7 +221,7 @@ function Core.ReloadModuleInternal(moduleId)
         return U.Err("reload_schema_mismatch", "Schema changes require an explicit migration and restart.")
     end
 
-    record.status = "reloading"
+    record.status = Enums.ModuleStatus.RELOADING
     Core._cleanupRecord(record)
 
     local oldGeneration = record.generation

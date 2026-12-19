@@ -6,6 +6,8 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+Enums.Define("ModuleStatus", { "shell", "registered", "initialized", "running", "reloading", "stopped", "down" })
+Enums.Define("ResourceKind", { "action", "push", "hook", "timer", "command" })
 local Diagnostics = LifeRP.Core.Diagnostics
 
 Core.VERSION = "0.1.0"
@@ -130,7 +132,7 @@ end
 local function makeApiDelegate(record, apiName, raw)
     return function(...)
         local current = Core.modules[record.id]
-        if not current or current.status ~= "running" then
+        if not current or current.status ~= Enums.ModuleStatus.RUNNING then
             if raw then return nil end
             return U.Err("module_unavailable", record.id .. " is not running")
         end
@@ -188,15 +190,15 @@ local function cleanupRecord(record)
 
     for i = #record.resources, 1, -1 do
         local resource = record.resources[i]
-        if resource.kind == "hook" then
+        if resource.kind == Enums.ResourceKind.HOOK then
             hook.Remove(resource.event, resource.id)
-        elseif resource.kind == "timer" then
+        elseif resource.kind == Enums.ResourceKind.TIMER then
             timer.Remove(resource.id)
-        elseif resource.kind == "action" then
+        elseif resource.kind == Enums.ResourceKind.ACTION then
             if Core._actions[resource.name] == resource.entry then Core._actions[resource.name] = nil end
-        elseif resource.kind == "command" then
+        elseif resource.kind == Enums.ResourceKind.COMMAND then
             if Core._commands[resource.name] == resource.entry then Core._commands[resource.name] = nil end
-        elseif resource.kind == "push" then
+        elseif resource.kind == Enums.ResourceKind.PUSH then
             local handlers = Core._pushHandlers[resource.name]
             if handlers then handlers[resource.id] = nil end
         end
@@ -249,7 +251,7 @@ local function newContext(record)
         if type(event) ~= "string" or type(fn) ~= "function" then error("Hook(event, fn) required", 2) end
         local id = nextId("hook")
         hook.Add(event, id, fn, priority)
-        record.resources[#record.resources + 1] = { kind = "hook", event = event, id = id }
+        record.resources[#record.resources + 1] = { kind = Enums.ResourceKind.HOOK, event = event, id = id }
         return id
     end
 
@@ -259,7 +261,7 @@ local function newContext(record)
         timer.Create(id, delay, repetitions, function()
             if ctx.IsCurrent() then fn() end
         end)
-        record.resources[#record.resources + 1] = { kind = "timer", id = id }
+        record.resources[#record.resources + 1] = { kind = Enums.ResourceKind.TIMER, id = id }
         return id
     end
 
@@ -322,7 +324,7 @@ end
 
 local function markDefined(record)
     record.defined = true
-    if record.status == "shell" then record.status = "registered" end
+    if record.status == Enums.ModuleStatus.SHELL then record.status = Enums.ModuleStatus.REGISTERED end
     record._defFile = Core._loadingFile
     Core._defCounter = (Core._defCounter or 0) + 1
     record._defStamp = Core._defCounter
@@ -457,7 +459,7 @@ getOrCreateNode = function(name)
         id = name,
         desc = nil,
         generation = 1,
-        status = "shell",
+        status = Enums.ModuleStatus.SHELL,
         api = {},
         resources = {},
         service = {},
@@ -524,7 +526,7 @@ end
 
 function Core.Service(moduleId)
     local record = findNodeByName(moduleId)
-    if not record or (record.status ~= "running" and record.status ~= "initialized") then return nil end
+    if not record or (record.status ~= Enums.ModuleStatus.RUNNING and record.status ~= Enums.ModuleStatus.INITIALIZED) then return nil end
     return record.service
 end
 
@@ -554,7 +556,7 @@ function Core.RegisterModule(definition)
     record.desc = definition
     record.realm = definition.realm
     record.file = definition.file or Core._loadingFile
-    record.status = "registered"
+    record.status = Enums.ModuleStatus.REGISTERED
     markDefined(record)
     makeFacade(record)
     return record

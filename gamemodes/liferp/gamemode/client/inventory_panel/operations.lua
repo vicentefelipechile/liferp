@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -92,7 +93,7 @@ local function sendMove(item, containerId, x, y, w, h, rotateRequest)
     }, function(result) Shared.afterOperation(result) end)
 end
 local function rotateItem(item)
-    if not item or item.location ~= "grid" or item.width == item.height then return end
+    if not item or item.location ~= Enums.InventoryLocation.GRID or item.width == item.height then return end
     local container = Shared.containerById(Shared.Inv.snapshot, item.containerId)
     if not container or not item.x or not item.y then return end
     if Shared.fitsClient(container, item.x, item.y, item.height, item.width, item.id) then
@@ -112,7 +113,7 @@ local function clearSelection()
     UI.BuildInventory()
 end
 local function showItemMenu(item, x, y)
-    local inCarried = item.location == "grid" and Shared.containerById(Shared.Inv.snapshot, item.containerId) ~= nil
+    local inCarried = item.location == Enums.InventoryLocation.GRID and Shared.containerById(Shared.Inv.snapshot, item.containerId) ~= nil
     local isHolder = (item.containerCols or 0) > 0
     local menu = DermaMenu()
 
@@ -130,7 +131,7 @@ local function showItemMenu(item, x, y)
             end)
         end):SetIcon("icon16/box.png")
     end
-    if item.location == "equipment" and item.definitionId ~= "pocket" then
+    if item.location == Enums.InventoryLocation.EQUIPMENT and item.definitionId ~= "pocket" then
         menu:AddOption("Unequip", function()
             Core.Request("inventory.unequip", { itemId = item.id, requestId = UI.RequestId() }, function(result)
                 Shared.afterOperation(result, "Item unequipped.")
@@ -154,7 +155,7 @@ local function showItemMenu(item, x, y)
             end
         end
     end
-    if item.definitionId ~= "pocket" and (inCarried or item.location == "equipment") then
+    if item.definitionId ~= "pocket" and (inCarried or item.location == Enums.InventoryLocation.EQUIPMENT) then
         menu:AddOption("Drop", function()
             Core.Request("inventory.drop", {
                 itemId = item.id, quantity = item.quantity, requestId = UI.RequestId(),

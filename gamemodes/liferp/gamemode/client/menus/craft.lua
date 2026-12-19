@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -56,14 +57,14 @@ local function buildCraft(scroll)
         end)
     end, "primary")
     claimButton:SetPos(12, 180); claimButton:SetSize(150, 34)
-    claimButton:SetEnabled(craft and craft.status == "claimable")
+    claimButton:SetEnabled(craft and craft.status == Enums.CraftStatus.CLAIMABLE)
 
     if craft then
         local resultNames = {}
         for _, r in ipairs(craft.resultNames or {}) do resultNames[#resultNames + 1] = string.format("%s x%d", tostring(r.name), tonumber(r.quantity) or 1) end
         craftInfo:SetText(string.format("%s\nStation: %s | Status: %s%s\nRemaining: %ds / %ds\nOutput: %s",
             tostring(craft.recipeName), tostring(craft.stationName), string.upper(tostring(craft.status)),
-            craft.status == "crafting" and (craft.paused and " (PAUSED - return to station)" or " (in progress)") or " (claim when space is free)",
+            craft.status == Enums.CraftStatus.CRAFTING and (craft.paused and " (PAUSED - return to station)" or " (in progress)") or " (claim when space is free)",
             tonumber(craft.remaining) or 0, tonumber(craft.duration) or 0, table.concat(resultNames, ", ")))
         craftInfo:SetTextColor(craft.paused and UI.Theme.warning or UI.Theme.text)
     end
@@ -102,7 +103,7 @@ local function buildCraft(scroll)
                 end)
             end, "primary")
             start:SetPos(300, 34); start:SetSize(78, 32)
-            start:SetEnabled((UI.State.craft == nil) or (UI.State.craft.status ~= "crafting" and UI.State.craft.status ~= "claimable"))
+            start:SetEnabled((UI.State.craft == nil) or (UI.State.craft.status ~= Enums.CraftStatus.CRAFTING and UI.State.craft.status ~= Enums.CraftStatus.CLAIMABLE))
             y = y + 112
         end
         canvas:SetTall(math.max(60, y + 8))

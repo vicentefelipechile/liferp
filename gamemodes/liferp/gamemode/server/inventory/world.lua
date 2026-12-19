@@ -11,6 +11,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+Enums.Define("OperationKind", { "drop", "pickup" })
 local A = LifeRP.Internal.Admin
 
 -- =========================================================================================================
@@ -479,7 +480,7 @@ local function reconcileOperation(operation)
     local kind = operation.kind
     local characterId = operation.character_id
 
-    if kind == "drop" then
+    if kind == Enums.OperationKind.DROP then
         local item = Shared.toItem(Shared.itemRow(payload.itemId))
         if not item then
             updateOperation(operation.id, Enums.OperationStatus.FAILED, "Item no longer exists.")
@@ -515,7 +516,7 @@ local function reconcileOperation(operation)
         return false
     end
 
-    if kind == "pickup" then
+    if kind == Enums.OperationKind.PICKUP then
         local item = Shared.toItem(Shared.itemRow(payload.itemId))
         if not item then
             updateOperation(operation.id, Enums.OperationStatus.FAILED, "Item no longer exists.")

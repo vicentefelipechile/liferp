@@ -15,7 +15,7 @@ function Core.GetHealthInternal()
         local record = Core.modules[id]
         if record and record.defined then
             local health = nil
-            if record.status == "running" and type(record.desc.health) == "function" then
+            if record.status == Enums.ModuleStatus.RUNNING and type(record.desc.health) == "function" then
                 local ok, result = pcall(record.desc.health, record.ctx)
                 if ok then health = result else Diagnostics.Report(id, "healthcheck_failed", tostring(result)) end
             end
@@ -34,7 +34,7 @@ function Core.GetHealthInternal()
     end
 
     local revision = nil
-    if Core.modules.Config and Core.modules.Config.status == "running" then
+    if Core.modules.Config and Core.modules.Config.status == Enums.ModuleStatus.RUNNING then
         local ok, value = pcall(function() return LifeRP.Config.GetRevision() end)
         if ok then revision = value end
     end

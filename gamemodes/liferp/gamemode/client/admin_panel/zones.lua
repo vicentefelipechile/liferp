@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 local UI = LifeRP.UI
 
 -- =========================================================================================================
@@ -56,18 +57,18 @@ local function buildZones(sheet)
     local kindCombo = vgui.Create("DComboBox", content)
     kindCombo:SetPos(222, 76)
     kindCombo:SetSize(140, 28)
-    kindCombo:AddChoice("Property", "property")
-    kindCombo:AddChoice("Exclusion", "exclusion")
+    kindCombo:AddChoice("Property", Enums.ZoneKind.PROPERTY)
+    kindCombo:AddChoice("Exclusion", Enums.ZoneKind.EXCLUSION)
     kindCombo:ChooseOptionID(1)
-    local selectedKind = "property"
+    local selectedKind = Enums.ZoneKind.PROPERTY
     kindCombo.OnSelect = function(_, _, value) selectedKind = value end
 
     local roleCombo = vgui.Create("DComboBox", content)
     roleCombo:SetPos(372, 76)
     roleCombo:SetSize(140, 28)
     roleCombo:AddChoice("No role (property)", "")
-    roleCombo:AddChoice("Spawn", "spawn")
-    roleCombo:AddChoice("Jail", "jail")
+    roleCombo:AddChoice("Spawn", Enums.ZoneRole.SPAWN)
+    roleCombo:AddChoice("Jail", Enums.ZoneRole.JAIL)
     roleCombo:ChooseOptionID(1)
     local selectedRole = ""
     roleCombo.OnSelect = function(_, _, value) selectedRole = value end
@@ -113,8 +114,8 @@ local function buildZones(sheet)
         local parts = {}
         for _, key in ipairs(doorList) do parts[#parts + 1] = key end
         doorsEntry:SetText(table.concat(parts, ", "))
-        if zone.kind == "property" then kindCombo:ChooseOptionID(1); selectedKind = "property"; roleCombo:ChooseOptionID(1); selectedRole = ""
-        else kindCombo:ChooseOptionID(2); selectedKind = "exclusion"; roleCombo:ChooseOptionID(zone.role == "jail" and 3 or 2); selectedRole = zone.role or "spawn" end
+        if zone.kind == Enums.ZoneKind.PROPERTY then kindCombo:ChooseOptionID(1); selectedKind = Enums.ZoneKind.PROPERTY; roleCombo:ChooseOptionID(1); selectedRole = ""
+        else kindCombo:ChooseOptionID(2); selectedKind = Enums.ZoneKind.EXCLUSION; roleCombo:ChooseOptionID(zone.role == Enums.ZoneRole.JAIL and 3 or 2); selectedRole = zone.role or Enums.ZoneRole.SPAWN end
         for index, axis in ipairs({ "x", "y", "z" }) do
             minEntries[index]:SetText(tostring(zone.min[axis]))
             maxEntries[index]:SetText(tostring(zone.max[axis]))
@@ -229,7 +230,7 @@ local function buildZones(sheet)
         end
         local function addZoneRow(zone, editable)
             local row = UI.Panel(sections, 6, y, 864, 50)
-            local kindLabel = zone.kind == "exclusion" and ("exclusion/" .. tostring(zone.role)) or "property"
+            local kindLabel = zone.kind == Enums.ZoneKind.EXCLUSION and ("exclusion/" .. tostring(zone.role)) or "property"
             local text = string.format("%s | %s | [%.0f,%.0f,%.0f]..[%.0f,%.0f,%.0f] | doors: %d",
                 tostring(zone.name), kindLabel, zone.min.x, zone.min.y, zone.min.z, zone.max.x, zone.max.y, zone.max.z, #(zone.doors or {}))
             local label = UI.Label(row, text, "DermaDefault", UI.Theme.text)

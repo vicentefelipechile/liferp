@@ -96,6 +96,23 @@ Enums.Define("PoliceStatus", { "active", "released", "expired" })
 
 Enums.Define("ChatChannel", { "ic", "ooc", "me" })
 
+Enums.Define("ConfigRevisionStatus", { "active", "pending", "failed", "superseded", "orphaned", "invalid" })
+
+Enums.Define("ShopStatus", { "open", "closed" })
+
+Enums.Define("ContractStatus", { "open", "accepted", "completed", "canceled", "expired" })
+
+Enums.Define("TradeStatus", { "open", "completed", "canceled", "expired" })
+
+Enums.Define("CraftStatus", { "crafting", "claimable" })
+
+Enums.Define("ZoneKind", { "property", "exclusion" })
+
+Enums.Define("ZoneRole", { "spawn", "jail" })
+
+Enums.Define("PositionKind", { "spawn", "jail", "release" })
+
+
 local privileges = Enums.Define("Privilege", {
     "liferp.panel.view",
     "liferp.config.view",

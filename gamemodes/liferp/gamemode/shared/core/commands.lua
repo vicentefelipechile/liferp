@@ -4,6 +4,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 
 function Core.RegisterCommand(name, help, fn, options, owner)
     name = string.lower(tostring(name or ""))
@@ -20,7 +21,7 @@ function Core.RegisterCommand(name, help, fn, options, owner)
     }
     Core._commands[name] = entry
     if owner then
-        owner.resources[#owner.resources + 1] = { kind = "command", name = name, entry = entry }
+        owner.resources[#owner.resources + 1] = { kind = Enums.ResourceKind.COMMAND, name = name, entry = entry }
     end
     return entry
 end

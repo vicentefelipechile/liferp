@@ -279,7 +279,7 @@ end
 local function doorGroupKeys(map, key)
     local zones = loadActiveZones(map)
     for _, zone in ipairs(zones) do
-        if zone.kind == "property" and type(zone.doors) == "table" then
+        if zone.kind == Enums.ZoneKind.PROPERTY and type(zone.doors) == "table" then
             local matched = false
             for _, doorKey in ipairs(zone.doors) do
                 if doorKey == key then matched = true; break end

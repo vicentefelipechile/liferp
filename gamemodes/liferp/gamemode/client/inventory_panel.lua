@@ -8,6 +8,7 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
+local Enums = LifeRP.Enums
 LifeRP.UI = LifeRP.UI or {}
 local UI = LifeRP.UI
 
@@ -53,7 +54,7 @@ local function containersOf(snapshot)
     if snapshot.containers and #snapshot.containers > 0 then return snapshot.containers end
     if snapshot.bag then
         return { {
-            id = snapshot.bag.id, kind = "bag", label = "Bag",
+            id = snapshot.bag.id, kind = Enums.ContainerKind.BAG, label = "Bag",
             cols = snapshot.bag.cols, rows = snapshot.bag.rows, revision = snapshot.bag.revision,
         } }
     end
@@ -131,7 +132,7 @@ end
 local function fitsClient(container, x, y, w, h, excludeId)
     if not container or x < 0 or y < 0 or x + w > container.cols or y + h > container.rows then return false end
     for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
-        if item.location == "grid" and item.containerId == container.id and item.id ~= excludeId
+        if item.location == Enums.InventoryLocation.GRID and item.containerId == container.id and item.id ~= excludeId
             and item.x ~= nil and item.y ~= nil then
             if x < item.x + item.width and item.x < x + w and y < item.y + item.height and item.y < y + h then
                 return false

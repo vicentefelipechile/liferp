@@ -8,28 +8,30 @@
 -- =========================================================================================================
 
 local function loadIsolated(path, realm, core, messages)
-    local source
+    local sources = {}
     if type(path) == "table" then
-        local parts = {}
-        for index, item in ipairs(path) do
-            parts[index] = assert(file.Read("gamemodes/liferp/gamemode/" .. item, "GAME"))
+        for _, item in ipairs(path) do
+            sources[#sources + 1] = { source = assert(file.Read("gamemodes/liferp/gamemode/" .. item, "GAME")), name = item }
         end
-        source = table.concat(parts, "\n")
-        path = table.concat(path, "+")
     else
-        source = assert(file.Read("gamemodes/liferp/gamemode/" .. path, "GAME"))
+        sources[1] = { source = assert(file.Read("gamemodes/liferp/gamemode/" .. path, "GAME")), name = path }
     end
-    local chunk = CompileString(source, path, false)
-    assert(type(chunk) == "function", tostring(chunk))
 
     local channels = { IC = "ic", OOC = "ooc", ME = "me" }
+    local enums = { ChatChannel = channels, Realm = { SERVER = "server", CLIENT = "client" },
+        Is = function(_, channel) return channel == "ic" or channel == "ooc" or channel == "me" end }
+    function enums.Define(name, values)
+        local enum = { Values = values }
+        for _, value in ipairs(values) do enum[value:upper():gsub("[^%w]", "_")] = value end
+        enums[name] = enum
+        return enum
+    end
     local env = setmetatable({
         SERVER = realm == "server",
         CLIENT = realm == "client",
         LifeRP = {
             Core = core,
-            Enums = { ChatChannel = channels, Realm = { SERVER = "server", CLIENT = "client" },
-                Is = function(_, channel) return channel == "ic" or channel == "ooc" or channel == "me" end },
+            Enums = enums,
             Config = { Get = function(key)
                 if key == "chat.enabled_channels" then return { "ic", "ooc", "me" } end
                 if key == "chat.local_radius" then return 500 end
@@ -61,8 +63,12 @@ local function loadIsolated(path, realm, core, messages)
         cvars = { AddChangeCallback = function() end },
         timer = { Simple = function() end },
     }, { __index = _G })
-    setfenv(chunk, env)
-    chunk()
+    for _, item in ipairs(sources) do
+        local chunk = CompileString(item.source, item.name, false)
+        assert(type(chunk) == "function", tostring(chunk))
+        setfenv(chunk, env)
+        chunk()
+    end
     return env
 end
 

@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+Enums.Define("TerminalKind", { "bank", "pay", "trade", "contracts", "market" })
 local A = LifeRP.Internal.Admin
 
 -- =========================================================================================================
@@ -21,7 +22,7 @@ local Shared = Terminals.Category().Shared
 
 Terminals.Requires("economy.crafting")
 
-local SERVICE_TERMINAL_KINDS = { pay = true, trade = true, contracts = true, market = true }
+local SERVICE_TERMINAL_KINDS = { [Enums.TerminalKind.PAY] = true, [Enums.TerminalKind.TRADE] = true, [Enums.TerminalKind.CONTRACTS] = true, [Enums.TerminalKind.MARKET] = true }
 
 -- =========================================================================================================
 -- Helpers
