@@ -68,6 +68,8 @@ jobs:
             todo el hilo, y `AGENTS.md` completo (es el contrato de código).
             NO implementes nada: sin commits, sin ramas, sin PRs, sin tocar archivos
             del repo (excepto el archivo de respuesta de abajo).
+            PROHIBIDO usar Web Search o Web Fetch: en CI no hay quien apruebe ese
+            permiso interactivo y cancela todo el run. Trabaja solo con el repo y `gh`.
             Escribe tu respuesta en un archivo llamado `triage-answer.md` en la raíz,
             con: (1) resumen de lo pedido, (2) preguntas concretas que hay que responder
             antes de implementar (alcance exacto, categoría única, casos borde, criterios
@@ -76,7 +78,10 @@ jobs:
             dalo por entendido sin repetirlo.
             Termina indicando que para implementar hace falta el visto bueno explícito:
             el comentario `/opencode implementa`.
-        run: opencode run --standalone --auto --model "$OPENCODE_MODEL" "$PROMPT"
+        run: |
+          set +e
+          opencode run --standalone --auto --model "$OPENCODE_MODEL" "$PROMPT"
+          echo "opencode exit code: $? (the post step below fails the job if no answer file was written)"
       - name: Post triage answer as comment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -132,6 +137,8 @@ jobs:
             NO hagas commits, pushes ni abras PRs: deja los cambios en el working tree,
             el workflow los publica como rama y PR. Si al releer el hilo falta una respuesta
             necesaria, no cambies nada y escribe el problema en un archivo `blocked.md`.
+            PROHIBIDO usar Web Search o Web Fetch: en CI no hay quien apruebe ese
+            permiso interactivo y cancela todo el run. Trabaja solo con el repo y `gh`.
         run: opencode run --standalone --auto --model "$OPENCODE_MODEL" "$PROMPT"
       - name: Publish branch and open PR
         env:
