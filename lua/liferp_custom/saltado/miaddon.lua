@@ -24,10 +24,6 @@ local SYNC_INTERVAL = 1
 -- Helpers
 -- =========================================================================================================
 
-local function jobExists()
-    return LifeRP.Jobs.GetJob(JOB_ID) ~= nil
-end
-
 local function report(code, message)
     Core.Diagnostics.Report("Saltado", code, message)
 end
@@ -36,13 +32,9 @@ end
 -- Main logic
 -- =========================================================================================================
 
--- Jobs are configuration data, so the addon publishes a new revision through the same
--- draft/publish flow an administrator uses. Console actor passes the Config privilege gates.
+-- Job creation (existence check + config publication) lives in the Jobs API; the addon only declares the definition.
 local function registerJob()
-    if jobExists() then return end
-
-    local payload = LifeRP.Config.GetAll()
-    payload.jobs[#payload.jobs + 1] = {
+    local result = LifeRP.Jobs.RegisterJob(Core.Console, {
         id = JOB_ID,
         name = "Saltado",
         description = "Jumps higher than everyone else.",
@@ -51,24 +43,17 @@ local function registerJob()
         color = { 230, 180, 60 },
         capabilities = {},
         sort = 60,
-    }
-
-    local draft = LifeRP.Config.SaveDraft(Core.Console, payload, LifeRP.Config.GetRevision())
-    if not draft.ok then
-        report("job_register_failed", "SaveDraft: " .. (draft.error and draft.error.message or "unknown error"))
+    })
+    if not result.ok then
+        report("job_register_failed", result.error and result.error.message or "unknown error")
         return
     end
-
-    local published = LifeRP.Config.Publish(Core.Console, draft.data.draftId, draft.data.baseRevision)
-    if not published.ok then
-        report("job_register_failed", "Publish: " .. (published.error and published.error.message or "unknown error"))
-        return
-    end
+    if not result.data.registered then return end
 
     if LifeRP.Admin and LifeRP.Admin.Audit then
-        LifeRP.Admin.Audit(Core.Console, "saltado.job_registered", "job:" .. JOB_ID, { revision = published.data.revision })
+        LifeRP.Admin.Audit(Core.Console, "saltado.job_registered", "job:" .. JOB_ID, { revision = result.data.revision })
     end
-    Core.Log("Saltado", "Registered job %s at configuration revision %s.", JOB_ID, tostring(published.data.revision))
+    Core.Log("Saltado", "Registered job %s at configuration revision %s.", JOB_ID, tostring(result.data.revision))
 end
 
 local function desiredJumpPower(ply)
@@ -119,7 +104,7 @@ LifeRP.Extensions.Module("Saltado", {
 
     health = function()
         return {
-            jobRegistered = jobExists(),
+            jobRegistered = LifeRP.Jobs.GetJob(JOB_ID) ~= nil,
             highJumpPower = HIGH_JUMP_POWER,
         }
     end,

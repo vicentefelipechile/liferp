@@ -4,7 +4,7 @@ Addon de prueba de la API pública de LifeRP. Añade el job **Saltado** (id `sal
 
 ## Piezas
 
-- `miaddon.lua` — implementación completa y único archivo del addon. Registra un módulo vía `LifeRP.Extensions.Module`, publica el job en la configuración activa con el flujo público `Config.SaveDraft` + `Config.Publish` (solo si el job no existe), y sincroniza el `JumpPower` de cada jugador según su job actual (`Players.GetCharacter`) con `GetJumpPower`/`SetJumpPower`.
+- `miaddon.lua` — implementación completa y único archivo del addon. Registra un módulo vía `LifeRP.Extensions.Module`, crea el job con la API pública `LifeRP.Jobs.RegisterJob` (comprueba existencia y publica la revisión; idempotente), y sincroniza el `JumpPower` de cada jugador según su job actual (`Players.GetCharacter`) con `GetJumpPower`/`SetJumpPower`.
 
 Nota: el loader de LifeRP descubre addons en `lua/liferp_addons/`; este addon vive en `lua/liferp_custom/` tal como se pidió, así que para probarlo hay que incluirlo explícitamente (por ejemplo `include("liferp_custom/saltado/miaddon.lua")` desde un script del servidor) o mover la carpeta a `lua/liferp_addons/`.
 
