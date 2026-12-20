@@ -289,7 +289,7 @@ local defaults = {
         {
             id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "dirty_money_bag" },
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack" },
         },
     },
     doors = { overrides = {} },

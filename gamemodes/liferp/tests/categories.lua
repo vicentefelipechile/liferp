@@ -19,6 +19,9 @@ assert(Shared.CanAccess(items, { jobId = "citizen", rank = "user", playtimeMinut
 assert(Shared.Get("citizens") and Shared.Get("police") and Shared.Get("criminals") and Shared.Get("others"),
     "default job groups must exist")
 assert(Shared.Get("weapons") and Shared.Get("weapons").weapons[1] == "pistol", "default weapons category must list defined weapons")
+for _, entityId in ipairs(items.entities or {}) do
+    assert(entityId ~= "dirty_money_bag", "the dirty money bag must stay out of the shop items category")
+end
 
 local vip = {
     id = "vip_weapons", name = "VIP Weapons", enabled = true,
@@ -72,5 +75,14 @@ reserved.doors = payload.doors
 reserved.categories[1].id = "uncategorized"
 local reservedResult = Schema.Validate(reserved)
 assert(not reservedResult.ok, "the fallback category id must stay reserved")
+
+local bagOffer = Schema.Defaults()
+bagOffer.positions = payload.positions
+bagOffer.doors = payload.doors
+bagOffer.offers[#bagOffer.offers + 1] = {
+    id = "offer_dirty_bag", item_id = "dirty_money_bag", price = 1, quantity = 1, enabled = true, sort = 90,
+}
+local bagResult = Schema.Validate(bagOffer)
+assert(not bagResult.ok, "the dirty money bag must not be offered in the shop")
 
 print("[LifeRP] Isolated category checks passed.")

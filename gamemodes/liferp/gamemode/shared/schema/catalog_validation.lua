@@ -274,6 +274,9 @@ local function validateOffers(offers, items, errors)
             if offer.enabled ~= false and item and item.enabled == false then
                 Internal.failure(errors, prefix .. ".item_id", "An enabled offer cannot reference a disabled item.")
             end
+            if offer.item_id == "dirty_money_bag" then
+                Internal.failure(errors, prefix .. ".item_id", "The dirty money bag is not sold in the shop.")
+            end
         end
     end
 end
