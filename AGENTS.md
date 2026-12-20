@@ -59,6 +59,7 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - Dinero: todo movimiento pasa por ledger con `requestId` idempotente; operaciones mutantes multi-paso dentro de `Storage.Transaction`; auditoría admin en acciones sensibles.
 - Persistencia solo vía Storage (`liferp_meta`/tablas `liferp_*`); nada de estado importante solo en memoria que deba sobrevivir reinicio.
 - UI: **ninguna característica de juego nueva en F4**. F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Todo lo demás se abre desde entidades/objetos del mundo (terminales, estaciones, puntos) con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica.
+- **Categorías de juego (estructura del modo):** en Garry's Mod lo que el jugador empuña es un **Weapon**; lo que no es arma es un **Entity**. No existe un tipo de membresía `Item` en las categorías. Un job, un weapon y un entity pueden vivir en la misma categoría, pero **nunca se muestran juntos** en un panel: Jobs solo lista jobs, la tienda solo lista weapons y entities a la venta, y un arma no aparece en la lista de jobs. Una misma arma o entidad puede estar en varias categorías, cada una con su precio y criterios. Si el jugador no cumple trabajo, rango o tiempo jugado, la categoría no se muestra. El catálogo interno `items` sigue existiendo para inventario y ofertas; al asignarlo a una categoría se clasifica como weapon si tiene `weapon_class`, y como entity si no.
 
 ## 7. Addons de terceros
 

@@ -299,13 +299,13 @@ Internal services other domains use (via `ctx.Service("economy")`):
 
 ## LifeRP.Categories
 
-Permission and grouping layer between catalog records and players. Categories live in configuration (`categories`) and are edited from Admin → Advanced → Catalog. Empty job, rank or playtime lists mean no restriction. Criteria never spend money.
+Permission and grouping layer between catalog records and players. Categories live in configuration (`categories`) and are edited from Admin → Advanced → Catalog. Members are jobs, weapons and entities: a catalog entry with `weapon_class` is a weapon, otherwise it is an entity. Empty job, rank or playtime lists mean no restriction. Criteria never spend money.
 
 | Function | Notes |
 | --- | --- |
 | `List()` / `Get(categoryId)` | Raw copies of configured categories. |
 | `CanAccess(category, context)` | Raw. `context` is `{ jobId, rank, playtimeMinutes }`. |
-| `IsVisible(kind, memberId, context)` | Raw. Uncategorized records stay visible; categorized records need one accessible category. |
+| `IsVisible(kind, memberId, context)` | Raw. `kind` is `weapon`, `entity` or `job`. Uncategorized records stay visible; categorized records need one accessible category. |
 | `ResolvePrice(basePrice, category)` | Raw. Applies `price_percent` (100 = full price). |
 | `ShopCatalog(actor)` / `JobsCatalog(actor)` | Player-visible grouped shop and job lists. Hidden categories are omitted. |
 | `CanTakeJob(actor, jobId)` | Raw. Self-service job assignment uses this; staff assignment of another player does not. |

@@ -395,9 +395,16 @@ local function validateCategories(categories, payload, errors)
     if categories == nil then return end
     if type(categories) ~= "table" then Internal.failure(errors, "categories", "Categories must be a list.") return end
     if #categories > 64 then Internal.failure(errors, "categories", "Too many categories (maximum 64).") end
-    local itemSet, jobSet = {}, {}
+    local itemSet, weaponSet, entitySet, jobSet = {}, {}, {}, {}
     for _, item in ipairs((payload and type(payload.items) == "table") and payload.items or {}) do
-        if type(item) == "table" and type(item.id) == "string" then itemSet[item.id] = true end
+        if type(item) == "table" and type(item.id) == "string" then
+            itemSet[item.id] = true
+            if type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+                weaponSet[item.id] = true
+            else
+                entitySet[item.id] = true
+            end
+        end
     end
     for _, job in ipairs((payload and type(payload.jobs) == "table") and payload.jobs or {}) do
         if type(job) == "table" and type(job.id) == "string" then jobSet[job.id] = true end
@@ -447,9 +454,22 @@ local function validateCategories(categories, payload, errors)
             end
             validateIdList(category.jobs, "jobs", jobSet, "job", errors, prefix, false)
             validateIdList(category.ranks, "ranks", nil, "rank", errors, prefix, true)
-            validateIdList(category.items, "items", itemSet, "item", errors, prefix, false)
+            validateIdList(category.weapons, "weapons", weaponSet, "weapon", errors, prefix, false)
             validateIdList(category.member_jobs, "member_jobs", jobSet, "job", errors, prefix, false)
-            validateIdList(category.entities, "entities", nil, "entity", errors, prefix, true)
+            validateIdList(category.entities, "entities", entitySet, "entity", errors, prefix, true)
+            if category.items ~= nil then
+                Internal.failure(errors, prefix .. ".items", "Use weapons and entities, not items.")
+            end
+            for _, weaponId in ipairs(category.weapons or {}) do
+                if entitySet[weaponId] then
+                    Internal.failure(errors, prefix .. ".weapons", "Only weapons can be listed as weapons: " .. tostring(weaponId))
+                end
+            end
+            for _, entityId in ipairs(category.entities or {}) do
+                if weaponSet[entityId] then
+                    Internal.failure(errors, prefix .. ".entities", "Weapons cannot be listed as entities: " .. tostring(entityId))
+                end
+            end
             if defaultJob and category.enabled ~= false then
                 local members = category.member_jobs or {}
                 local listed = false

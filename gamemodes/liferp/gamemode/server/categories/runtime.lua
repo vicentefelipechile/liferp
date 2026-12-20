@@ -116,7 +116,7 @@ end
 local function listedItemIds()
     local listed = {}
     for _, category in ipairs(Shared.List()) do
-        for _, itemId in ipairs(category.items or {}) do listed[itemId] = true end
+        for _, itemId in ipairs(Shared.ShopMembers(category)) do listed[itemId] = true end
     end
     return listed
 end
@@ -130,7 +130,7 @@ local function shopCatalog(ply)
     local context = playerContext(ply)
     local items = itemIndex()
     local groups = {}
-    for _, category in ipairs(Shared.VisibleCategories(Shared.KIND_ITEM, context)) do
+    for _, category in ipairs(Shared.VisibleCategories(Shared.KIND_SHOP, context)) do
         local rows = {}
         for _, itemId in ipairs(category.members) do
             local item = items[itemId]

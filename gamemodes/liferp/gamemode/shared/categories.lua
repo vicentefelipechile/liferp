@@ -16,9 +16,10 @@ local U = LifeRP.Internal.Util
 local Categories = LifeRP.Core.Extend("categories")
 local Shared = Categories.Shared
 
-local KIND_ITEM = "item"
+local KIND_WEAPON = "weapon"
 local KIND_JOB = "job"
 local KIND_ENTITY = "entity"
+local KIND_SHOP = "shop"
 local DEFAULT_PRICE_PERCENT = 100
 local MIN_PRICE_PERCENT = 1
 local MAX_PRICE_PERCENT = 1000
@@ -48,10 +49,28 @@ local function configCategories()
     return type(list) == "table" and list or {}
 end
 
+local function shopMembers(category)
+    local members, seen = {}, {}
+    for _, weaponId in ipairs(copyList(category.weapons)) do
+        if not seen[weaponId] then
+            seen[weaponId] = true
+            members[#members + 1] = weaponId
+        end
+    end
+    for _, entityId in ipairs(copyList(category.entities)) do
+        if not seen[entityId] then
+            seen[entityId] = true
+            members[#members + 1] = entityId
+        end
+    end
+    return members
+end
+
 local function membersOf(category, kind)
-    if kind == KIND_ITEM then return copyList(category.items) end
+    if kind == KIND_WEAPON then return copyList(category.weapons) end
     if kind == KIND_JOB then return copyList(category.member_jobs) end
     if kind == KIND_ENTITY then return copyList(category.entities) end
+    if kind == KIND_SHOP then return shopMembers(category) end
     return {}
 end
 
@@ -152,10 +171,10 @@ local function resolveOffer(itemId, categoryId, offerPrice, context)
     if type(itemId) ~= "string" or itemId == "" then
         return nil, "item_unavailable", "That item is not available."
     end
-    local owned = memberships(KIND_ITEM, itemId)
+    local owned = memberships(KIND_SHOP, itemId)
     if #owned == 0 then
         if categoryId ~= nil and categoryId ~= "" and categoryId ~= OTHER_CATEGORY_ID then
-            return nil, "category_mismatch", "That item is not sold in this category."
+            return nil, "category_mismatch", "That weapon or entity is not sold in this category."
         end
         return { price = math.floor(tonumber(offerPrice) or 0), categoryId = OTHER_CATEGORY_ID }
     end
@@ -163,8 +182,8 @@ local function resolveOffer(itemId, categoryId, offerPrice, context)
         return nil, "category_required", "Choose the category you are buying from."
     end
     local category = categoryById(categoryId)
-    if not category or not listHas(membersOf(category, KIND_ITEM), itemId) then
-        return nil, "category_mismatch", "That item is not sold in this category."
+    if not category or not listHas(membersOf(category, KIND_SHOP), itemId) then
+        return nil, "category_mismatch", "That weapon or entity is not sold in this category."
     end
     if not canAccess(category, context) then
         return nil, "category_hidden", "That category is not available."
@@ -174,9 +193,11 @@ local function resolveOffer(itemId, categoryId, offerPrice, context)
     return { price = price, categoryId = category.id, categoryName = category.name }
 end
 
-Shared.KIND_ITEM = KIND_ITEM
+Shared.KIND_WEAPON = KIND_WEAPON
 Shared.KIND_JOB = KIND_JOB
 Shared.KIND_ENTITY = KIND_ENTITY
+Shared.KIND_SHOP = KIND_SHOP
+Shared.ShopMembers = shopMembers
 Shared.OTHER_CATEGORY_ID = OTHER_CATEGORY_ID
 Shared.List = listCategories
 Shared.Get = categoryById

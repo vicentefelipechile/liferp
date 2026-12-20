@@ -78,7 +78,27 @@ local function addInput(content, field, value, y, existing, payload)
             for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
         elseif source == "jobs" then
             for _, job in ipairs(payload.jobs or {}) do choices[#choices + 1] = { job.id, job.name or job.id } end
-        elseif source == "ranks" or source == "entities" then
+        elseif source == "weapons" then
+            for _, item in ipairs(payload.items or {}) do
+                if type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+                    choices[#choices + 1] = { item.id, item.name or item.id }
+                end
+            end
+        elseif source == "entities" then
+            local seen = {}
+            for _, item in ipairs(payload.items or {}) do
+                if not (type(item.weapon_class) == "string" and item.weapon_class ~= "") then
+                    seen[item.id] = true
+                    choices[#choices + 1] = { item.id, item.name or item.id }
+                end
+            end
+            for _, class in ipairs((payload.inventory and payload.inventory.pocketable_entities) or {}) do
+                if type(class) == "string" and class ~= "" and not seen[class] then
+                    seen[class] = true
+                    choices[#choices + 1] = { class, class }
+                end
+            end
+        elseif source == "ranks" then
             choices = nil
         elseif source == "accesses" then
             local seen, keys = {}, {}

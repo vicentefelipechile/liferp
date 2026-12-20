@@ -84,7 +84,7 @@ Shared.CATEGORY_FIELDS = {
     { "min_playtime_minutes", "Minimum playtime (minutes)", "number" },
     { "jobs", "Allowed jobs (empty = everyone)", "list", "jobs" },
     { "ranks", "Allowed ranks (empty = everyone)", "list", "ranks" },
-    { "items", "Items in this category", "list", "items" },
+    { "weapons", "Weapons in this category", "list", "weapons" },
     { "member_jobs", "Jobs in this category", "list", "jobs" },
     { "entities", "Entities in this category", "list", "entities" },
 }

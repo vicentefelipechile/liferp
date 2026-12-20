@@ -152,7 +152,7 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
                 record.color = record.color or { 160, 160, 160 }
                 record.jobs = record.jobs or {}
                 record.ranks = record.ranks or {}
-                record.items = record.items or {}
+                record.weapons = record.weapons or {}
                 record.member_jobs = record.member_jobs or {}
                 record.entities = record.entities or {}
                 record.price_percent = record.price_percent or 100

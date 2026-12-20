@@ -264,42 +264,42 @@ local defaults = {
         {
             id = "food", name = "Food", color = { 180, 160, 80 }, enabled = true, sort = 10,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = { "bread", "water" }, member_jobs = {}, entities = {},
+            weapons = {}, member_jobs = {}, entities = { "bread", "water" },
         },
         {
             id = "medical", name = "Medical", color = { 200, 80, 80 }, enabled = true, sort = 20,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = { "medkit" }, member_jobs = {}, entities = {},
+            weapons = {}, member_jobs = {}, entities = { "medkit" },
         },
         {
             id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 30,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = { "pistol", "crowbar" }, member_jobs = {}, entities = {},
+            weapons = { "pistol", "crowbar" }, member_jobs = {}, entities = {},
         },
         {
             id = "gear", name = "Gear", color = { 110, 140, 120 }, enabled = true, sort = 40,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = { "pocket", "backpack", "dirty_money_bag" }, member_jobs = {}, entities = {},
+            weapons = { "pocket" }, member_jobs = {}, entities = { "backpack", "dirty_money_bag" },
         },
         {
             id = "civilian", name = "Civilian", color = { 205, 205, 205 }, enabled = true, sort = 50,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = {}, member_jobs = { "citizen" }, entities = {},
+            weapons = {}, member_jobs = { "citizen" }, entities = {},
         },
         {
             id = "government", name = "Government", color = { 70, 110, 220 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = {}, member_jobs = { "police", "paramedic" }, entities = {},
+            weapons = {}, member_jobs = { "police", "paramedic" }, entities = {},
         },
         {
             id = "commerce", name = "Commerce", color = { 120, 200, 120 }, enabled = true, sort = 70,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = {}, member_jobs = { "trader" }, entities = {},
+            weapons = {}, member_jobs = { "trader" }, entities = {},
         },
         {
             id = "crime", name = "Crime", color = { 90, 90, 90 }, enabled = true, sort = 80,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            items = {}, member_jobs = { "criminal" }, entities = {},
+            weapons = {}, member_jobs = { "criminal" }, entities = {},
         },
     },
     doors = { overrides = {} },
@@ -343,9 +343,40 @@ function Schema.Defaults()
     return U.Copy(defaults)
 end
 
+local function itemIsWeapon(item)
+    return type(item) == "table" and type(item.weapon_class) == "string" and item.weapon_class ~= ""
+end
+
+-- Older category drafts stored every catalog entry in items; split them into weapons and entities.
+local function migrateCategoryMembers(payload)
+    if type(payload.categories) ~= "table" then return payload end
+    local byId = {}
+    for _, item in ipairs(payload.items or {}) do
+        if type(item) == "table" and type(item.id) == "string" then byId[item.id] = item end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" then
+            category.weapons = type(category.weapons) == "table" and category.weapons or {}
+            category.entities = type(category.entities) == "table" and category.entities or {}
+            if type(category.items) == "table" and #category.weapons == 0 then
+                for _, memberId in ipairs(category.items) do
+                    local item = byId[memberId]
+                    if itemIsWeapon(item) then
+                        category.weapons[#category.weapons + 1] = memberId
+                    else
+                        category.entities[#category.entities + 1] = memberId
+                    end
+                end
+            end
+            category.items = nil
+        end
+    end
+    return payload
+end
+
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateEnabledChannels(merge(defaults, payload))
+    return migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))
 end
 
 function Schema.GetEntry(key)
