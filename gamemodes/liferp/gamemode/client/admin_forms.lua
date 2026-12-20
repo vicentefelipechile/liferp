@@ -62,6 +62,7 @@ Shared.ITEM_FIELDS = {
     { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" } } },
     { "use_health", "Health restored", "number" },
     { "sellable", "Allow selling", "bool" },
+    { "purchasable", "Allow buying in the shop", "bool" },
     { "sell_price", "Sale value", "number" },
     { "enabled", "Available", "bool" },
     { "sort", "Display order", "number" },
@@ -73,6 +74,20 @@ Shared.OFFER_FIELDS = {
     { "quantity", "Quantity delivered", "number" },
     { "enabled", "Available in the shop", "bool" },
     { "sort", "Display order", "number" },
+}
+Shared.CATEGORY_FIELDS = {
+    { "id", "Stable identifier", "id" },
+    { "name", "Name", "string" },
+    { "color", "Category color", "color" },
+    { "enabled", "Enabled / offered", "bool" },
+    { "sort", "Display order", "number" },
+    { "price_percent", "Price percent (100 = full price)", "number" },
+    { "min_playtime_minutes", "Minimum playtime (minutes)", "number" },
+    { "jobs", "Allowed jobs (empty = everyone)", "list", "jobs" },
+    { "ranks", "Allowed ranks (empty = everyone)", "list", "ranks" },
+    { "weapons", "Weapons in this category", "list", "weapons" },
+    { "member_jobs", "Jobs in this category", "list", "jobs" },
+    { "entities", "Entities in this category", "list", "entities" },
 }
 Shared.DOOR_FIELDS = {
     { "map", "Map", "id" }, { "key", "Door identifier", "id" }, { "price", "Purchase price", "number" },

@@ -194,7 +194,7 @@ Core:
 | `GetBalance(actor)` | Own cash/bank balances and currency. |
 | `GetBalances(characterId)` | Both balances for any character (trusted server code). |
 | `Transfer(actor, request)` | `{requestId,toCharacterId,amount,reason}`; atomic cash transfer. |
-| `Purchase(actor, offerId, requestId)` | Validates current offer, debits and delivers in one transaction. Restricted goods rejected. |
+| `Purchase(actor, offerId, requestId, categoryId?)` | Validates current offer and category, debits the inherited price and delivers in one transaction. Restricted goods rejected. Price changes apply to later purchases only. |
 | `Sell(actor, itemId, quantity, requestId)` | Bag item, current sell value. Restricted goods rejected. |
 | `AdminAdjust(actor, characterId, delta, reason, requestId)` | Requires `liferp.economy.adjust`. |
 | `Reconcile(characterId)` | Recomputes balances from the ledger; returns `balanced`. |
@@ -296,6 +296,22 @@ contracts, market):
 Internal services other domains use (via `ctx.Service("economy")`):
 `CreateCharacterAccount`, `PaySalary`, `Debit`, `Credit`, `AdminAdjust`,
 `GetBalance`. Not network endpoints.
+
+## LifeRP.Categories
+
+Permission and grouping layer between catalog records and players. Categories live in configuration (`categories`) and are edited from Admin → Advanced → Catalog. Members are jobs, weapons and entities: a catalog entry with `weapon_class` is a weapon, otherwise it is an entity. Empty job, rank or playtime lists mean no restriction. Criteria never spend money.
+
+| Function | Notes |
+| --- | --- |
+| `List()` / `Get(categoryId)` | Raw copies of configured categories. |
+| `CanAccess(category, context)` | Raw. `context` is `{ jobId, rank, playtimeMinutes }`. |
+| `IsVisible(kind, memberId, context)` | Raw. `kind` is `weapon`, `entity` or `job`. Uncategorized records stay visible; categorized records need one accessible category. |
+| `ResolvePrice(basePrice, category)` | Raw. Applies `price_percent` (100 = full price). |
+| `ShopCatalog(actor)` / `JobsCatalog(actor)` | Player-visible grouped shop and job lists. Hidden categories are omitted. |
+| `CanTakeJob(actor, jobId)` | Raw. Self-service job assignment uses this; staff assignment of another player does not. |
+| `ResolvePurchase(actor, itemId, categoryId, offerPrice)` | Server price and access check used by shop purchases. |
+
+Player actions: `categories.shop`, `categories.jobs`. Admin actions: `admin.categoryOrphans`, `admin.categoryPurge` (the purge is offered only when the item belongs to no category). Playtime is stored per Steam account.
 
 ## LifeRP.Jobs
 
@@ -550,11 +566,13 @@ Revisions are immutable. **Revert** creates a new revision from an older payload
 | Change | Applies |
 | --- | --- |
 | Server name, MOTD, currency, chat limits | Immediately on publish / next UI refresh |
-| Prices, offers, door prices | Next purchase |
+| Prices, offers, door prices, category price percent | Next purchase |
+| Category access, color and membership | Immediately on the next shop or job list refresh |
 | Salaries, intervals | Next salary cycle |
 | Job removal | Rejected while characters occupy the job |
 | Job slot reductions | New joins blocked; current occupants remain |
 | Item removal | New purchases blocked; existing instances are preserved |
+| Item left in no category | Existing instances stay until an administrator confirms removal from every inventory |
 | Bag/confiscated grid size | Immediately; overflow moves to recovery, never deleted |
 | Permission changes | CAMI is authoritative; every admin action rechecks |
 | Map positions | Immediately for the current map |
@@ -577,7 +595,7 @@ The main groups:
 - `protection`: enable, prop limit per player, global prop limit (default 200), disconnect grace seconds (default 120), damage, physgun, allowed tools.
 - `dimensions`: enable kill switch, max dimensions (default 64, `0` = unlimited).
 - `chat`: rate window/count, max length, local IC/emote radius, channels.
-- Composite catalogs: `jobs`, `items`, `offers`, `doors.overrides`, `positions.maps`.
+- Composite catalogs: `jobs`, `items`, `offers`, `categories`, `doors.overrides`, `positions.maps`.
 
 Settings use compact label/control rows. Descriptions are tooltips;
 internal keys, type names and default-value paragraphs are not displayed.
@@ -591,9 +609,11 @@ pairs owned by the schema definition. Switching modes preserves the draft;
 a value outside the presets displays **Custom** instead of being reset.
 
 Advanced → Catalog provides typed add/edit/remove forms for jobs, items,
-offers, door prices and map locations. Identifiers of existing records are
+offers, categories, door prices and map locations. Identifiers of existing records are
 fixed. Forms validate references before changing the draft, and removal
-requires confirmation.
+requires confirmation. Category forms set color, allowed jobs, ranks,
+minimum playtime, price percent and the items, jobs and entities that
+inherit those rules.
 
 For map locations, select spawn/jail/release and choose **Use my position**.
 `config.capturePosition` requires `liferp.config.edit` and a living player;

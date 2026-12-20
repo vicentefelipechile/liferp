@@ -33,7 +33,8 @@ function Schema.Validate(payload, options)
 
     for _, definition in ipairs(Schema.entries) do
         if definition.type ~= "jobs" and definition.type ~= "items" and definition.type ~= "offers"
-            and definition.type ~= "doors" and definition.type ~= "positions" then
+            and definition.type ~= "doors" and definition.type ~= "positions"
+            and definition.type ~= "categories" then
             Internal.validateBasic(U.GetPath(payload, definition.key), definition, errors)
         end
     end
@@ -41,6 +42,7 @@ function Schema.Validate(payload, options)
     Internal.validateJobs(payload.jobs, errors, payload)
     Internal.validateItems(payload.items, errors, options)
     Internal.validateOffers(payload.offers, payload.items, errors)
+    Internal.validateCategories(payload.categories, payload, errors)
     Internal.validateDoors(payload.doors, errors)
     Internal.validatePositions(payload.positions, errors)
 

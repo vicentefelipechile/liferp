@@ -59,12 +59,14 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - Dinero: todo movimiento pasa por ledger con `requestId` idempotente; operaciones mutantes multi-paso dentro de `Storage.Transaction`; auditoría admin en acciones sensibles.
 - Persistencia solo vía Storage (`liferp_meta`/tablas `liferp_*`); nada de estado importante solo en memoria que deba sobrevivir reinicio.
 - UI: **ninguna característica de juego nueva en F4**. F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Todo lo demás se abre desde entidades/objetos del mundo (terminales, estaciones, puntos) con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica.
+- **Categorías de juego (estructura del modo):** ver §11.
 
 ## 7. Addons de terceros
 
 - Viven en addons normales de Garry's Mod bajo `lua/liferp_addons/<extension>/{shared,server,client}/`. Nunca editar el fuente del gamemode para agregarlos.
 - Consumen solo APIs públicas: `LifeRP.Extensions` (Module/Action/Command/Ready), `LifeRP.UI.RegisterWorkPanel/RegisterMenu`, servicios y fachadas documentados en `docs/API.md`.
 - Un addon roto no debe tumbar el gamemode: registrar errores vía diagnósticos, no `error()` pelado en tiempo de carga ajeno.
+- Un addon declara sus weapons y entities en configuración o en su propio catálogo. **Prohibido** añadir `if item.id == "..."` en el gamemode para un objeto de addon.
 
 ## 8. Estilo y límites duros
 
@@ -103,3 +105,20 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 - Un PR creado con `GITHUB_TOKEN` no dispara otros workflows: `ci.yml` no corre solo sobre esos PRs; ejecutar los checks a mano o cambiar el publish a un PAT si se quiere CI automático en PRs de agente.
 - Todo PR de agente pasa por `.github/workflows/ci.yml` (mismos checks que `tools/test.ps1`) y por revisión humana antes de mergear; «runtime verificado» sigue exigiendo evidencia viva (§9).
 - Si un agente se atasca, se comenta en el issue (aclaración o cancelación) y se re-despacha; no se le deja iterando en silencio.
+
+## 11. Categorías de juego (estructura arraigada del modo)
+
+Esto no es un detalle de UI. Es la forma en que LifeRP agrupa el contenido.
+
+- En Garry's Mod lo que el jugador **empuña** es un **Weapon**. Lo que **no es arma** es un **Entity**. En las categorías no existe el tipo de membresía `Item`.
+- El catálogo interno `items` sigue existiendo para inventario y ofertas. Al meter una entrada en una categoría se clasifica sola: si tiene `weapon_class`, es weapon; si no, es entity.
+- Una categoría puede contener jobs, weapons y entities a la vez. En un panel **nunca** se mezclan: Jobs solo lista jobs; la tienda solo lista weapons y entities a la venta; un arma no aparece en la lista de jobs; un job no aparece en la lista de entities.
+- El mismo weapon o entity puede estar en varias categorías. Cada categoría aplica su color, criterios y precio.
+- Criterios de acceso: solo datos fijos del jugador (trabajo, rango, tiempo jugado y similares). Nada que se gaste o se pague.
+- Si el jugador no cumple los criterios, la categoría **no se muestra** en ningún menú ni lista.
+- Un cambio de precio solo aplica a compras nuevas. Quien ya compró conserva lo suyo.
+- Si un weapon o entity deja de estar en todas las categorías, no se borra solo de los inventarios. El admin ve una opción manual para eliminarlo, y solo entonces.
+- Si un objeto **no se vende** en la tienda (bolsa del asalto al banco, herramienta de bolsillo, objeto de un addon, etc.), su definición lleva `purchasable = false`. La tienda, las ofertas y la compra leen ese flag.
+- **Prohibido** hardcodear ids de objetos con `if` / `elseif` (`item.id == "dirty_money_bag"`, y cualquier otro). Eso no escala y obliga a editar el gamemode por cada addon.
+- Un addon (taxista u otro) declara sus weapons, entities y `purchasable` en su propio catálogo o configuración. No se modifica el fuente del gamemode para meter un objeto nuevo.
+- Categorías por defecto del piloto: jobs `Citizens`, `Police`, `Criminals`, `Others`; tienda `Weapons` e `Items`. La bolsa de dinero sucio no entra en `Items` ni en la tienda.
