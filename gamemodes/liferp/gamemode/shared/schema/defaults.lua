@@ -52,7 +52,7 @@ local editorOptions = {
     ["heists.min_police"] = { presets = { { "None", 0 }, { "Standard", 3 }, { "Heavy", 4 } } },
     ["heists.radius"] = { control = "slider", presets = { { "Tight", 250 }, { "Standard", 400 }, { "Wide", 700 } } },
     ["chat.enabled_channels"] = { presets = {
-        { "All channels", { "ic", "ooc", "me" } }, { "Roleplay only", { "ic", "me" } }, { "In character only", { "ic" } },
+        { "All channels", { "ic", "ooc", "me", "ano" } }, { "Roleplay only", { "ic", "me" } }, { "In character only", { "ic" } },
     } },
 }
 -- =========================================================================================================
@@ -145,7 +145,7 @@ local defaults = {
         rate_max = 6,
         max_length = 200,
         local_radius = 500,
-        enabled_channels = { "ic", "ooc", "me" },
+        enabled_channels = { "ic", "ooc", "me", "ano" },
     },
     heists = {
         enabled = true,

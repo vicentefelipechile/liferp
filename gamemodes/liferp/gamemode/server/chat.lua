@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / server/chat.lua
--- IC, OOC and emote channels plus slash-command dispatch and rate limiting for the chat category.
+-- IC, OOC, anonymous and emote channels plus slash-command dispatch and rate limiting for the chat category.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -21,6 +21,7 @@ local Shared = Chat.Shared
 Chat.Requires("Config", "Players", "Dimensions")
 
 local buckets = {}
+local ANONYMOUS_NAME = "Anónimo"
 
 -- =========================================================================================================
 -- Helpers
@@ -67,9 +68,28 @@ local function splitArgs(raw)
     return args
 end
 
+local function isGlobalChannel(channel)
+    return channel == Enums.ChatChannel.OOC or channel == Enums.ChatChannel.ANO
+end
+
+local function requiresCharacter(channel)
+    return channel ~= Enums.ChatChannel.OOC and channel ~= Enums.ChatChannel.ANO
+end
+
+local function displayName(channel, ply)
+    if channel == Enums.ChatChannel.ANO then return ANONYMOUS_NAME end
+    if channel == Enums.ChatChannel.OOC then return ply:Nick() end
+    return characterName(ply) or ply:Nick()
+end
+
+local function logAnonymous(ply, text)
+    local steamId = ply.SteamID and ply:SteamID() or "unknown"
+    Core.Log("Chat", "Anonymous chat from %s (%s): %s", ply:Nick(), steamId, text)
+end
+
 local function broadcast(channel, ply, text)
     local recipients
-    if channel ~= Enums.ChatChannel.OOC then
+    if not isGlobalChannel(channel) then
         local origin = ply:GetPos()
         local radius = LifeRP.Config.Get("chat.local_radius") or 500
         local dimensions = Core.Service("Dimensions")
@@ -78,11 +98,13 @@ local function broadcast(channel, ply, text)
             return other == ply or origin:DistToSqr(other:GetPos()) <= radius * radius
         end
     end
+    -- Clients only receive the fixed anonymous label; staff still see the sender in the server log.
     Core.PushAll("chat.message", {
         channel = channel,
-        name = channel == Enums.ChatChannel.OOC and ply:Nick() or (characterName(ply) or ply:Nick()),
+        name = displayName(channel, ply),
         text = text,
     }, recipients)
+    if channel == Enums.ChatChannel.ANO then logAnonymous(ply, text) end
 end
 
 local function printHelp(ply)
@@ -93,7 +115,7 @@ local function printHelp(ply)
             ply:ChatPrint(string.format("  /%s - %s", command.name, command.help))
         end
     end
-    ply:ChatPrint("Channels: /ooc <text>, /me <action>")
+    ply:ChatPrint("Channels: /ooc <text>, /me <action>, /ano <text>")
 end
 
 local function dispatchCommand(ply, name, raw)
@@ -119,7 +141,7 @@ local function send(actor, channel, text)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not Enums.Is(Enums.ChatChannel, channel) then return U.Err("invalid_channel", "Invalid channel.") end
     if not channelEnabled(channel) then return U.Err("channel_disabled", "That channel is disabled.") end
-    if channel ~= Enums.ChatChannel.OOC and not characterName(actor) then
+    if requiresCharacter(channel) and not characterName(actor) then
         return U.Err("no_character", "Select a character first.")
     end
     local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length") or 200)
@@ -179,6 +201,18 @@ Chat.Start(function()
                     Core.Notify(ply, "OOC chat is disabled.", "error")
                 else
                     broadcast(Enums.ChatChannel.OOC, ply, message)
+                end
+                return ""
+            end
+
+            if commandName == "ano" then
+                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
+                if not message then
+                    Core.Notify(ply, "Write a message after /ano.", "error")
+                elseif not channelEnabled(Enums.ChatChannel.ANO) then
+                    Core.Notify(ply, "Anonymous chat is disabled.", "error")
+                else
+                    broadcast(Enums.ChatChannel.ANO, ply, message)
                 end
                 return ""
             end

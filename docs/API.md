@@ -2,7 +2,7 @@
 
 Single reference for the public Lua API, the client→server actions, and the
 operational configuration schema. Counted against the tree on 2026-12-18:
-154 facade names, 125 actions, 26 chat commands. `AGENTS.md` governs how
+154 facade names, 125 actions, 27 chat commands. `AGENTS.md` governs how
 code is written; `ROADMAP.md` governs product state and evidence. This file
 only describes contracts as implemented.
 
@@ -397,7 +397,7 @@ default 64).
 
 | Function | Notes |
 | --- | --- |
-| `Send(actor, channel, text)` | `ic`, `ooc` or `me`; channel enabled; IC/emotes require a character and use `chat.local_radius`, OOC is global. |
+| `Send(actor, channel, text)` | `ic`, `ooc`, `me` or `ano`; channel enabled; IC/emotes require a character and use `chat.local_radius`; OOC and anonymous chat are global. Anonymous messages show the name Anónimo to clients; the server log records the sender. |
 | `SendSystem(actor, text)` | Raw. Notification helper. |
 
 ## LifeRP.UI
@@ -485,7 +485,7 @@ complete list; payloads and rejections are defined by the owning module.
 - `zones.*` (8): draftAdd, draftDiscard, draftRemove, draftUpdate, list,
   preview, publish, setPreview.
 
-Chat commands (26): `/help`, `/ooc`, `/me`, `/character`, `/inventory`,
+Chat commands (27): `/help`, `/ooc`, `/me`, `/ano`, `/character`, `/inventory`,
 `/job`, `/police`, `/buy`, `/door`, `/access`, `/revokeaccess`,
 `/properties`, `/doorinfo`, `/arrest`, `/release`, `/heal`, `/cleanupprops`,
 plus the proximity work-panel commands `/bank`, `/pay`, `/trade`,

@@ -94,7 +94,7 @@ Enums.Define("OperationStatus", { "pending", "done", "failed" })
 
 Enums.Define("PoliceStatus", { "active", "released", "expired" })
 
-Enums.Define("ChatChannel", { "ic", "ooc", "me" })
+Enums.Define("ChatChannel", { "ic", "ooc", "me", "ano" })
 
 Enums.Define("ConfigRevisionStatus", { "active", "pending", "failed", "superseded", "orphaned", "invalid" })
 
