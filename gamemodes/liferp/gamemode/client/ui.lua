@@ -176,7 +176,7 @@ Ui.Start(function(ctx)
             elseif data.channel == Enums.ChatChannel.ME then
                 chat.AddText(CHAT_ACTION_COLOR, "* ", CHAT_NAME_COLOR, data.name, " ", CHAT_TEXT_COLOR, data.text)
             elseif data.channel == Enums.ChatChannel.ANO then
-                chat.AddText(CHAT_PREFIX_COLOR, "[ANO] ", CHAT_NAME_COLOR, "Anónimo", CHAT_PREFIX_COLOR, ": ", CHAT_TEXT_COLOR, data.text)
+                chat.AddText(CHAT_PREFIX_COLOR, "[ANO] ", CHAT_NAME_COLOR, "Anonymous", CHAT_PREFIX_COLOR, ": ", CHAT_TEXT_COLOR, data.text)
             end
         end)
 

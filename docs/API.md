@@ -397,7 +397,7 @@ default 64).
 
 | Function | Notes |
 | --- | --- |
-| `Send(actor, channel, text)` | `ic`, `ooc`, `me` or `ano`; channel enabled; IC/emotes require a character and use `chat.local_radius`; OOC and anonymous chat are global. Anonymous messages show the name Anónimo to clients; the server log records the sender. |
+| `Send(actor, channel, text)` | `ic`, `ooc`, `me` or `ano`; channel enabled; IC/emotes require a character and use `chat.local_radius`; OOC and anonymous chat are global. Anonymous messages show the name Anonymous to clients; the server log records the sender. |
 | `SendSystem(actor, text)` | Raw. Notification helper. |
 
 ## LifeRP.UI

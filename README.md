@@ -68,7 +68,7 @@ All of these are operational configuration and can be edited in-game, validated 
 | --- | --- |
 | `/help` | List commands. |
 | `/ooc <text>` | Out-of-character chat. |
-| `/ano <text>` | Global anonymous chat. Players see the name Anónimo. |
+| `/ano <text>` | Global anonymous chat. Players see the name Anonymous. |
 | `/me <action>` | Emote. |
 | `/character` | Open character selection. |
 | `/inventory` | Open inventory. |

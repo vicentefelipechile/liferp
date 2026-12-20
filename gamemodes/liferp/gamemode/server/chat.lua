@@ -21,7 +21,7 @@ local Shared = Chat.Shared
 Chat.Requires("Config", "Players", "Dimensions")
 
 local buckets = {}
-local ANONYMOUS_NAME = "Anónimo"
+local ANONYMOUS_NAME = "Anonymous"
 
 -- =========================================================================================================
 -- Helpers
