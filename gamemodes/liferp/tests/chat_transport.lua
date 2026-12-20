@@ -251,4 +251,20 @@ assert(schema.Normalize({ chat = { rate_max = 8 } }).chat.local_radius == 500)
 local defaultChannels = schema.Normalize({}).chat.enabled_channels
 assert(#defaultChannels == 4 and defaultChannels[4] == "ano")
 
+local function channelSet(list)
+    local seen = {}
+    for _, channel in ipairs(list) do seen[channel] = true end
+    return seen
+end
+
+local migrated = schema.Normalize({ chat = { enabled_channels = { "me", "ic", "ooc" } } }).chat.enabled_channels
+local migratedSet = channelSet(migrated)
+assert(#migrated == 4 and migratedSet.ic and migratedSet.ooc and migratedSet.me and migratedSet.ano)
+local roleplayOnly = schema.Normalize({ chat = { enabled_channels = { "ic", "me" } } }).chat.enabled_channels
+assert(#roleplayOnly == 2 and roleplayOnly[1] == "ic" and roleplayOnly[2] == "me")
+local icOnly = schema.Normalize({ chat = { enabled_channels = { "ic" } } }).chat.enabled_channels
+assert(#icOnly == 1 and icOnly[1] == "ic")
+local alreadyEnabled = schema.Normalize({ chat = { enabled_channels = { "ic", "ooc", "me", "ano" } } }).chat.enabled_channels
+assert(#alreadyEnabled == 4 and alreadyEnabled[4] == "ano")
+
 print("[LifeRP] Isolated chat transport checks passed.")

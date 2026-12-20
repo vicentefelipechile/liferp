@@ -15,6 +15,10 @@ local Defaults = LifeRP.Core.Extend("schema").To("defaults")
 local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
 LifeRP.ConfigSchema = Schema
 
+local OLD_FULL_CHANNELS = { ic = true, ooc = true, me = true }
+local OLD_FULL_CHANNEL_COUNT = 3
+local ANONYMOUS_CHANNEL = "ano"
+
 -- Presets and advanced controls belong to the configuration definition, not to the interface.
 local editorOptions = {
     ["general.character_slots"] = { presets = { { "One character", 1 }, { "Standard", 3 }, { "Extended", 5 } } },
@@ -272,6 +276,24 @@ local function merge(defaultValue, value)
     return result
 end
 
+local function isOldFullChannelSet(channels)
+    if type(channels) ~= "table" or #channels ~= OLD_FULL_CHANNEL_COUNT then return false end
+    local seen = {}
+    for _, channel in ipairs(channels) do
+        if not OLD_FULL_CHANNELS[channel] or seen[channel] then return false end
+        seen[channel] = true
+    end
+    return seen.ic and seen.ooc and seen.me
+end
+
+-- Stored revisions copied the previous full channel list as-is, which would leave /ano disabled.
+local function migrateEnabledChannels(payload)
+    local chat = payload.chat
+    if type(chat) ~= "table" or not isOldFullChannelSet(chat.enabled_channels) then return payload end
+    chat.enabled_channels[#chat.enabled_channels + 1] = ANONYMOUS_CHANNEL
+    return payload
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -281,7 +303,7 @@ end
 
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return merge(defaults, payload)
+    return migrateEnabledChannels(merge(defaults, payload))
 end
 
 function Schema.GetEntry(key)
