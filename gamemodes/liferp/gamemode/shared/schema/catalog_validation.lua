@@ -22,6 +22,7 @@ LifeRP.Internal.SchemaInternal = Internal
 local knownCapabilities = {
     ["police.arrest"] = true,
     ["players.heal"] = true,
+    ["heists.rob"] = true,
 }
 
 local knownJobTools = {
