@@ -4,6 +4,12 @@
 -- =========================================================================================================
 
 -- =========================================================================================================
+-- Constants
+-- =========================================================================================================
+
+HOOK_HIGH = HOOK_HIGH or -1
+
+-- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
@@ -19,6 +25,7 @@ local function loadIsolated(path, core, extra)
         CurTime = extra.CurTime,
         GESTURE_SLOT_CUSTOM = 6,
         ACT_GMOD_GESTURE_DISAGREE = 1600,
+        HOOK_HIGH = -1,
     }, { __index = _G })
     for key, value in pairs(extra) do env[key] = value end
     setfenv(chunk, env)
@@ -39,6 +46,7 @@ end
 -- =========================================================================================================
 
 local hooks = {}
+local hookPriorities = {}
 local stopFn
 local shared = {}
 local handle = { Shared = shared, Service = {} }
@@ -46,7 +54,10 @@ function handle.To() return handle end
 function handle.Category() return handle end
 function handle.Start(fn) handle._start = fn end
 function handle.Stop(fn) stopFn = fn end
-function handle.Hook(event, fn) hooks[event] = fn end
+function handle.Hook(event, fn, priority)
+    hooks[event] = fn
+    hookPriorities[event] = priority
+end
 
 local now = 0
 local holder = fakePlayer(true)
@@ -76,6 +87,7 @@ loadIsolated("server/protection/physgun_gestures.lua", core, {
 })
 handle._start()
 
+assert(hookPriorities.PhysgunPickup == HOOK_HIGH, "gesture pickup must run before default PhysgunPickup hooks")
 assert(hooks.PhysgunPickup(holder, prop) == nil, "props must stay untouched")
 assert(hooks.PhysgunPickup(holder, holder) == nil, "self pickup must stay untouched")
 assert(hooks.PhysgunPickup(holder, dead) == nil and dead.gestures == 0, "dead targets must be skipped")
