@@ -421,6 +421,8 @@ local function validateCategories(categories, payload, errors)
                 Internal.failure(errors, prefix .. ".id", "Use lowercase letters, digits, _ or -.")
             elseif seen[category.id] then
                 Internal.failure(errors, prefix .. ".id", "Duplicate category id: " .. category.id)
+            elseif category.id == "uncategorized" then
+                Internal.failure(errors, prefix .. ".id", "The id uncategorized is reserved.")
             else
                 seen[category.id] = true
             end

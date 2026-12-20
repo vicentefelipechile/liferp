@@ -66,4 +66,11 @@ end
 local mixedResult = Schema.Validate(mixed)
 assert(not mixedResult.ok, "an entity cannot be listed as a weapon")
 
+local reserved = Schema.Defaults()
+reserved.positions = payload.positions
+reserved.doors = payload.doors
+reserved.categories[1].id = "uncategorized"
+local reservedResult = Schema.Validate(reserved)
+assert(not reservedResult.ok, "the fallback category id must stay reserved")
+
 print("[LifeRP] Isolated category checks passed.")

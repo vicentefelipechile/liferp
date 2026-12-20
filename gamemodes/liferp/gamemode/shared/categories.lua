@@ -23,7 +23,7 @@ local KIND_SHOP = "shop"
 local DEFAULT_PRICE_PERCENT = 100
 local MIN_PRICE_PERCENT = 1
 local MAX_PRICE_PERCENT = 1000
-local OTHER_CATEGORY_ID = "other"
+local OTHER_CATEGORY_ID = "uncategorized"
 
 -- =========================================================================================================
 -- Helpers
