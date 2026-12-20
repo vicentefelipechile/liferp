@@ -543,37 +543,61 @@ local function payout(vaultId, raid)
         cancelRaid(vaultId, "The vault had nothing to split.")
         return
     end
-    local bags = loadBags()
     local paid = 0
+    local paidPlayers = {}
+    local unpaidPlayers = {}
+    local eligible = {}
     for _, ply in ipairs(winners) do
         local character = characterOf(ply)
         if character then
             local okSpace = inventory.CanDeliver(character.id, BAG_ITEM, 1)
             if okSpace then
-                local delivered, ids = pcall(inventory.DeliverPurchase, character.id, BAG_ITEM, 1)
-                local instanceId = delivered and type(ids) == "table" and ids[1] or nil
-                if instanceId then
-                    bags[instanceId] = { amount = share, vaultId = vaultId, characterId = character.id }
-                    paid = paid + share
-                    Core.Notify(ply, "You received a dirty money bag.", "success")
-                else
-                    Core.Notify(ply, "Could not give the dirty money bag.", "error")
-                end
+                eligible[#eligible + 1] = { ply = ply, characterId = character.id }
             else
-                Core.Notify(ply, "No space for the dirty money bag.", "error")
+                unpaidPlayers[#unpaidPlayers + 1] = ply
             end
         end
     end
-    saveBags(bags)
+    local payoutOk, payoutError = pcall(function()
+        Shared.Storage.Transaction(function()
+            local bags = loadBags()
+            for _, entry in ipairs(eligible) do
+                local ids = inventory.DeliverPurchase(entry.characterId, BAG_ITEM, 1)
+                local instanceId = type(ids) == "table" and ids[1] or nil
+                if not instanceId then
+                    error(U.Thrown("delivery_failed", "Could not give the dirty money bag."), 0)
+                end
+                bags[instanceId] = { amount = share, vaultId = vaultId, characterId = entry.characterId }
+                paid = paid + share
+                paidPlayers[#paidPlayers + 1] = entry.ply
+            end
+            saveBags(bags)
+            local map = game.GetMap()
+            local sites = loadSites(map)
+            local vault = sites.vaults[vaultId]
+            if type(vault) == "table" then
+                vault.cash = math.max(0, (tonumber(raid.cash) or 0) - paid)
+                vault.updatedAt = now()
+                sites.vaults[vaultId] = vault
+                saveSites(map, sites)
+            end
+        end)
+    end)
+    if not payoutOk then
+        Core.Diagnostics.Report("Heists", "payout_failed", tostring(payoutError))
+        for _, ply in ipairs(winners) do
+            if IsValid(ply) then Core.Notify(ply, "The vault payout failed. Stay nearby.", "error") end
+        end
+        return
+    end
     local map = game.GetMap()
-    local sites = loadSites(map)
-    local vault = sites.vaults[vaultId]
-    if type(vault) == "table" then
-        vault.cash = math.max(0, (tonumber(raid.cash) or 0) - paid)
-        vault.updatedAt = now()
-        sites.vaults[vaultId] = vault
-        saveSites(map, sites)
-        syncVaultCash(vault)
+    local vault = loadSites(map).vaults[vaultId]
+    if type(vault) == "table" then syncVaultCash(vault) end
+    for _, ply in ipairs(paidPlayers) do
+        if IsValid(ply) then Core.Notify(ply, "You received a dirty money bag.", "success") end
+    end
+    for _, ply in ipairs(unpaidPlayers) do
+        if IsValid(ply) then Core.Notify(ply, "No space for the dirty money bag.", "error") end
     end
     Shared.raids[vaultId] = nil
     local ent = vaultEntity(vaultId)
@@ -583,7 +607,14 @@ local function payout(vaultId, raid)
 end
 
 local function tickRaids()
-    if not enabled() then return end
+    if not enabled() then
+        local active = {}
+        for vaultId in pairs(Shared.raids) do active[#active + 1] = vaultId end
+        for _, vaultId in ipairs(active) do
+            cancelRaid(vaultId, "Heists were disabled.")
+        end
+        return
+    end
     refreshVaultCash(game.GetMap())
     for vaultId, raid in pairs(Shared.raids) do
         for ply, member in pairs(raid.members) do

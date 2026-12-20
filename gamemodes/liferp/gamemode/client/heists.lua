@@ -98,6 +98,11 @@ end
 local function applyState(data)
     if type(data) ~= "table" then return end
     Shared.state = data
+    local holding = false
+    for _, raid in ipairs(data.raids or {}) do
+        if raid.phase == "hold" then holding = true break end
+    end
+    if not holding then Shared.alert = nil end
 end
 
 -- =========================================================================================================
@@ -166,12 +171,14 @@ Heists.Start(function()
 
     Heists.Hook("HUDPaint", function()
         if not isPolice() then return end
-        local alert = Shared.alert
         local active
         for _, raid in ipairs(Shared.state.raids or {}) do
             if raid.phase == "hold" then active = raid break end
         end
-        if not active and not alert then return end
+        if not active then
+            Shared.alert = nil
+            return
+        end
         local text = "BANK HEIST IN PROGRESS"
         draw.SimpleText(text, "DermaLarge", ScrW() / 2, 48, Color(255, 230, 230), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
         local wanted = Shared.state.wanted or {}
