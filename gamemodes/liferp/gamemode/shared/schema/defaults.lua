@@ -47,6 +47,10 @@ local editorOptions = {
     ["chat.rate_max"] = { presets = { { "Strict", 3 }, { "Standard", 6 }, { "Relaxed", 12 } } },
     ["chat.max_length"] = { presets = { { "Short", 100 }, { "Standard", 200 }, { "Long", 400 } } },
     ["chat.local_radius"] = { control = "slider", presets = { { "Quiet", 250 }, { "Standard", 500 }, { "Loud", 800 } } },
+    ["heists.join_seconds"] = { presets = { { "Short", 15 }, { "Standard", 30 }, { "Long", 60 } } },
+    ["heists.duration_seconds"] = { presets = { { "Short", 180 }, { "Standard", 300 }, { "Long", 480 } } },
+    ["heists.min_police"] = { presets = { { "None", 0 }, { "Standard", 3 }, { "Heavy", 4 } } },
+    ["heists.radius"] = { control = "slider", presets = { { "Tight", 250 }, { "Standard", 400 }, { "Wide", 700 } } },
     ["chat.enabled_channels"] = { presets = {
         { "All channels", { "ic", "ooc", "me" } }, { "Roleplay only", { "ic", "me" } }, { "In character only", { "ic" } },
     } },
@@ -143,6 +147,23 @@ local defaults = {
         local_radius = 500,
         enabled_channels = { "ic", "ooc", "me" },
     },
+    heists = {
+        enabled = true,
+        join_seconds = 30,
+        duration_seconds = 300,
+        min_police = 3,
+        radius = 400,
+        vault_start = 5000,
+        vault_min = 1000,
+        vault_max = 50000,
+        recharge_amount = 250,
+        recharge_interval = 60,
+        wash_percent = 100,
+        halo_seconds = 45,
+        wanted_seconds = 600,
+        vault_model = "models/props/cs_assault/MoneyPallet.mdl",
+        washer_model = "models/Humans/Group03/male_04.mdl",
+    },
     jobs = {
         {
             id = "citizen", name = "Citizen", description = "A regular resident.",
@@ -159,6 +180,10 @@ local defaults = {
         {
             id = "trader", name = "Trader", description = "Works the local economy.",
             salary = 50, max = 3, color = { 120, 200, 120 }, capabilities = {}, sort = 50,
+        },
+        {
+            id = "criminal", name = "Criminal", description = "Takes part in bank heists.",
+            salary = 35, max = 6, color = { 90, 90, 90 }, capabilities = { "heists.rob" }, sort = 40,
         },
     },
     items = {
@@ -213,6 +238,14 @@ local defaults = {
             weapon_class = "", adapter = "",
             usable = "none", use_health = 0, sell_price = 750, sellable = true, enabled = true, sort = 70,
             container_cols = 8, container_rows = 6,
+        },
+        {
+            id = "dirty_money_bag", name = "Dirty Money Bag", category = "Gear",
+            description = "Stolen cash from a bank heist. Wash it with a cleaner to receive the money.",
+            model = "models/props_c17/BriefCase001a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "",
+            usable = "none", use_health = 0, sell_price = 0, sellable = false, enabled = true, sort = 80,
         },
     },
     offers = {

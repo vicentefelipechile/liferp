@@ -222,6 +222,67 @@ entry("properties.rental_duration", "Properties", "Rental term seconds", "int", 
     description = "Duration in seconds of one prepaid rental term. Expiry never creates debt.",
 })
 
+entry("heists.enabled", "Heists", "Heists enabled", "bool", {
+    default = true, public = true,
+    description = "Enable bank vaults, washers and heist raids.",
+})
+entry("heists.join_seconds", "Heists", "Join window", "int", {
+    default = 30, min = 5, max = 180, public = true,
+    description = "Seconds other criminals can join after a heist starts.",
+})
+entry("heists.duration_seconds", "Heists", "Heist duration", "int", {
+    default = 300, min = 30, max = 1800, public = true,
+    description = "Seconds the crew must hold the vault after the join window.",
+})
+entry("heists.min_police", "Heists", "Minimum police", "int", {
+    default = 3, min = 0, max = 32, public = true,
+    description = "Police jobs that must be online before a heist can begin.",
+})
+entry("heists.radius", "Heists", "Heist radius", "int", {
+    default = 400, min = 80, max = 2000, public = true,
+    description = "Distance from the vault that participants must stay inside.",
+})
+entry("heists.vault_start", "Heists", "Starting vault cash", "int", {
+    default = 5000, min = 0, max = 100000000,
+    description = "Cash placed in a newly spawned vault.",
+})
+entry("heists.vault_min", "Heists", "Minimum cash to rob", "int", {
+    default = 1000, min = 0, max = 100000000, public = true,
+    description = "A vault cannot be robbed until it holds at least this much.",
+})
+entry("heists.vault_max", "Heists", "Vault cash cap", "int", {
+    default = 50000, min = 1, max = 100000000, public = true,
+    description = "Maximum cash a vault can accumulate.",
+})
+entry("heists.recharge_amount", "Heists", "Recharge amount", "int", {
+    default = 250, min = 0, max = 10000000,
+    description = "Cash added to each idle vault on every recharge tick.",
+})
+entry("heists.recharge_interval", "Heists", "Recharge interval", "int", {
+    default = 60, min = 5, max = 3600,
+    description = "Seconds between vault recharge ticks.",
+})
+entry("heists.wash_percent", "Heists", "Wash payout percent", "int", {
+    default = 100, min = 1, max = 100, public = true,
+    description = "Percent of dirty cash paid when a bag is washed.",
+})
+entry("heists.halo_seconds", "Heists", "Police halo duration", "int", {
+    default = 45, min = 5, max = 300, public = true,
+    description = "Seconds police see the vault halo after a heist starts.",
+})
+entry("heists.wanted_seconds", "Heists", "Robbery mark duration", "int", {
+    default = 600, min = 30, max = 3600, public = true,
+    description = "Seconds a non-crew player stays marked after taking a dirty bag.",
+})
+entry("heists.vault_model", "Heists", "Vault model", "string", {
+    default = "models/props/cs_assault/MoneyPallet.mdl", min = 5, max = 256, public = true,
+    description = "World model used for bank vault piles.",
+})
+entry("heists.washer_model", "Heists", "Washer model", "string", {
+    default = "models/Humans/Group03/male_04.mdl", min = 5, max = 256, public = true,
+    description = "World model used for money washers.",
+})
+
 entry("police.enabled", "Police", "Police enabled", "bool", {
     default = true, public = true,
     description = "Enable arrests, releases and confiscation.",
