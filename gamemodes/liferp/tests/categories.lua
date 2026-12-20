@@ -22,6 +22,12 @@ assert(Shared.Get("weapons") and Shared.Get("weapons").weapons[1] == "pistol", "
 for _, entityId in ipairs(items.entities or {}) do
     assert(entityId ~= "dirty_money_bag", "the dirty money bag must stay out of the shop items category")
 end
+local defaults = Schema.Defaults()
+for _, item in ipairs(defaults.items) do
+    if item.id == "dirty_money_bag" or item.id == "pocket" then
+        assert(item.purchasable == false, item.id .. " must not be purchasable")
+    end
+end
 
 local vip = {
     id = "vip_weapons", name = "VIP Weapons", enabled = true,
@@ -83,6 +89,6 @@ bagOffer.offers[#bagOffer.offers + 1] = {
     id = "offer_dirty_bag", item_id = "dirty_money_bag", price = 1, quantity = 1, enabled = true, sort = 90,
 }
 local bagResult = Schema.Validate(bagOffer)
-assert(not bagResult.ok, "the dirty money bag must not be offered in the shop")
+assert(not bagResult.ok, "an item marked not purchasable must not be offered in the shop")
 
 print("[LifeRP] Isolated category checks passed.")

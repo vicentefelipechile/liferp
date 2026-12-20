@@ -62,6 +62,7 @@ Shared.ITEM_FIELDS = {
     { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" } } },
     { "use_health", "Health restored", "number" },
     { "sellable", "Allow selling", "bool" },
+    { "purchasable", "Allow buying in the shop", "bool" },
     { "sell_price", "Sale value", "number" },
     { "enabled", "Available", "bool" },
     { "sort", "Display order", "number" },

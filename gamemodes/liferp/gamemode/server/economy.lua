@@ -414,8 +414,8 @@ local function purchase(actor, offerId, requestId, categoryId)
         if isRestricted(item.id) then
             throw("restricted_goods", "Restricted merchandise is rejected by common commerce.")
         end
-        if item.id == "dirty_money_bag" then
-            throw("not_for_sale", "The dirty money bag is not sold in the shop.")
+        if item.purchasable == false then
+            throw("not_for_sale", "That item is not sold in the shop.")
         end
 
         local price = U.ToInt(offer.price, 0, 1000000000)

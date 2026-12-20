@@ -196,35 +196,35 @@ local defaults = {
             model = "models/props_junk/garbage_takeoutcarton001a.mdl",
             width = 1, height = 1, stackable = true, max_stack = 5,
             weapon_class = "", adapter = "", usable = "heal", use_health = 10,
-            sell_price = 8, sellable = true, enabled = true, sort = 10,
+            sell_price = 8, sellable = true, purchasable = true, enabled = true, sort = 10,
         },
         {
             id = "water", name = "Water Bottle", category = "Food", description = "Cold water.",
             model = "models/props_junk/garbage_plasticbottle001a.mdl",
             width = 1, height = 1, stackable = true, max_stack = 5,
             weapon_class = "", adapter = "", usable = "heal", use_health = 5,
-            sell_price = 5, sellable = true, enabled = true, sort = 20,
+            sell_price = 5, sellable = true, purchasable = true, enabled = true, sort = 20,
         },
         {
             id = "medkit", name = "Medkit", category = "Medical", description = "Restores health.",
             model = "models/items/healthkit.mdl",
             width = 2, height = 2, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "", usable = "heal", use_health = 40,
-            sell_price = 60, sellable = true, enabled = true, sort = 30,
+            sell_price = 60, sellable = true, purchasable = true, enabled = true, sort = 30,
         },
         {
             id = "pistol", name = "Pistol", category = "Weapons", description = "A licensed sidearm.",
             model = "models/weapons/w_pistol.mdl",
             width = 2, height = 1, stackable = false, max_stack = 1,
             weapon_class = "weapon_pistol", adapter = "swep",
-            usable = "none", use_health = 0, sell_price = 400, sellable = true, enabled = true, sort = 40,
+            usable = "none", use_health = 0, sell_price = 400, sellable = true, purchasable = true, enabled = true, sort = 40,
         },
         {
             id = "crowbar", name = "Crowbar", category = "Weapons", description = "A useful tool.",
             model = "models/weapons/w_crowbar.mdl",
             width = 2, height = 1, stackable = false, max_stack = 1,
             weapon_class = "weapon_crowbar", adapter = "swep",
-            usable = "none", use_health = 0, sell_price = 150, sellable = true, enabled = true, sort = 50,
+            usable = "none", use_health = 0, sell_price = 150, sellable = true, purchasable = true, enabled = true, sort = 50,
         },
         {
             id = "pocket", name = "Pocket", category = "Gear",
@@ -232,7 +232,7 @@ local defaults = {
             model = "models/props_c17/briefcase001a.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
             weapon_class = "liferp_pocket", adapter = "swep",
-            usable = "none", use_health = 0, sell_price = 0, sellable = false, enabled = true, sort = 60,
+            usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = false, enabled = true, sort = 60,
         },
         {
             id = "backpack", name = "Backpack", category = "Gear",
@@ -240,7 +240,7 @@ local defaults = {
             model = "models/props_c17/suitcase001a.mdl",
             width = 2, height = 2, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",
-            usable = "none", use_health = 0, sell_price = 750, sellable = true, enabled = true, sort = 70,
+            usable = "none", use_health = 0, sell_price = 750, sellable = true, purchasable = true, enabled = true, sort = 70,
             container_cols = 8, container_rows = 6,
         },
         {
@@ -249,7 +249,7 @@ local defaults = {
             model = "models/props_c17/BriefCase001a.mdl",
             width = 2, height = 2, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",
-            usable = "none", use_health = 0, sell_price = 0, sellable = false, enabled = true, sort = 80,
+            usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = false, enabled = true, sort = 80,
         },
     },
     offers = {
@@ -364,9 +364,18 @@ local function migrateCategoryMembers(payload)
     return payload
 end
 
+local function migrateItemShopFlags(payload)
+    for _, item in ipairs(payload.items or {}) do
+        if type(item) == "table" and item.purchasable == nil then
+            item.purchasable = item.sellable ~= false
+        end
+    end
+    return payload
+end
+
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))
+    return migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))
 end
 
 function Schema.GetEntry(key)

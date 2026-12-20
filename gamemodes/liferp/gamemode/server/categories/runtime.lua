@@ -24,7 +24,6 @@ Runtime.Requires("Storage", "Config", "Players", "Inventory")
 local PLAYTIME_TICK_SECONDS = 60
 local PLAYTIME_META_PREFIX = "playtime:"
 local POCKET_DEFINITION = "pocket"
-local HEIST_BAG_DEFINITION = "dirty_money_bag"
 local DEFAULT_RANK = "user"
 
 Shared.playtimeSessions = Shared.playtimeSessions or {}
@@ -135,7 +134,7 @@ local function shopCatalog(ply)
         local rows = {}
         for _, itemId in ipairs(category.members) do
             local item = items[itemId]
-            if item and item.enabled ~= false and itemId ~= HEIST_BAG_DEFINITION then
+            if item and item.enabled ~= false and item.purchasable ~= false then
                 for _, offer in ipairs(offersForItem(itemId)) do
                     local resolved = Shared.ResolveOffer(itemId, category.id, offer.price, context)
                     if resolved then
@@ -167,8 +166,8 @@ local function shopCatalog(ply)
     local other = {}
     for _, offer in ipairs(LifeRP.Config.Get("offers") or {}) do
         local item = items[offer.item_id]
-        if offer.enabled ~= false and item and item.enabled ~= false and not listed[item.id]
-            and item.id ~= HEIST_BAG_DEFINITION then
+        if offer.enabled ~= false and item and item.enabled ~= false and item.purchasable ~= false
+            and not listed[item.id] then
             other[#other + 1] = {
                 offerId = offer.id,
                 itemId = item.id,
@@ -235,9 +234,9 @@ local function orphanedItems()
     local orphans = {}
     for _, row in ipairs(rows or {}) do
         local definitionId = row.definition_id
+        local definition = names[definitionId]
         if type(definitionId) == "string" and definitionId ~= "" and not listed[definitionId]
-            and definitionId ~= HEIST_BAG_DEFINITION then
-            local definition = names[definitionId]
+            and not (definition and definition.purchasable == false) then
             orphans[#orphans + 1] = {
                 id = definitionId,
                 name = definition and definition.name or definitionId,
@@ -256,11 +255,9 @@ local function purgeOrphan(actor, definitionId)
     if type(definitionId) ~= "string" or definitionId == "" then
         return U.Err("invalid_item", "Choose an item to remove.")
     end
-    if definitionId == POCKET_DEFINITION then
-        return U.Err("protected_item", "The pocket tool cannot be removed from inventories.")
-    end
-    if definitionId == HEIST_BAG_DEFINITION then
-        return U.Err("protected_item", "The dirty money bag belongs to bank heists and cannot be sold or purged here.")
+    local definition = itemIndex()[definitionId]
+    if definitionId == POCKET_DEFINITION or (definition and definition.purchasable == false) then
+        return U.Err("protected_item", "That item cannot be removed from inventories through category cleanup.")
     end
     if listedItemIds()[definitionId] then
         return U.Err("still_categorized", "That item still belongs to a category.")

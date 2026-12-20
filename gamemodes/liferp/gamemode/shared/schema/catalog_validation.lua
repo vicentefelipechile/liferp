@@ -219,6 +219,9 @@ local function validateItems(items, errors, options)
             if item.sellable ~= nil and type(item.sellable) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".sellable", "Sellable must be true or false.")
             end
+            if item.purchasable ~= nil and type(item.purchasable) ~= "boolean" then
+                Internal.failure(errors, prefix .. ".purchasable", "Purchasable must be true or false.")
+            end
             if item.enabled ~= nil and type(item.enabled) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
             end
@@ -274,8 +277,8 @@ local function validateOffers(offers, items, errors)
             if offer.enabled ~= false and item and item.enabled == false then
                 Internal.failure(errors, prefix .. ".item_id", "An enabled offer cannot reference a disabled item.")
             end
-            if offer.item_id == "dirty_money_bag" then
-                Internal.failure(errors, prefix .. ".item_id", "The dirty money bag is not sold in the shop.")
+            if offer.enabled ~= false and item and item.purchasable == false then
+                Internal.failure(errors, prefix .. ".item_id", "An enabled offer cannot reference an item that is not for sale.")
             end
         end
     end
