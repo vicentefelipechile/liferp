@@ -103,11 +103,14 @@ local function jobIndex()
     return index
 end
 
-local function offerForItem(itemId)
+local function offersForItem(itemId)
+    local matches = {}
     for _, offer in ipairs(LifeRP.Config.Get("offers") or {}) do
-        if offer.item_id == itemId and offer.enabled ~= false then return offer end
+        if offer.item_id == itemId and offer.enabled ~= false then
+            matches[#matches + 1] = offer
+        end
     end
-    return nil
+    return matches
 end
 
 local function listedItemIds()
@@ -131,21 +134,22 @@ local function shopCatalog(ply)
         local rows = {}
         for _, itemId in ipairs(category.members) do
             local item = items[itemId]
-            local offer = offerForItem(itemId)
-            if item and item.enabled ~= false and offer then
-                local resolved = Shared.ResolveOffer(itemId, category.id, offer.price, context)
-                if resolved then
-                    rows[#rows + 1] = {
-                        offerId = offer.id,
-                        itemId = item.id,
-                        name = item.name,
-                        description = item.description,
-                        model = item.model,
-                        categoryId = category.id,
-                        categoryName = category.name,
-                        price = resolved.price,
-                        quantity = offer.quantity or 1,
-                    }
+            if item and item.enabled ~= false then
+                for _, offer in ipairs(offersForItem(itemId)) do
+                    local resolved = Shared.ResolveOffer(itemId, category.id, offer.price, context)
+                    if resolved then
+                        rows[#rows + 1] = {
+                            offerId = offer.id,
+                            itemId = item.id,
+                            name = item.name,
+                            description = item.description,
+                            model = item.model,
+                            categoryId = category.id,
+                            categoryName = category.name,
+                            price = resolved.price,
+                            quantity = offer.quantity or 1,
+                        }
+                    end
                 end
             end
         end

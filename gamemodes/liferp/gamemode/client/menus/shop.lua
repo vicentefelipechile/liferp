@@ -104,10 +104,14 @@ local function buildShop(scroll)
                 rows[#rows + 1] = {
                     panel = row,
                     groupId = group.id,
-                    text = string.lower((item.name or "") .. " " .. (group.name or "")),
+                    text = string.lower((item.name or "") .. " " .. (group.name or "") .. " x" .. tostring(item.quantity or 1)),
                 }
                 UI.ModelIcon(row, item.model, 10, 10, 64)
-                local name = UI.Label(row, UI.FitText(item.name, "LifeRP.Subtitle", width - 236), "LifeRP.Subtitle", UI.Theme.text)
+                local title = item.name or item.itemId
+                if (tonumber(item.quantity) or 1) > 1 then
+                    title = string.format("%s x%s", title, tostring(item.quantity))
+                end
+                local name = UI.Label(row, UI.FitText(title, "LifeRP.Subtitle", width - 236), "LifeRP.Subtitle", UI.Theme.text)
                 name:SetPos(84, 6)
                 name:SetSize(width - 236, 24)
                 local details = UI.Label(row, string.format("%s\n%s", group.name or "Item", item.description or ""),
