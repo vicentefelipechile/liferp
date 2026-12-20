@@ -68,6 +68,7 @@ lua.execute((GAMEMODE / "tests" / "chat_transport.lua").read_text(encoding="utf-
 lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / "grid.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "grid_capacity.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "dimensions.lua").read_text(encoding="utf-8"))
+lua.execute((GAMEMODE / "tests" / "physgun_gestures.lua").read_text(encoding="utf-8"))
 
 schema_lua = LuaRuntime(unpack_returned_tuples=True)
 schema_lua.execute("""
@@ -102,4 +103,4 @@ schema_order = ("entries.lua", "defaults.lua", "validation.lua", "catalog_valida
 for name in schema_order:
     schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "schema" / name).read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "job_templates.lua").read_text(encoding="utf-8"))
-print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension and job template checks.")
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, physgun gesture and job template checks.")
