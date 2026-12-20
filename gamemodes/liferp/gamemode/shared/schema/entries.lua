@@ -369,6 +369,10 @@ entry("offers", "Offers", "Shop offers", "offers", {
     public = true, apply = "next purchase",
     description = "Purchasable offers. Prices are revalidated on every purchase.",
 })
+entry("categories", "Categories", "Category definitions", "categories", {
+    public = false, apply = "immediate",
+    description = "Permission and grouping layer for items, jobs and entities. Hidden categories are omitted from player lists.",
+})
 entry("doors.overrides", "Map", "Door price overrides", "doors", {
     apply = "next purchase",
     description = "Per-map, per-door price overrides keyed by the door's stable entity key.",

@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / shared/schema/catalog_validation.lua
--- Catalog validation: jobs, items, offers, doors and map positions.
+-- Catalog validation: jobs, items, offers, categories, doors and map positions.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -368,9 +368,119 @@ local function validatePositions(positions, errors)
     end
 end
 
+local function validateIdList(values, field, allowed, label, errors, prefix, allowUnknown)
+    if values == nil then return end
+    if type(values) ~= "table" then
+        Internal.failure(errors, prefix .. "." .. field, label .. " must be a list.")
+        return
+    end
+    if #values > 64 then
+        Internal.failure(errors, prefix .. "." .. field, "Too many " .. field .. " entries (maximum 64).")
+    end
+    local seen = {}
+    for _, value in ipairs(values) do
+        if type(value) ~= "string" or value == "" or #value > 64 then
+            Internal.failure(errors, prefix .. "." .. field, label .. " entries must be non-empty text.")
+        elseif seen[value] then
+            Internal.failure(errors, prefix .. "." .. field, "Duplicate " .. field .. " entry: " .. value)
+        elseif allowed and not allowed[value] and not allowUnknown then
+            Internal.failure(errors, prefix .. "." .. field, "Unknown " .. label .. ": " .. value)
+        else
+            seen[value] = true
+        end
+    end
+end
+
+local function validateCategories(categories, payload, errors)
+    if categories == nil then return end
+    if type(categories) ~= "table" then Internal.failure(errors, "categories", "Categories must be a list.") return end
+    if #categories > 64 then Internal.failure(errors, "categories", "Too many categories (maximum 64).") end
+    local itemSet, jobSet = {}, {}
+    for _, item in ipairs((payload and type(payload.items) == "table") and payload.items or {}) do
+        if type(item) == "table" and type(item.id) == "string" then itemSet[item.id] = true end
+    end
+    for _, job in ipairs((payload and type(payload.jobs) == "table") and payload.jobs or {}) do
+        if type(job) == "table" and type(job.id) == "string" then jobSet[job.id] = true end
+    end
+    local seen = {}
+    local defaultJob = payload and payload.general and payload.general.default_job
+    local defaultVisible = defaultJob == nil
+    for index, category in ipairs(categories) do
+        local prefix = "categories[" .. index .. "]"
+        if type(category) ~= "table" then
+            Internal.failure(errors, prefix, "Category must be a table.")
+        else
+            if type(category.id) ~= "string" or not category.id:match("^[a-z][a-z0-9_%-]*$") then
+                Internal.failure(errors, prefix .. ".id", "Use lowercase letters, digits, _ or -.")
+            elseif seen[category.id] then
+                Internal.failure(errors, prefix .. ".id", "Duplicate category id: " .. category.id)
+            else
+                seen[category.id] = true
+            end
+            if type(category.name) ~= "string" or #U.Trim(category.name) < 1 or #category.name > 48 then
+                Internal.failure(errors, prefix .. ".name", "Name must be 1-48 characters.")
+            end
+            if type(category.color) ~= "table" or not U.IsInteger(category.color[1]) or not U.IsInteger(category.color[2])
+                or not U.IsInteger(category.color[3]) then
+                Internal.failure(errors, prefix .. ".color", "Color must be three integers.")
+            else
+                for channel = 1, 3 do
+                    if category.color[channel] < 0 or category.color[channel] > 255 then
+                        Internal.failure(errors, prefix .. ".color", "Color channels must be 0-255.")
+                        break
+                    end
+                end
+            end
+            if category.enabled ~= nil and type(category.enabled) ~= "boolean" then
+                Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
+            end
+            if category.sort ~= nil and (not U.IsInteger(category.sort) or category.sort < 0 or category.sort > 100000) then
+                Internal.failure(errors, prefix .. ".sort", "Sort must be a non-negative integer.")
+            end
+            if category.min_playtime_minutes ~= nil and (not U.IsInteger(category.min_playtime_minutes)
+                or category.min_playtime_minutes < 0 or category.min_playtime_minutes > 525600) then
+                Internal.failure(errors, prefix .. ".min_playtime_minutes", "Minimum playtime must be 0-525600 minutes.")
+            end
+            if category.price_percent ~= nil and (not U.IsInteger(category.price_percent)
+                or category.price_percent < 1 or category.price_percent > 1000) then
+                Internal.failure(errors, prefix .. ".price_percent", "Price percent must be 1-1000.")
+            end
+            validateIdList(category.jobs, "jobs", jobSet, "job", errors, prefix, false)
+            validateIdList(category.ranks, "ranks", nil, "rank", errors, prefix, true)
+            validateIdList(category.items, "items", itemSet, "item", errors, prefix, false)
+            validateIdList(category.member_jobs, "member_jobs", jobSet, "job", errors, prefix, false)
+            validateIdList(category.entities, "entities", nil, "entity", errors, prefix, true)
+            if defaultJob and category.enabled ~= false then
+                local members = category.member_jobs or {}
+                local listed = false
+                for _, jobId in ipairs(members) do if jobId == defaultJob then listed = true break end end
+                if listed then
+                    local jobs = category.jobs or {}
+                    local ranks = category.ranks or {}
+                    local playtime = tonumber(category.min_playtime_minutes) or 0
+                    if #jobs == 0 and #ranks == 0 and playtime == 0 then defaultVisible = true end
+                end
+            end
+        end
+    end
+    if defaultJob then
+        local listedAnywhere = false
+        for _, category in ipairs(categories) do
+            for _, jobId in ipairs(category.member_jobs or {}) do
+                if jobId == defaultJob then listedAnywhere = true break end
+            end
+            if listedAnywhere then break end
+        end
+        if listedAnywhere and not defaultVisible then
+            Internal.failure(errors, "general.default_job", "The default job must stay available in an unrestricted category.")
+        end
+    end
+end
+
 Internal.validateJobs = validateJobs
 Internal.validateItems = validateItems
 Internal.validateOffers = validateOffers
+Internal.validateCategories = validateCategories
 Internal.validateDoors = validateDoors
 Internal.validatePositions = validatePositions
 

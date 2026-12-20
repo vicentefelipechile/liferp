@@ -74,6 +74,20 @@ Shared.OFFER_FIELDS = {
     { "enabled", "Available in the shop", "bool" },
     { "sort", "Display order", "number" },
 }
+Shared.CATEGORY_FIELDS = {
+    { "id", "Stable identifier", "id" },
+    { "name", "Name", "string" },
+    { "color", "Category color", "color" },
+    { "enabled", "Enabled / offered", "bool" },
+    { "sort", "Display order", "number" },
+    { "price_percent", "Price percent (100 = full price)", "number" },
+    { "min_playtime_minutes", "Minimum playtime (minutes)", "number" },
+    { "jobs", "Allowed jobs (empty = everyone)", "list", "jobs" },
+    { "ranks", "Allowed ranks (empty = everyone)", "list", "ranks" },
+    { "items", "Items in this category", "list", "items" },
+    { "member_jobs", "Jobs in this category", "list", "jobs" },
+    { "entities", "Entities in this category", "list", "entities" },
+}
 Shared.DOOR_FIELDS = {
     { "map", "Map", "id" }, { "key", "Door identifier", "id" }, { "price", "Purchase price", "number" },
 }

@@ -76,6 +76,10 @@ local function addInput(content, field, value, y, existing, payload)
             end
             table.sort(keys)
             for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
+        elseif source == "jobs" then
+            for _, job in ipairs(payload.jobs or {}) do choices[#choices + 1] = { job.id, job.name or job.id } end
+        elseif source == "ranks" or source == "entities" then
+            choices = nil
         elseif source == "accesses" then
             local seen, keys = {}, {}
             for _, overrides in pairs((payload.doors and payload.doors.overrides) or {}) do

@@ -82,6 +82,7 @@ local function buildSettings(sheet)
     for _, definition in ipairs(Schema.entries) do
         if definition.type ~= "jobs" and definition.type ~= "items" and definition.type ~= "offers"
             and definition.type ~= "doors" and definition.type ~= "positions"
+            and definition.type ~= "categories"
             and definition.key ~= "inventory.pocketable_entities" then
             if not categories[definition.category] then
                 categories[definition.category] = {}

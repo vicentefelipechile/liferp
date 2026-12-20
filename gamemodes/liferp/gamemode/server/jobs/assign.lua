@@ -90,6 +90,12 @@ local function assign(actor, targetPly, jobId)
     local job = Shared.jobById(jobId)
     if not job then return U.Err("job_not_found", "That job does not exist.") end
     if job.enabled == false then return U.Err("job_disabled", "That job is not currently offered.") end
+    if actor == targetPly then
+        local categories = Core.Service("categories")
+        if categories and categories.CanTakeJob and not categories.CanTakeJob(targetPly, job.id) then
+            return U.Err("job_hidden", "That job is not available.")
+        end
+    end
     if character.jobId == job.id then
         return U.Ok({ jobId = job.id, name = job.name, unchanged = true })
     end

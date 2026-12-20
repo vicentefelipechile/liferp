@@ -1,0 +1,51 @@
+-- =========================================================================================================
+-- LifeRP / tests/categories.lua
+-- Isolated category access, visibility and price checks (no GMod engine).
+-- =========================================================================================================
+
+local Shared = LifeRP.Core.Extend("categories").Shared
+local Schema = LifeRP.ConfigSchema
+
+LifeRP.Config = {
+    Get = function(key)
+        if key == "categories" then return Schema.Defaults().categories end
+        return nil
+    end,
+}
+
+local food = Shared.Get("food")
+assert(food and food.id == "food", "default food category must exist")
+assert(Shared.CanAccess(food, { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "open category must be visible")
+
+local vip = {
+    id = "vip_weapons", name = "VIP Weapons", enabled = true,
+    jobs = {}, ranks = { "vip" }, min_playtime_minutes = 0, price_percent = 80,
+    items = { "pistol" }, member_jobs = {}, entities = {},
+}
+assert(not Shared.CanAccess(vip, { jobId = "citizen", rank = "user", playtimeMinutes = 10 }), "missing rank must hide the category")
+assert(Shared.CanAccess(vip, { jobId = "citizen", rank = "vip", playtimeMinutes = 10 }), "matching rank must show the category")
+
+local policeOnly = {
+    id = "police_gear", name = "Police Gear", enabled = true,
+    jobs = { "police" }, ranks = {}, min_playtime_minutes = 30, price_percent = 100,
+    items = { "pistol" }, member_jobs = { "police" }, entities = {},
+}
+assert(not Shared.CanAccess(policeOnly, { jobId = "citizen", rank = "user", playtimeMinutes = 90 }), "wrong job must hide the category")
+assert(not Shared.CanAccess(policeOnly, { jobId = "police", rank = "user", playtimeMinutes = 10 }), "short playtime must hide the category")
+assert(Shared.CanAccess(policeOnly, { jobId = "police", rank = "user", playtimeMinutes = 30 }), "job and playtime must show the category")
+
+assert(Shared.ResolvePrice(100000, vip) == 80000, "VIP category must apply the 20 percent discount")
+assert(Shared.IsVisible("item", "pistol", { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "default pistol must stay visible")
+assert(Shared.IsVisible("job", "citizen", { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "default citizen job must stay visible")
+
+local payload = Schema.Defaults()
+payload.positions = { maps = { rp_chile = { spawn = { pos = { x = 0, y = 0, z = 0 }, ang = { p = 0, y = 0, r = 0 } } } } }
+payload.doors = { overrides = {} }
+local valid = Schema.Validate(payload)
+assert(valid.ok, "default categories must validate: " .. tostring(valid.errors and valid.errors[1] and valid.errors[1].message))
+
+payload.categories[1].items = { "missing_item" }
+local invalid = Schema.Validate(payload)
+assert(not invalid.ok, "unknown category item must be rejected")
+
+print("[LifeRP] Isolated category checks passed.")

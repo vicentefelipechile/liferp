@@ -260,6 +260,48 @@ local defaults = {
         { id = "offer_crowbar", item_id = "crowbar", price = 200, quantity = 1, enabled = true, sort = 50 },
         { id = "offer_backpack", item_id = "backpack", price = 1500, quantity = 1, enabled = true, sort = 60 },
     },
+    categories = {
+        {
+            id = "food", name = "Food", color = { 180, 160, 80 }, enabled = true, sort = 10,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = { "bread", "water" }, member_jobs = {}, entities = {},
+        },
+        {
+            id = "medical", name = "Medical", color = { 200, 80, 80 }, enabled = true, sort = 20,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = { "medkit" }, member_jobs = {}, entities = {},
+        },
+        {
+            id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 30,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = { "pistol", "crowbar" }, member_jobs = {}, entities = {},
+        },
+        {
+            id = "gear", name = "Gear", color = { 110, 140, 120 }, enabled = true, sort = 40,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = { "pocket", "backpack", "dirty_money_bag" }, member_jobs = {}, entities = {},
+        },
+        {
+            id = "civilian", name = "Civilian", color = { 205, 205, 205 }, enabled = true, sort = 50,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = {}, member_jobs = { "citizen" }, entities = {},
+        },
+        {
+            id = "government", name = "Government", color = { 70, 110, 220 }, enabled = true, sort = 60,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = {}, member_jobs = { "police", "paramedic" }, entities = {},
+        },
+        {
+            id = "commerce", name = "Commerce", color = { 120, 200, 120 }, enabled = true, sort = 70,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = {}, member_jobs = { "trader" }, entities = {},
+        },
+        {
+            id = "crime", name = "Crime", color = { 90, 90, 90 }, enabled = true, sort = 80,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            items = {}, member_jobs = { "criminal" }, entities = {},
+        },
+    },
     doors = { overrides = {} },
     positions = { maps = {} },
 }

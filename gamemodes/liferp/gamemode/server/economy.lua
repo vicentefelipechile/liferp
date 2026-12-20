@@ -396,7 +396,7 @@ local function isRestricted(itemId)
     return restricted and restricted.IsRestrictedItem and restricted.IsRestrictedItem(itemId) or false
 end
 
-local function purchase(actor, offerId, requestId)
+local function purchase(actor, offerId, requestId, categoryId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
@@ -418,6 +418,13 @@ local function purchase(actor, offerId, requestId)
         local price = U.ToInt(offer.price, 0, 1000000000)
         local quantity = U.ToInt(offer.quantity, 1, 100) or 1
         if not price then throw("invalid_price", "The offer has an invalid price.") end
+        local categories = Core.Service("categories")
+        if categories and categories.ResolvePurchase then
+            local resolved, code, message = categories.ResolvePurchase(actor, item.id, categoryId, price)
+            if not resolved then throw(code or "category_hidden", message or "That category is not available.") end
+            price = resolved.price
+            categoryId = resolved.categoryId
+        end
 
         local inventory = Core.Service("Inventory")
         if not inventory or not inventory.DeliverPurchase then
@@ -438,6 +445,7 @@ local function purchase(actor, offerId, requestId)
             storeRequest(requestId, kind, actor, characterId, {
                 offerId = offer.id,
                 itemId = item.id,
+                categoryId = categoryId,
                 quantity = quantity,
                 price = price,
                 balance = newBalance,
@@ -451,6 +459,7 @@ local function purchase(actor, offerId, requestId)
         return U.Ok({
             offerId = offer.id,
             itemId = item.id,
+            categoryId = categoryId,
             quantity = quantity,
             price = price,
             balance = newBalance,
@@ -573,7 +582,7 @@ Economy.Start(function()
     end, { rate = { max = 8, window = 10 } })
 
     Economy.Action("economy.purchase", function(ply, data)
-        return purchase(ply, data.offerId, data.requestId)
+        return purchase(ply, data.offerId, data.requestId, data.categoryId)
     end, { rate = { max = 8, window = 10 } })
 
     Economy.Action("economy.sell", function(ply, data)

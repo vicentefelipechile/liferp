@@ -28,7 +28,7 @@ local Priv = Enums.Privilege
 local function buildMaintenance(sheet)
     local scroll = UI.CreateScroll(sheet)
     sheet:AddSheet("Maintenance", scroll, "icon16/wrench.png")
-    local content = Shared.createContent(scroll, 900, 800)
+    local content = Shared.createContent(scroll, 980, 800)
     local y = 12
 
     y = Shared.addCategory(content, "Inventory", y)
@@ -90,6 +90,55 @@ local function buildMaintenance(sheet)
         reconcile:SetSize(270, 34)
     end
     y = y + 94
+
+    if Shared.can(Priv.INVENTORY_REPAIR) then
+        y = Shared.addCategory(content, "Uncategorized items", y)
+        local orphanHint = UI.Label(content, "Items that no longer belong to any category stay in inventories until you remove them.",
+            "DermaDefault", UI.Theme.muted)
+        orphanHint:SetPos(12, y)
+        orphanHint:SetSize(content:GetWide() - 24, 22)
+        y = y + 28
+        local orphanList = UI.ReadOnlyText(content)
+        orphanList:SetPos(12, y)
+        orphanList:SetSize(content:GetWide() - 24, 72)
+        y = y + 80
+        local orphanId = UI.TextEntry(content)
+        orphanId:SetPos(12, y)
+        orphanId:SetSize(240, 26)
+        orphanId:SetPlaceholderText("Item id")
+        local refreshOrphans = UI.Button(content, "Refresh list", function()
+            Core.Request("admin.categoryOrphans", {}, function(result)
+                if not IsValid(orphanList) then return end
+                if not result.ok then
+                    orphanList:SetText(result.error and result.error.message or "Could not list uncategorized items.")
+                    return
+                end
+                local lines = {}
+                for _, item in ipairs(result.data.items or {}) do
+                    lines[#lines + 1] = string.format("%s (%s) x%s", item.name, item.id, tostring(item.count))
+                end
+                orphanList:SetText(#lines > 0 and table.concat(lines, "\n") or "No uncategorized items are currently stored.")
+                if result.data.items and result.data.items[1] then orphanId:SetText(result.data.items[1].id) end
+            end)
+        end)
+        refreshOrphans:SetPos(260, y)
+        refreshOrphans:SetSize(120, 26)
+        local purgeOrphans = UI.Button(content, "Also remove this item from all inventories", function()
+            UI.ConfirmRequest(content, "Remove " .. orphanId:GetValue() .. " from every inventory?",
+                "admin.categoryPurge", { itemId = orphanId:GetValue() }, function(result)
+                if not result.ok then
+                    UI.Notify(result.error.message or "Could not remove that item.", "error")
+                    return
+                end
+                UI.Notify("Removed " .. tostring(result.data.removed or 0) .. " stored copies.", "success")
+                refreshOrphans:DoClick()
+            end)
+        end, "danger")
+        purgeOrphans:SetPos(388, y)
+        purgeOrphans:SetSize(320, 26)
+        y = y + 40
+        refreshOrphans:DoClick()
+    end
 
     if Shared.can(Priv.INVENTORY_INSPECT) or Shared.can(Priv.INVENTORY_REPAIR) then
         y = Shared.addCategory(content, "Repair without SQL", y + 10)

@@ -72,7 +72,9 @@ lua.execute((GAMEMODE / "tests" / "dimensions.lua").read_text(encoding="utf-8"))
 schema_lua = LuaRuntime(unpack_returned_tuples=True)
 schema_lua.execute("""
     LifeRP = { Internal = {} }
+    local handles = {}
     local function stubHandle(name, shared)
+        if handles[name] then return handles[name] end
         local handle = { Name = name, Shared = shared or {}, Service = {} }
         function handle.To(child) return stubHandle(name .. "." .. child, handle.Shared) end
         function handle.Category() return handle end
@@ -91,6 +93,7 @@ schema_lua.execute("""
         function handle.Timer() end
         function handle.TimerSimple() end
         function handle.OnPush() end
+        handles[name] = handle
         return handle
     end
     LifeRP.Core = { Extend = function(name) return stubHandle(name) end }
@@ -102,4 +105,9 @@ schema_order = ("entries.lua", "defaults.lua", "validation.lua", "catalog_valida
 for name in schema_order:
     schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "schema" / name).read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "job_templates.lua").read_text(encoding="utf-8"))
-print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension and job template checks.")
+schema_lua.execute("""
+    LifeRP.Config = LifeRP.Config or {}
+""")
+schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "categories.lua").read_text(encoding="utf-8"))
+schema_lua.execute((GAMEMODE / "tests" / "categories.lua").read_text(encoding="utf-8"))
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, job template and category checks.")

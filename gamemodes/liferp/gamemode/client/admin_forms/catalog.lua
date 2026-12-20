@@ -26,7 +26,7 @@ local Shared = Catalog.Category().Shared
 -- =========================================================================================================
 
 local function recordsFor(payload, key)
-    if key == "jobs" or key == "items" or key == "offers" then return U.Copy(payload[key]) end
+    if key == "jobs" or key == "items" or key == "offers" or key == "categories" then return U.Copy(payload[key] or {}) end
     local records = {}
     local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
     for _, map in ipairs(Shared.sortedKeys(maps)) do
@@ -44,7 +44,7 @@ local function recordsFor(payload, key)
     return records
 end
 local function writeRecords(payload, key, records)
-    if key == "jobs" or key == "items" or key == "offers" then payload[key] = records; return end
+    if key == "jobs" or key == "items" or key == "offers" or key == "categories" then payload[key] = records; return end
     local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
     for map in pairs(maps) do maps[map] = {} end
     for _, record in ipairs(records) do
@@ -71,6 +71,11 @@ local function summaryFor(key, record, payload)
         local name = record.item_id
         for _, item in ipairs(payload.items) do if item.id == record.item_id then name = item.name; break end end
         return string.format("%s x%s | %s | %s", name, record.quantity or 1, UI.Money(record.price),
+            record.enabled == false and "Disabled" or "Available")
+    elseif key == "categories" then
+        return string.format("%s | Price %s%% | Playtime %s min | %s",
+            record.name or record.id, tostring(record.price_percent or 100),
+            tostring(record.min_playtime_minutes or 0),
             record.enabled == false and "Disabled" or "Available")
     elseif key == "doors" then
         return record.map .. " | " .. UI.Money(record.price)
@@ -143,6 +148,18 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
             if key == "doors" then record = { map = game.GetMap(), key = "", price = payload.properties.default_price } end
             if key == "positions" then record = { map = game.GetMap(), kind = Enums.PositionKind.SPAWN, x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0 } end
             if record.id then record.id = ""; record.name = key ~= "offers" and "" or nil end
+            if key == "categories" then
+                record.color = record.color or { 160, 160, 160 }
+                record.jobs = record.jobs or {}
+                record.ranks = record.ranks or {}
+                record.items = record.items or {}
+                record.member_jobs = record.member_jobs or {}
+                record.entities = record.entities or {}
+                record.price_percent = record.price_percent or 100
+                record.min_playtime_minutes = record.min_playtime_minutes or 0
+                record.enabled = true
+                record.sort = record.sort or 100
+            end
             edit(record, false)
         end)
         add:SetPos(8, 50)
@@ -250,6 +267,7 @@ function UI.BuildAdminCatalog(sheet, payload, editable, changed)
     buildRecordList(tabs, "Jobs", "jobs", Shared.JOB_FIELDS, payload, editable, changed)
     buildRecordList(tabs, "Items", "items", Shared.ITEM_FIELDS, payload, editable, changed)
     buildRecordList(tabs, "Offers", "offers", Shared.OFFER_FIELDS, payload, editable, changed)
+    buildRecordList(tabs, "Categories", "categories", Shared.CATEGORY_FIELDS, payload, editable, changed)
     buildRecordList(tabs, "Doors", "doors", Shared.DOOR_FIELDS, payload, editable, changed)
     buildRecordList(tabs, "Positions", "positions", Shared.POSITION_FIELDS, payload, editable, changed)
 end
