@@ -17,9 +17,9 @@ local function loadIsolated(path, realm, core, messages)
         sources[1] = { source = assert(file.Read("gamemodes/liferp/gamemode/" .. path, "GAME")), name = path }
     end
 
-    local channels = { IC = "ic", OOC = "ooc", ME = "me" }
+    local channels = { IC = "ic", OOC = "ooc", ME = "me", ANO = "ano" }
     local enums = { ChatChannel = channels, Realm = { SERVER = "server", CLIENT = "client" },
-        Is = function(_, channel) return channel == "ic" or channel == "ooc" or channel == "me" end }
+        Is = function(_, channel) return channel == "ic" or channel == "ooc" or channel == "me" or channel == "ano" end }
     function enums.Define(name, values)
         local enum = { Values = values }
         for _, value in ipairs(values) do enum[value:upper():gsub("[^%w]", "_")] = value end
@@ -33,7 +33,7 @@ local function loadIsolated(path, realm, core, messages)
             Core = core,
             Enums = enums,
             Config = { Get = function(key)
-                if key == "chat.enabled_channels" then return { "ic", "ooc", "me" } end
+                if key == "chat.enabled_channels" then return { "ic", "ooc", "me", "ano" } end
                 if key == "chat.local_radius" then return 500 end
                 return nil
             end },
@@ -80,7 +80,11 @@ local pushed, rendered, hooks, handlers = {}, {}, {}, {}
 local function position(x)
     return { x = x, DistToSqr = function(self, other) return (self.x - other.x) ^ 2 end }
 end
-local player = { Nick = function() return "Steam name" end, GetPos = function() return position(0) end }
+local player = {
+    Nick = function() return "Steam name" end,
+    SteamID = function() return "STEAM_0:1:1" end,
+    GetPos = function() return position(0) end,
+}
 local near = { GetPos = function() return position(300) end }
 local far = { GetPos = function() return position(800) end }
 
@@ -139,11 +143,17 @@ end
 
 local serverCapture = { api = {} }
 local serverHandle = makeHandle(serverCapture)
+local logs = {}
+local character = { name = "Role name" }
 local serverCore = {
     Extend = function() return serverHandle end,
     Service = function()
-        return { GetCharacter = function() return { name = "Role name" } end, Touch = function() end }
+        return { GetCharacter = function() return character end, Touch = function() end }
     end,
+    Log = function(moduleId, message, ...)
+        logs[#logs + 1] = { moduleId = moduleId, message = select("#", ...) > 0 and string.format(message, ...) or message }
+    end,
+    Notify = function() end,
     PushAll = function(action, data, predicate)
         local recipients = {}
         for _, recipient in ipairs({ player, near, far }) do
@@ -175,6 +185,26 @@ assert(#pushed[2].recipients == 3)
 assert(hooks.PlayerSay(player, "/me waves") == "")
 assert(pushed[3].data.channel == "me" and pushed[3].data.text == "waves")
 assert(#pushed[3].recipients == 2)
+assert(hooks.PlayerSay(player, "/ano Hidden whisper") == "")
+assert(pushed[4].data.channel == "ano" and pushed[4].data.text == "Hidden whisper")
+assert(pushed[4].data.name == "Anonymous")
+assert(pushed[4].data.name ~= "Steam name" and pushed[4].data.name ~= "Role name")
+assert(pushed[4].data.steam == nil and pushed[4].data.nick == nil)
+assert(#pushed[4].recipients == 3)
+assert(#logs == 1 and logs[1].moduleId == "Chat")
+assert(string.find(logs[1].message, "Steam name", 1, true) and string.find(logs[1].message, "STEAM_0:1:1", 1, true))
+assert(string.find(logs[1].message, "Hidden whisper", 1, true))
+assert(serverCapture.api.Send(player, "ano", "Api anonymous").ok)
+assert(pushed[5].data.channel == "ano" and pushed[5].data.name == "Anonymous" and pushed[5].data.text == "Api anonymous")
+assert(#pushed[5].recipients == 3)
+character = nil
+assert(hooks.PlayerSay(player, "/ano No character needed") == "")
+assert(pushed[6].data.channel == "ano" and pushed[6].data.name == "Anonymous")
+assert(#pushed[6].recipients == 3)
+assert(serverCapture.api.Send(player, "ano", "Api without character").ok)
+assert(pushed[7].data.name == "Anonymous")
+assert(not serverCapture.api.Send(player, "me", "needs character").ok)
+character = { name = "Role name" }
 
 local clientCapture = { api = {}, inits = {}, starts = {}, stops = {}, healths = {}, roots = {} }
 local clientCore = {
@@ -201,15 +231,40 @@ if clientCapture.starts.ui then clientCapture.starts.ui(clientContext) end
 if clientCapture.starts["ui.hud"] then clientCapture.starts["ui.hud"](clientContext) end
 
 for _, push in ipairs(pushed) do handlers[push.action](push.data) end
-assert(#rendered == 3)
+assert(#rendered == 7)
 assert(rendered[1][2] == "[IC] " and rendered[1][4] == "Role name")
 assert(rendered[2][2] == "[OOC] " and rendered[2][4] == "Steam name")
 assert(rendered[3][2] == "* " and rendered[3][4] == "Role name")
+assert(rendered[4][2] == "[ANO] " and rendered[4][4] == "Anonymous" and rendered[4][8] == "Hidden whisper")
+assert(rendered[5][2] == "[ANO] " and rendered[5][4] == "Anonymous")
+assert(rendered[6][2] == "[ANO] " and rendered[6][4] == "Anonymous")
+assert(rendered[7][2] == "[ANO] " and rendered[7][4] == "Anonymous")
+handlers["chat.message"]({ channel = "ano", name = "Steam name", text = "spoofed identity" })
+assert(#rendered == 8 and rendered[8][4] == "Anonymous")
 handlers["chat.message"]({ channel = "ic", name = false, text = "bad payload" })
-assert(#rendered == 3)
+assert(#rendered == 8)
 
 local schema = loadIsolated({ "shared/schema/entries.lua", "shared/schema/defaults.lua", "shared/schema/validation.lua", "shared/schema/catalog_validation.lua", "shared/schema/public.lua" }, "server", serverCore, rendered).LifeRP.ConfigSchema
 assert(schema.GetEntry("chat.local_radius").min == 100)
+assert(schema.GetEntry("chat.enabled_channels").maxItems == 4)
 assert(schema.Normalize({ chat = { rate_max = 8 } }).chat.local_radius == 500)
+local defaultChannels = schema.Normalize({}).chat.enabled_channels
+assert(#defaultChannels == 4 and defaultChannels[4] == "ano")
+
+local function channelSet(list)
+    local seen = {}
+    for _, channel in ipairs(list) do seen[channel] = true end
+    return seen
+end
+
+local migrated = schema.Normalize({ chat = { enabled_channels = { "me", "ic", "ooc" } } }).chat.enabled_channels
+local migratedSet = channelSet(migrated)
+assert(#migrated == 4 and migratedSet.ic and migratedSet.ooc and migratedSet.me and migratedSet.ano)
+local roleplayOnly = schema.Normalize({ chat = { enabled_channels = { "ic", "me" } } }).chat.enabled_channels
+assert(#roleplayOnly == 2 and roleplayOnly[1] == "ic" and roleplayOnly[2] == "me")
+local icOnly = schema.Normalize({ chat = { enabled_channels = { "ic" } } }).chat.enabled_channels
+assert(#icOnly == 1 and icOnly[1] == "ic")
+local alreadyEnabled = schema.Normalize({ chat = { enabled_channels = { "ic", "ooc", "me", "ano" } } }).chat.enabled_channels
+assert(#alreadyEnabled == 4 and alreadyEnabled[4] == "ano")
 
 print("[LifeRP] Isolated chat transport checks passed.")

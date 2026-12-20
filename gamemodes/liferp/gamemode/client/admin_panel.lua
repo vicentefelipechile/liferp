@@ -131,7 +131,7 @@ local function addField(content, definition, y)
         end
     elseif definition.type == "stringlist" then
         local options = definition.key == "chat.enabled_channels"
-            and { { "ic", "In character" }, { "ooc", "Out of character" }, { "me", "Actions" } } or nil
+            and { { "ic", "In character" }, { "ooc", "Out of character" }, { "me", "Actions" }, { "ano", "Anonymous" } } or nil
         control = UI.StringListEditor(row, value, row:GetWide() - 16, 94, update, options)
     elseif definition.type == "int" or definition.type == "number" then
         if editor.control == "slider" then

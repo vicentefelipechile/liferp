@@ -41,7 +41,7 @@ local function buildHelp(scroll)
         "F1: help   F2: characters   F4: main menu   Console: liferp_admin (permission required)\n"
             .. "Pocket (slot 2): left-click pockets the aimed item and opens the inventory, R toggles it. /inventory also opens it (pocket weapon required)\n"
             .. "HUD style (console): liferp_hud_style neutral / synthwave / tactical / arctic\n"
-            .. "Chat: /help, /ooc, /me, /job, /police, /buy, /door, /access, /revokeaccess, /properties, /arrest, /release, /heal")
+            .. "Chat: /help, /ooc, /me, /ano, /job, /police, /buy, /door, /access, /revokeaccess, /properties, /arrest, /release, /heal")
     controls:SetPos(8, controlsY)
     controls:SetSize(width - 24, 100)
     local commandsY = controlsY + controls:GetTall() + 24

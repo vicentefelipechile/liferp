@@ -60,7 +60,7 @@ All of these are operational configuration and can be edited in-game, validated 
 - The inventory is a server-authoritative grid. `/inventory` or the pocket weapon opens it full-screen with bag, pocket and worn-holder grids; it requires the pocket weapon. Equipped weapons are listed separately, without fixed primary/secondary/melee slots; the engine still allows only one instance of each weapon class.
 - Bag moves use drag-and-drop or the right-click context menu; clicking selects/deselects without moving, and an empty-cell click clears the selection. `R` rotates while dragging or through the context menu; dragging an item out drops it into the world.
 - Weapon ammo and attachments are not persisted in this pilot; weapon ownership and equip state are.
-- IC and `/me` chat reach characters within 500 game units by default; `/ooc` remains global. The radius is configurable in the Chat settings.
+- IC and `/me` chat reach characters within 500 game units by default; `/ooc` and `/ano` remain global. The radius is configurable in the Chat settings.
 
 ## Commands
 
@@ -68,6 +68,7 @@ All of these are operational configuration and can be edited in-game, validated 
 | --- | --- |
 | `/help` | List commands. |
 | `/ooc <text>` | Out-of-character chat. |
+| `/ano <text>` | Global anonymous chat. Players see the name Anonymous. |
 | `/me <action>` | Emote. |
 | `/character` | Open character selection. |
 | `/inventory` | Open inventory. |

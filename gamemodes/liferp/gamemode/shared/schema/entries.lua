@@ -349,12 +349,12 @@ entry("chat.max_length", "Chat", "Maximum message length", "int", {
 })
 entry("chat.local_radius", "Chat", "Local chat radius", "int", {
     default = 500, min = 100, max = 2000,
-    description = "Maximum distance in game units for IC chat and emotes. OOC remains global.",
+    description = "Maximum distance in game units for IC chat and emotes. OOC and anonymous chat remain global.",
 })
 entry("chat.enabled_channels", "Chat", "Enabled channels", "stringlist", {
-    default = { "ic", "ooc", "me" },
-    minItems = 1, maxItems = 3, itemMin = 2, itemMax = 4, public = true,
-    description = "Channels available to players: ic, ooc and me.",
+    default = { "ic", "ooc", "me", "ano" },
+    minItems = 1, maxItems = 4, itemMin = 2, itemMax = 4, public = true,
+    description = "Channels available to players: ic, ooc, me and ano.",
 })
 
 entry("jobs", "Jobs", "Job definitions", "jobs", {
