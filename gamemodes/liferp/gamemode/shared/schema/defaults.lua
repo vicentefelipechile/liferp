@@ -262,44 +262,34 @@ local defaults = {
     },
     categories = {
         {
-            id = "food", name = "Food", color = { 180, 160, 80 }, enabled = true, sort = 10,
-            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water" },
-        },
-        {
-            id = "medical", name = "Medical", color = { 200, 80, 80 }, enabled = true, sort = 20,
-            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "medkit" },
-        },
-        {
-            id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 30,
-            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = { "pistol", "crowbar" }, member_jobs = {}, entities = {},
-        },
-        {
-            id = "gear", name = "Gear", color = { 110, 140, 120 }, enabled = true, sort = 40,
-            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = { "pocket" }, member_jobs = {}, entities = { "backpack", "dirty_money_bag" },
-        },
-        {
-            id = "civilian", name = "Civilian", color = { 205, 205, 205 }, enabled = true, sort = 50,
+            id = "citizens", name = "Citizens", color = { 205, 205, 205 }, enabled = true, sort = 10,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
             weapons = {}, member_jobs = { "citizen" }, entities = {},
         },
         {
-            id = "government", name = "Government", color = { 70, 110, 220 }, enabled = true, sort = 60,
+            id = "police", name = "Police", color = { 70, 110, 220 }, enabled = true, sort = 20,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = { "police", "paramedic" }, entities = {},
+            weapons = {}, member_jobs = { "police" }, entities = {},
         },
         {
-            id = "commerce", name = "Commerce", color = { 120, 200, 120 }, enabled = true, sort = 70,
-            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = { "trader" }, entities = {},
-        },
-        {
-            id = "crime", name = "Crime", color = { 90, 90, 90 }, enabled = true, sort = 80,
+            id = "criminals", name = "Criminals", color = { 90, 90, 90 }, enabled = true, sort = 30,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
             weapons = {}, member_jobs = { "criminal" }, entities = {},
+        },
+        {
+            id = "others", name = "Others", color = { 160, 160, 160 }, enabled = true, sort = 40,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = {}, member_jobs = { "paramedic", "trader" }, entities = {},
+        },
+        {
+            id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 50,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = { "pistol", "crowbar", "pocket" }, member_jobs = {}, entities = {},
+        },
+        {
+            id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "dirty_money_bag" },
         },
     },
     doors = { overrides = {} },

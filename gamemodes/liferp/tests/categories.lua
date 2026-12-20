@@ -13,9 +13,12 @@ LifeRP.Config = {
     end,
 }
 
-local food = Shared.Get("food")
-assert(food and food.id == "food", "default food category must exist")
-assert(Shared.CanAccess(food, { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "open category must be visible")
+local items = Shared.Get("items")
+assert(items and items.id == "items", "default items category must exist")
+assert(Shared.CanAccess(items, { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "open category must be visible")
+assert(Shared.Get("citizens") and Shared.Get("police") and Shared.Get("criminals") and Shared.Get("others"),
+    "default job groups must exist")
+assert(Shared.Get("weapons") and Shared.Get("weapons").weapons[1] == "pistol", "default weapons category must list defined weapons")
 
 local vip = {
     id = "vip_weapons", name = "VIP Weapons", enabled = true,
@@ -45,14 +48,21 @@ payload.doors = { overrides = {} }
 local valid = Schema.Validate(payload)
 assert(valid.ok, "default categories must validate: " .. tostring(valid.errors and valid.errors[1] and valid.errors[1].message))
 
-payload.categories[3].weapons = { "missing_weapon" }
+local weaponsIndex
+for index, category in ipairs(payload.categories) do
+    if category.id == "weapons" then weaponsIndex = index break end
+end
+assert(weaponsIndex, "weapons category must be present after validation")
+payload.categories[weaponsIndex].weapons = { "missing_weapon" }
 local invalid = Schema.Validate(payload)
 assert(not invalid.ok, "unknown category weapon must be rejected")
 
 local mixed = Schema.Defaults()
 mixed.positions = payload.positions
 mixed.doors = payload.doors
-mixed.categories[3].weapons = { "bread" }
+for _, category in ipairs(mixed.categories) do
+    if category.id == "weapons" then category.weapons = { "bread" } end
+end
 local mixedResult = Schema.Validate(mixed)
 assert(not mixedResult.ok, "an entity cannot be listed as a weapon")
 
