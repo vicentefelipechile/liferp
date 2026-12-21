@@ -59,15 +59,50 @@ local function jarRange()
     return USE_RANGE
 end
 
+local function jarIdOf(ent)
+    if not IsValid(ent) then return nil end
+    if type(ent.LifeRPDonationJarId) == "string" and ent.LifeRPDonationJarId ~= "" then
+        return ent.LifeRPDonationJarId
+    end
+    if ent.GetJarId then
+        local jarId = ent:GetJarId()
+        if type(jarId) == "string" and jarId ~= "" then return jarId end
+    end
+    return nil
+end
+
+local function bindJarIdentity(ent)
+    local jarId = jarIdOf(ent)
+    if not jarId then return nil end
+    local map = game.GetMap()
+    local jars = loadJars(map)
+    local jar = jars[jarId]
+    if type(jar) ~= "table" then return nil end
+    ent.LifeRPDonationJarId = jar.id
+    ent.LifeRPOwnerCharacterId = jar.characterId
+    if ent.LifeRPDonationJarHealth == nil then
+        ent.LifeRPDonationJarHealth = tonumber(jar.health) or JAR_HEALTH
+        ent:SetMaxHealth(JAR_HEALTH)
+        ent:SetHealth(ent.LifeRPDonationJarHealth)
+    end
+    if jar.stored then
+        jar.stored = nil
+        jars[jar.id] = jar
+        saveJars(map, jars)
+    end
+    return jar
+end
+
 local function findJarEntity(jarId)
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) and ent.LifeRPDonationJarId == jarId then return ent end
+        local jar = bindJarIdentity(ent)
+        if jar and jar.id == jarId then return ent end
     end
     return nil
 end
 
 local function persistEntity(jar, ent)
-    if not jar or not IsValid(ent) then return jar end
+    if not jar or not ent or not IsValid(ent) then return jar end
     local pos = ent:GetPos()
     jar.x, jar.y, jar.z = pos.x, pos.y, pos.z
     jar.heading = ent:GetAngles().y
@@ -102,14 +137,35 @@ end
 
 local function refreshJarEntities()
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) then ent:Remove() end
+        if IsValid(ent) then
+            bindJarIdentity(ent)
+            -- Inventory owns restored jars that still carry an item instance id.
+            if not ent.LifeRPInstanceId then ent:Remove() end
+        end
     end
     local map = game.GetMap()
     for _, jar in pairs(loadJars(map)) do
-        if type(jar) == "table" and type(jar.id) == "string" then
+        if type(jar) == "table" and type(jar.id) == "string" and not jar.stored then
             spawnJarEntity(jar)
         end
     end
+end
+
+local function markJarStored(ent)
+    if not ent or not ent.LifeRPStoredInInventory then return end
+    local jarId = type(ent.LifeRPDonationJarId) == "string" and ent.LifeRPDonationJarId or nil
+    if (not jarId or jarId == "") and ent.GetJarId then
+        jarId = ent:GetJarId()
+    end
+    if type(jarId) ~= "string" or jarId == "" then return end
+    local map = game.GetMap()
+    local jars = loadJars(map)
+    local jar = jars[jarId]
+    if type(jar) ~= "table" then return end
+    persistEntity(jar, ent)
+    jar.stored = true
+    jars[jarId] = jar
+    saveJars(map, jars)
 end
 
 local function saveLivePositions()
@@ -137,11 +193,12 @@ local function nearestJar(ply)
     local best, bestJar, bestDist = nil, nil, jarRange()
     local jars = loadJars(game.GetMap())
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) and ent.LifeRPDonationJarId then
+        local jar = bindJarIdentity(ent)
+        if jar then
             local dist = origin:Distance(ent:GetPos())
             if dist <= bestDist then
                 best, bestDist = ent, dist
-                bestJar = jars[ent.LifeRPDonationJarId]
+                bestJar = jars[jar.id] or jar
             end
         end
     end
@@ -413,8 +470,9 @@ local function clearHistory(actor, jarId, requestId)
 end
 
 local function openJar(ply, ent)
-    if not IsValid(ply) or not IsValid(ent) or not ent.LifeRPDonationJarId then return end
-    local jar = jarById(ent.LifeRPDonationJarId)
+    if not IsValid(ply) or not IsValid(ent) then return end
+    local jar = bindJarIdentity(ent)
+    if not jar then return end
     if not jar then return end
     if ply:GetPos():Distance(ent:GetPos()) > jarRange() then
         Core.Notify(ply, "Move closer to the donation jar.", "warning")
@@ -427,7 +485,8 @@ local function openJar(ply, ent)
 end
 
 local function applyDamage(ent, damageInfo)
-    if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
+    if not IsValid(ent) then return end
+    if not bindJarIdentity(ent) then return end
     local amount = 0
     if damageInfo and damageInfo.GetDamage then
         amount = math.max(0, tonumber(damageInfo:GetDamage()) or 0)
@@ -498,20 +557,25 @@ DonationJar.Start(function()
     end)
 
     DonationJar.Hook("PlayerUse", function(ply, ent)
-        if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
+        if not IsValid(ent) then return end
+        if not bindJarIdentity(ent) then return end
         openJar(ply, ent)
         return false
     end)
 
     DonationJar.Hook("EntityTakeDamage", function(target, damageInfo)
-        if not IsValid(target) or not target.LifeRPDonationJarId then return end
+        if not IsValid(target) or not bindJarIdentity(target) then return end
         applyDamage(target, damageInfo)
         return true
     end)
 
     DonationJar.Hook("PhysgunDrop", function(_, ent)
-        if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
+        if not IsValid(ent) or not bindJarIdentity(ent) then return end
         saveLivePositions()
+    end)
+
+    DonationJar.Hook("EntityRemoved", function(ent)
+        markJarStored(ent)
     end)
 
     DonationJar.Hook("InitPostEntity", function()

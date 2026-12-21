@@ -24,6 +24,15 @@ local Shared = World.Category().Shared
 local LOCATION = Enums.InventoryLocation
 local POCKET_DEFINITION = "pocket"
 local RESPAWN_DELAY = 3
+local WORLD_ITEM_CLASS = "liferp_item"
+local ENTITY_META_KEY = "entity"
+local NW_ITEM_INSTANCE = "LifeRP.ItemInstance"
+local NW_ITEM_NAME = "LifeRP.ItemName"
+local KIND_STRING = "string"
+local KIND_NUMBER = "number"
+local KIND_BOOL = "bool"
+local KIND_VECTOR = "vector"
+local KIND_ANGLE = "angle"
 
 -- =========================================================================================================
 -- Helpers
@@ -55,26 +64,229 @@ local function worldPosition(ply)
     return position
 end
 
-local function spawnWorldEntity(item)
+local function isReservedNwKey(key)
+    return key == NW_ITEM_INSTANCE or key == NW_ITEM_NAME
+end
+
+local function encodeNetworkValue(value)
+    if isvector and isvector(value) then
+        return { kind = KIND_VECTOR, value = { x = value.x, y = value.y, z = value.z } }
+    end
+    if isangle and isangle(value) then
+        return { kind = KIND_ANGLE, value = { p = value.p, y = value.y, r = value.r } }
+    end
+    -- Entity handles cannot survive JSON or a later respawn.
+    if isentity and isentity(value) then return nil end
+    local kind = type(value)
+    if kind == "string" then return { kind = KIND_STRING, value = value } end
+    if kind == "number" then return { kind = KIND_NUMBER, value = value } end
+    if kind == "boolean" then return { kind = KIND_BOOL, value = value } end
+    return nil
+end
+
+local function decodeNetworkValue(entry)
+    if type(entry) ~= "table" then return nil end
+    local kind = entry.kind
+    local value = entry.value
+    if kind == KIND_STRING and type(value) == "string" then return value end
+    if kind == KIND_NUMBER and type(value) == "number" then return value end
+    if kind == KIND_BOOL and type(value) == "boolean" then return value end
+    if kind == KIND_VECTOR and type(value) == "table" then
+        local x = tonumber(value.x) or 0
+        local y = tonumber(value.y) or 0
+        local z = tonumber(value.z) or 0
+        if Vector then return Vector(x, y, z) end
+        return { x = x, y = y, z = z }
+    end
+    if kind == KIND_ANGLE and type(value) == "table" then
+        local p = tonumber(value.p) or 0
+        local yaw = tonumber(value.y) or 0
+        local r = tonumber(value.r) or 0
+        if Angle then return Angle(p, yaw, r) end
+        return { p = p, y = yaw, r = r }
+    end
+    return nil
+end
+
+local function encodeVarTable(source, skipReserved)
+    local encoded = {}
+    if type(source) ~= "table" then return encoded end
+    for key, value in pairs(source) do
+        if type(key) == "string" and key ~= "" and not (skipReserved and isReservedNwKey(key)) then
+            local packed = encodeNetworkValue(value)
+            if packed then encoded[key] = packed end
+        end
+    end
+    return encoded
+end
+
+local function captureEntityState(entity)
+    if not IsValid(entity) then return nil end
+    local network = {}
+    if entity.GetNetworkVars then
+        local ok, vars = pcall(entity.GetNetworkVars, entity)
+        if ok then network = encodeVarTable(vars, false) end
+    end
+    local nw = {}
+    -- GetNWVarTable is the NW/SetNW* store. NW2 is intentionally ignored.
+    if entity.GetNWVarTable then
+        local ok, vars = pcall(entity.GetNWVarTable, entity)
+        if ok then nw = encodeVarTable(vars, true) end
+    end
+    return {
+        class = entity:GetClass(),
+        model = entity.GetModel and entity:GetModel() or "",
+        skin = entity.GetSkin and entity:GetSkin() or 0,
+        network = network,
+        nw = nw,
+    }
+end
+
+local function entitySnapshotOf(item)
+    local metadata = item and item.metadata
+    if type(metadata) ~= "table" then return nil end
+    local snapshot = metadata[ENTITY_META_KEY]
+    if type(snapshot) ~= "table" then return nil end
+    if type(snapshot.class) ~= "string" or snapshot.class == "" then return nil end
+    return snapshot
+end
+
+local function applyNwValue(entity, key, decoded, kind)
+    if kind == KIND_STRING and entity.SetNWString then
+        entity:SetNWString(key, decoded)
+        return
+    end
+    if kind == KIND_BOOL and entity.SetNWBool then
+        entity:SetNWBool(key, decoded)
+        return
+    end
+    if kind == KIND_VECTOR and entity.SetNWVector then
+        entity:SetNWVector(key, decoded)
+        return
+    end
+    if kind == KIND_ANGLE and entity.SetNWAngle then
+        entity:SetNWAngle(key, decoded)
+        return
+    end
+    if kind ~= KIND_NUMBER then return end
+    if decoded == math.floor(decoded) and entity.SetNWInt then
+        entity:SetNWInt(key, decoded)
+        return
+    end
+    if entity.SetNWFloat then entity:SetNWFloat(key, decoded) end
+end
+
+local function applyEntityState(entity, snapshot)
+    if not IsValid(entity) or type(snapshot) ~= "table" then return end
+    if type(snapshot.model) == "string" and snapshot.model ~= "" and entity.SetModel then
+        entity:SetModel(snapshot.model)
+    end
+    if snapshot.skin ~= nil and entity.SetSkin then
+        entity:SetSkin(tonumber(snapshot.skin) or 0)
+    end
+
+    local network = {}
+    if type(snapshot.network) == "table" then
+        for key, entry in pairs(snapshot.network) do
+            local decoded = decodeNetworkValue(entry)
+            if decoded ~= nil then network[key] = decoded end
+        end
+    end
+    if entity.RestoreNetworkVars then
+        local ok, err = pcall(entity.RestoreNetworkVars, entity, network)
+        if not ok then Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(err)) end
+    else
+        for key, value in pairs(network) do
+            local setter = entity["Set" .. key]
+            if type(setter) == "function" then
+                local ok, err = pcall(setter, entity, value)
+                if not ok then Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(err)) end
+            end
+        end
+    end
+
+    if type(snapshot.nw) ~= "table" then return end
+    for key, entry in pairs(snapshot.nw) do
+        if type(key) == "string" and not isReservedNwKey(key) then
+            local decoded = decodeNetworkValue(entry)
+            if decoded ~= nil then
+                local ok, err = pcall(applyNwValue, entity, key, decoded, entry.kind)
+                if not ok then Core.Diagnostics.Report("Inventory", "nw_restore_failed", tostring(err)) end
+            end
+        end
+    end
+end
+
+local function worldClassOf(item)
+    local snapshot = entitySnapshotOf(item)
+    if snapshot and snapshot.class ~= "" then return snapshot.class end
+    return WORLD_ITEM_CLASS
+end
+
+local function findWorldEntity(item)
     local existing = Shared.worldEntities[item.id]
     if IsValid(existing) then return existing end
-    local entities = ents.FindByClass("liferp_item")
-    for _, ent in ipairs(entities) do
+    local className = worldClassOf(item)
+    for _, ent in ipairs(ents.FindByClass(className)) do
         if IsValid(ent) and ent.LifeRPInstanceId == item.id then
             Shared.worldEntities[item.id] = ent
             return ent
         end
     end
+    if className ~= WORLD_ITEM_CLASS then
+        for _, ent in ipairs(ents.FindByClass(WORLD_ITEM_CLASS)) do
+            if IsValid(ent) and ent.LifeRPInstanceId == item.id then
+                Shared.worldEntities[item.id] = ent
+                return ent
+            end
+        end
+    end
+    return nil
+end
 
-    if #entities >= LifeRP.Config.Get("inventory.max_world_items") then
+local function countWorldEntities()
+    local count = 0
+    local seen = {}
+    for _, ent in ipairs(ents.FindByClass(WORLD_ITEM_CLASS)) do
+        if IsValid(ent) then
+            count = count + 1
+            seen[ent] = true
+        end
+    end
+    if not ents.GetAll then return count end
+    for _, ent in ipairs(ents.GetAll()) do
+        if IsValid(ent) and not seen[ent] and ent.LifeRPInstanceId and not (ent.IsWeapon and ent:IsWeapon()) and not (ent.IsPlayer and ent:IsPlayer()) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+local function persistEntitySnapshot(itemId, snapshot)
+    if type(itemId) ~= "string" or type(snapshot) ~= "table" then return end
+    local item = Shared.toItem(Shared.itemRow(itemId))
+    if not item then return end
+    local metadata = type(item.metadata) == "table" and item.metadata or {}
+    metadata[ENTITY_META_KEY] = snapshot
+    Shared.Storage.Query("UPDATE liferp_items SET metadata = " .. Shared.Storage.Escape(Shared.Storage.JsonEncode(metadata))
+        .. ", updated_at = " .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(itemId))
+end
+
+local function spawnWorldEntity(item)
+    local existing = findWorldEntity(item)
+    if IsValid(existing) then return existing end
+
+    if countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
         Core.Diagnostics.Report("Inventory", "world_entity_limit", "World item capacity reached; pending operations will retry.")
         return nil
     end
 
     local def = Shared.definition(item.definitionId)
-    local ent = ents.Create("liferp_item")
+    local snapshot = entitySnapshotOf(item)
+    local className = snapshot and snapshot.class or WORLD_ITEM_CLASS
+    local ent = ents.Create(className)
     if not IsValid(ent) then
-        Core.Diagnostics.Report("Inventory", "world_entity_create_failed", "liferp_item is not registered")
+        Core.Diagnostics.Report("Inventory", "world_entity_create_failed", tostring(className) .. " is not registered")
         return nil
     end
 
@@ -82,11 +294,18 @@ local function spawnWorldEntity(item)
     ent.LifeRPItemName = def and def.name or "Unknown item"
     ent:SetPos(Vector(item.worldX or 0, item.worldY or 0, item.worldZ or 0))
     ent:SetAngles(Angle(0, item.worldAng or 0, 0))
-    ent:SetModel(Shared.itemModel(def))
+    if snapshot and type(snapshot.model) == "string" and snapshot.model ~= "" then
+        ent:SetModel(snapshot.model)
+    else
+        ent:SetModel(Shared.itemModel(def))
+    end
     ent:Spawn()
     ent:Activate()
-    ent:SetNWString("LifeRP.ItemInstance", item.id)
-    ent:SetNWString("LifeRP.ItemName", ent.LifeRPItemName)
+    if snapshot then applyEntityState(ent, snapshot) end
+    if className == WORLD_ITEM_CLASS then
+        ent:SetNWString(NW_ITEM_INSTANCE, item.id)
+        ent:SetNWString(NW_ITEM_NAME, ent.LifeRPItemName)
+    end
     Shared.worldEntities[item.id] = ent
     return ent
 end
@@ -154,7 +373,7 @@ local function dropItem(ply, characterId, instanceId, quantity, requestId)
 
     quantity = U.ToInt(quantity, 1, item.quantity)
     if not quantity then return U.Err("invalid_quantity", "Invalid quantity.") end
-    if #ents.FindByClass("liferp_item") >= LifeRP.Config.Get("inventory.max_world_items") then
+    if countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
         return U.Err("world_limit", "The world item limit is reached. Your item remains stored; try again later.")
     end
     local def = Shared.definition(item.definitionId)
@@ -271,6 +490,7 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
 
     local range = LifeRP.Config.Get("inventory.pickup_range") or 120
     local entity = Shared.worldEntities[item.id]
+    if not IsValid(entity) then entity = findWorldEntity(item) end
     local position = IsValid(entity) and entity:GetPos() or Vector(item.worldX or 0, item.worldY or 0, item.worldZ or 0)
     if ply:GetPos():Distance(position) > range then
         return U.Err("too_far", "The item is too far away.")
@@ -308,6 +528,9 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     end)
 
     if IsValid(entity) then
+        if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
+            persistEntitySnapshot(item.id, captureEntityState(entity))
+        end
         entity._lrpRemoving = true
         Shared.worldEntities[item.id] = nil
         entity:Remove()
@@ -393,6 +616,8 @@ local function pocketExternal(ply, characterId, pocket, entity)
         local rect, rotated = Shared.freeRect(pocket, rows, def.width, def.height)
         if not rect then Shared.throw("inventory_full", "Your pocket is full.") end
         local instanceId
+        local metadata = Shared.metadataForDefinition(def)
+        metadata[ENTITY_META_KEY] = captureEntityState(entity)
         Shared.Storage.Transaction(function()
             instanceId = Shared.insertItemTx(characterId, def, 1, LOCATION.GRID, {
                 containerId = pocket.id,
@@ -400,9 +625,12 @@ local function pocketExternal(ply, characterId, pocket, entity)
                 w = rotated and def.height or def.width,
                 h = rotated and def.width or def.height,
                 rotated = rotated,
+                metadata = metadata,
             })
             Shared.bumpContainer(pocket.id)
         end)
+        entity._lrpRemoving = true
+        entity.LifeRPStoredInInventory = instanceId
         entity:Remove()
         Shared.notifyCharacter(characterId)
         Core.Notify(ply, (def.name or "Item") .. " pocketed.", "success")
@@ -429,26 +657,27 @@ local function pocketStore(ply)
         filter = ply,
     })
     local entity = trace.Entity
-    if IsValid(entity) and entity:GetClass() ~= "liferp_item" then
+    -- Restored pocketed entities keep their original class and inventory id.
+    if IsValid(entity) and entity.LifeRPInstanceId then
+        local item = Shared.toItem(Shared.itemRow(entity.LifeRPInstanceId))
+        if not item or item.location ~= LOCATION.WORLD then
+            return U.Err("no_target", "That item cannot be pocketed.")
+        end
+        local result = U.Try(function()
+            return pickupItem(ply, item.id, Shared.Storage.GenerateId("pickup"), pocket.id)
+        end)
+        local def = Shared.definition(item.definitionId)
+        if result.ok then
+            Core.Notify(ply, (def and def.name or "Item") .. " pocketed.", "success")
+        else
+            Core.Notify(ply, result.error.message or "Could not pocket that item.", "error")
+        end
+        return result
+    end
+    if IsValid(entity) and entity:GetClass() ~= WORLD_ITEM_CLASS then
         return pocketExternal(ply, characterId, pocket, entity)
     end
-    if not IsValid(entity) or not entity.LifeRPInstanceId then
-        return U.Err("no_target", "Look at an item on the ground to pocket it.")
-    end
-    local item = Shared.toItem(Shared.itemRow(entity.LifeRPInstanceId))
-    if not item or item.location ~= LOCATION.WORLD then
-        return U.Err("no_target", "That item cannot be pocketed.")
-    end
-    local result = U.Try(function()
-        return pickupItem(ply, item.id, Shared.Storage.GenerateId("pickup"), pocket.id)
-    end)
-    local def = Shared.definition(item.definitionId)
-    if result.ok then
-        Core.Notify(ply, (def and def.name or "Item") .. " pocketed.", "success")
-    else
-        Core.Notify(ply, result.error.message or "Could not pocket that item.", "error")
-    end
-    return result
+    return U.Err("no_target", "Look at an item on the ground to pocket it.")
 end
 
 local function pocketDrop(ply)
@@ -528,7 +757,11 @@ local function reconcileOperation(operation)
             return false
         end
         local entity = Shared.worldEntities[item.id]
+        if not IsValid(entity) then entity = findWorldEntity(item) end
         if IsValid(entity) then
+            if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
+                persistEntitySnapshot(item.id, captureEntityState(entity))
+            end
             entity._lrpRemoving = true
             Shared.worldEntities[item.id] = nil
             entity:Remove()
@@ -615,8 +848,9 @@ local function reconcile()
         end
 
         local seen = {}
-        for _, ent in ipairs(ents.FindByClass("liferp_item")) do
-            if IsValid(ent) and ent.LifeRPInstanceId then
+        local candidates = ents.GetAll and ents.GetAll() or ents.FindByClass(WORLD_ITEM_CLASS)
+        for _, ent in ipairs(candidates) do
+            if IsValid(ent) and ent.LifeRPInstanceId and not (ent.IsWeapon and ent:IsWeapon()) and not (ent.IsPlayer and ent:IsPlayer()) then
                 local id = ent.LifeRPInstanceId
                 local item = Shared.toItem(Shared.itemRow(id))
                 if not item or item.location ~= LOCATION.WORLD or item.worldMap ~= map or seen[id] then
@@ -735,6 +969,8 @@ Shared.PocketStore = pocketStore
 Shared.PocketDrop = pocketDrop
 Shared.OnWorldEntityRemoved = onWorldEntityRemoved
 Shared.PickupWorld = pickupWorld
+Shared.CaptureEntityState = captureEntityState
+Shared.ApplyEntityState = applyEntityState
 
 -- =========================================================================================================
 -- Registration
@@ -743,6 +979,14 @@ Shared.PickupWorld = pickupWorld
 World.Api("Drop", dropApi)
 
 World.Start(function()
+    World.Hook("EntityRemoved", function(ent)
+        -- EntityRemoved runs after the entity is already invalid, so read the Lua fields directly.
+        if not ent or not ent.LifeRPInstanceId or ent._lrpRemoving then return end
+        if ent.IsWeapon and ent:IsWeapon() then return end
+        if ent.GetClass and ent:GetClass() == WORLD_ITEM_CLASS then return end
+        onWorldEntityRemoved(ent.LifeRPInstanceId)
+    end)
+
     World.Action("inventory.drop", function(ply, data)
         return dropApi(ply, data.itemId, data.quantity, data.requestId)
     end, { rate = { max = 8, window = 10 } })

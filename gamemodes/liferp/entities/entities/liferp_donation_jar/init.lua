@@ -29,6 +29,9 @@ end
 
 function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
+    if (not self.LifeRPDonationJarId or self.LifeRPDonationJarId == "") and self.GetJarId then
+        self.LifeRPDonationJarId = self:GetJarId()
+    end
     local jars = LifeRP and LifeRP.Core and LifeRP.Core.Service("economy.donation_jar")
     if jars and jars.Open then
         jars.Open(activator, self)
