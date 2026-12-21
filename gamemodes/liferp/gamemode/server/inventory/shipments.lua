@@ -370,6 +370,43 @@ local function takeFromBatch(ply, instanceId)
     return result
 end
 
+-- A broken crate can hold more weapons than one batch stack allows.
+local function spawnSplitBatches(item)
+    local def = Shared.definition(item.definitionId)
+    if not def then
+        if Shared.spawnWorldEntity then Shared.spawnWorldEntity(item) end
+        return
+    end
+    local max = Shared.maxStack(def)
+    local remaining = item.quantity
+    local ids = { item.id }
+    if remaining > max then
+        Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. max
+            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+            .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+        remaining = remaining - max
+        while remaining > 0 do
+            local chunk = math.min(remaining, max)
+            ids[#ids + 1] = Shared.insertItemTx(item.characterId, def, chunk, LOCATION.WORLD, {
+                worldX = item.worldX,
+                worldY = item.worldY,
+                worldZ = item.worldZ,
+                worldAng = item.worldAng,
+                worldMap = item.worldMap,
+                metadata = item.metadata,
+            })
+            remaining = remaining - chunk
+        end
+    end
+    for _, id in ipairs(ids) do
+        local row = Shared.toItem(Shared.itemRow(id))
+        if row and Shared.spawnWorldEntity then
+            Shared.spawnWorldEntity(row)
+            mergeNearbyBatches(row)
+        end
+    end
+end
+
 local function breakCrate(instanceId, entity)
     local item = Shared.toItem(Shared.itemRow(instanceId))
     if not item or not isShipment(item) then return false end
@@ -402,10 +439,7 @@ local function breakCrate(instanceId, entity)
     end
 
     local batch = Shared.toItem(Shared.itemRow(item.id))
-    if batch and Shared.spawnWorldEntity then
-        Shared.spawnWorldEntity(batch)
-        mergeNearbyBatches(batch)
-    end
+    if batch then spawnSplitBatches(batch) end
     return true
 end
 

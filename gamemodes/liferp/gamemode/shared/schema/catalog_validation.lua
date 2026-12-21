@@ -204,6 +204,12 @@ local function validateItems(items, errors, options)
                     Internal.failure(errors, prefix .. ".weapon_class", "Installed weapon class not found: " .. item.weapon_class)
                 end
             end
+            if item.weapon_batch ~= nil and type(item.weapon_batch) ~= "boolean" then
+                Internal.failure(errors, prefix .. ".weapon_batch", "Weapon batch must be true or false.")
+            end
+            if item.weapon_batch == true and (type(item.weapon_class) ~= "string" or item.weapon_class == "") then
+                Internal.failure(errors, prefix .. ".weapon_batch", "Weapon batches require a weapon class.")
+            end
             if item.adapter ~= nil and type(item.adapter) ~= "string" then
                 Internal.failure(errors, prefix .. ".adapter", "Adapter must be text.")
             end

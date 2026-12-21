@@ -306,11 +306,14 @@ local function insertItemTx(characterId, def, quantity, location, fields)
     return instanceId
 end
 
--- Pocket is a weapon-class tool, not a droppable weapon batch.
+-- Catalog flag decides batch behavior so addons do not need gamemode id checks.
 local function isWeaponBatch(def)
     if type(def) ~= "table" then return false end
-    if def.id == POCKET_DEFINITION then return false end
-    return type(def.weapon_class) == "string" and def.weapon_class ~= ""
+    if type(def.weapon_class) ~= "string" or def.weapon_class == "" then return false end
+    if def.weapon_batch == false then return false end
+    if def.weapon_batch == true then return true end
+    -- Older catalogs omit the flag: shop weapons are batches; loadout-only tools are not.
+    return def.purchasable ~= false or def.sellable ~= false
 end
 
 local function isStackable(def)

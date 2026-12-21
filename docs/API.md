@@ -672,6 +672,7 @@ characters are reassigned.
   "max_stack": 1,
   "weapon_class": "weapon_pistol",
   "adapter": "swep",
+  "weapon_batch": true,
   "usable": "none",
   "use_health": 0,
   "sell_price": 400,
