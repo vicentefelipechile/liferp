@@ -133,13 +133,13 @@ loadIsolated("server/inventory/world.lua", core, {
 })
 
 local source = fakeEntity({
-    class = "liferp_donation_jar",
-    model = "models/props_lab/jar01a.mdl",
+    class = "test_pocket_entity",
+    model = "models/props_c17/oildrum001.mdl",
     skin = 2,
     network = {
-        OwnerName = "Alex",
-        JarId = "jar_123",
-        JarTitle = "Donation Jar",
+        Label = "Alex",
+        Code = "ent_123",
+        Title = "Pocket Entity",
         Offset = Vector(1, 2, 3),
         Facing = Angle(4, 5, 6),
         Linked = { _kind = "entity" },
@@ -157,11 +157,11 @@ local source = fakeEntity({
 })
 
 local snapshot = handle.Shared.CaptureEntityState(source)
-assert(snapshot.class == "liferp_donation_jar", "class must be stored")
-assert(snapshot.model == "models/props_lab/jar01a.mdl", "model must be stored")
+assert(snapshot.class == "test_pocket_entity", "class must be stored")
+assert(snapshot.model == "models/props_c17/oildrum001.mdl", "model must be stored")
 assert(snapshot.skin == 2, "skin must be stored")
-assert(snapshot.network.OwnerName.kind == "string" and snapshot.network.OwnerName.value == "Alex")
-assert(snapshot.network.JarId.value == "jar_123")
+assert(snapshot.network.Label.kind == "string" and snapshot.network.Label.value == "Alex")
+assert(snapshot.network.Code.value == "ent_123")
 assert(snapshot.network.Offset.kind == "vector" and snapshot.network.Offset.value.x == 1)
 assert(snapshot.network.Facing.kind == "angle" and snapshot.network.Facing.value.p == 4)
 assert(snapshot.network.Linked == nil, "Entity NetworkVars must be skipped")
@@ -175,7 +175,7 @@ assert(snapshot.nw2 == nil, "NW2 tables must not be stored")
 assert(source.nw2Reads == 0, "GetNW2VarTable must not be read")
 
 local restored = fakeEntity({
-    class = "liferp_donation_jar",
+    class = "test_pocket_entity",
     model = "models/error.mdl",
     skin = 0,
     network = {},
@@ -183,11 +183,11 @@ local restored = fakeEntity({
     nw2 = {},
 })
 handle.Shared.ApplyEntityState(restored, snapshot)
-assert(restored._model == "models/props_lab/jar01a.mdl")
+assert(restored._model == "models/props_c17/oildrum001.mdl")
 assert(restored._skin == 2)
-assert(restored.restoredNetwork.OwnerName == "Alex")
-assert(restored.restoredNetwork.JarId == "jar_123")
-assert(restored.restoredNetwork.JarTitle == "Donation Jar")
+assert(restored.restoredNetwork.Label == "Alex")
+assert(restored.restoredNetwork.Code == "ent_123")
+assert(restored.restoredNetwork.Title == "Pocket Entity")
 assert(restored.restoredNetwork.Offset._kind == "vector" and restored.restoredNetwork.Offset.y == 2)
 assert(restored.restoredNetwork.Facing._kind == "angle" and restored.restoredNetwork.Facing.r == 6)
 assert(restored.appliedNw["LifeRP.Buyer"] == "Corner")
