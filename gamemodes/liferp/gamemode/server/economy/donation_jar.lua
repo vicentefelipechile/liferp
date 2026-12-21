@@ -34,6 +34,15 @@ local function jarsMetaKey(map)
     return "donation_jars:" .. tostring(map)
 end
 
+local function jarDisplayName()
+    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+        if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
+            return item.name
+        end
+    end
+    return JAR_CLASS
+end
+
 local function loadJars(map)
     local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(jarsMetaKey(map)))
     local jars = row and Shared.Storage.JsonDecode(row.value, {}) or {}
@@ -84,6 +93,7 @@ local function spawnJarEntity(jar)
     ent.LifeRPDonationJarHealth = tonumber(jar.health) or JAR_HEALTH
     ent:SetJarId(jar.id)
     ent:SetOwnerName(jar.ownerName or "Unknown")
+    ent:SetJarTitle(jarDisplayName())
     ent:SetModel(JAR_MODEL)
     return ent
 end
@@ -395,7 +405,7 @@ local function openJar(ply, ent)
     end
     Core.OpenMenu(ply, "donation_jar", {
         jarId = jar.id,
-        label = jar.ownerName or "Donation Jar",
+        label = jar.ownerName or jarDisplayName(),
     })
 end
 
@@ -481,6 +491,20 @@ DonationJar.Start(function()
 
     DonationJar.Timer(SAVE_INTERVAL, 0, saveLivePositions)
     DonationJar.TimerSimple(1, refreshJarEntities)
+
+    local configService = Core.Service("Config")
+    if configService and configService.OnChange then
+        configService.OnChange("economy.donation_jar", function()
+            local title = jarDisplayName()
+            for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
+                if IsValid(ent) then ent:SetJarTitle(title) end
+            end
+        end)
+        DonationJar.OnCleanup(function()
+            local live = Core.Service("Config")
+            if live and live.OnChange then live.OnChange("economy.donation_jar", nil) end
+        end)
+    end
 end)
 
 DonationJar.Stop(function()

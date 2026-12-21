@@ -17,15 +17,30 @@ local UI = LifeRP.UI
 local DonationJar = LifeRP.Core.Extend("menus").To("donation_jar")
 local Shared = DonationJar.Category().Shared
 
+local JAR_CLASS = "liferp_donation_jar"
+
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
+
+local function catalogTitle()
+    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+        if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
+            return item.name
+        end
+    end
+    return JAR_CLASS
+end
 
 local function buildDonationJar(scroll)
     local data = UI.WorkData or {}
     local content = Shared.makeScrollContent(scroll, 740, 520)
     local width = content:GetWide()
-    UI.PageHeading(content, "Donation jar", "Give cash to the jar owner, or review donations if this jar is yours.", width)
+    local title = catalogTitle()
+    if UI.WorkPanels and UI.WorkPanels.donation_jar then
+        UI.WorkPanels.donation_jar.title = title
+    end
+    UI.PageHeading(content, title, "Give cash to the jar owner, or review donations if this jar is yours.", width)
 
     local status = UI.Label(content, "Loading jar...", "DermaDefault", UI.Theme.muted)
     status:SetPos(8, 96)
@@ -124,7 +139,7 @@ Shared.buildDonationJar = buildDonationJar
 -- =========================================================================================================
 
 DonationJar.Start(function()
-    UI.RegisterWorkPanel("donation_jar", { title = "Donation Jar", build = Shared.buildDonationJar })
+    UI.RegisterWorkPanel("donation_jar", { title = catalogTitle(), build = Shared.buildDonationJar })
     DonationJar.OnPush("economy.donationJarFx", function(payload)
         if type(payload) ~= "table" then return end
         local ent = Entity(tonumber(payload.entIndex) or -1)

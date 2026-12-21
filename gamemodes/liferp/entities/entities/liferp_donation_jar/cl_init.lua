@@ -6,9 +6,19 @@
 include("shared.lua")
 
 local DRAW_RANGE = 400
-local TITLE = "Donation Jar"
 local ANIM_SPEED = 0.35
 local ANIM_RISE = 80
+local JAR_CLASS = "liferp_donation_jar"
+
+local function catalogTitle()
+    if not LifeRP or not LifeRP.Config or not LifeRP.Config.Get then return "" end
+    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+        if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
+            return item.name
+        end
+    end
+    return ""
+end
 
 function ENT:Initialize()
     self.donateAnims = {}
@@ -31,18 +41,20 @@ function ENT:Draw()
 
     local owner = self:GetOwnerName()
     if owner == "" then owner = "Unknown" end
+    local title = self:GetJarTitle()
+    if title == "" then title = catalogTitle() end
     local position = self:GetPos() + Vector(0, 0, 22)
     local angle = Angle(0, EyeAngles().y - 90, 90)
 
     cam.Start3D2D(position, angle, 0.08)
         surface.SetFont("DermaDefaultBold")
-        local titleWidth, titleHeight = surface.GetTextSize(TITLE)
+        local titleWidth, titleHeight = surface.GetTextSize(title)
         local ownerWidth = surface.GetTextSize(owner)
         surface.SetDrawColor(0, 0, 0, 180)
         surface.DrawRect(-titleWidth / 2 - 4, -titleHeight - 8, titleWidth + 8, titleHeight + 6)
         surface.SetTextColor(235, 235, 235, 255)
         surface.SetTextPos(-titleWidth / 2, -titleHeight - 5)
-        surface.DrawText(TITLE)
+        surface.DrawText(title)
         surface.DrawRect(-ownerWidth / 2 - 4, 2, ownerWidth + 8, titleHeight + 6)
         surface.SetTextPos(-ownerWidth / 2, 5)
         surface.DrawText(owner)
