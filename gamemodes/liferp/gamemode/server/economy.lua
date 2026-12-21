@@ -403,7 +403,13 @@ local function purchase(actor, offerId, requestId, categoryId)
     return U.Try(function()
         local kind = "economy.purchase"
         local existing = requestResult(requestId, kind)
-        if existing then return existing end
+        if existing then
+            local jars = Core.Service("economy.donation_jar")
+            if existing.ok and existing.data and existing.data.jarId and jars and jars.EnsureSpawned then
+                jars.EnsureSpawned(existing.data.jarId)
+            end
+            return existing
+        end
 
         ensureTradingAllowed(actor)
         local characterId = currentCharacter(actor)

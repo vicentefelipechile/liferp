@@ -16,7 +16,10 @@ function ENT:Initialize()
     self:SetMoveType(MOVETYPE_VPHYSICS)
     self:SetSolid(SOLID_VPHYSICS)
     self:SetUseType(SIMPLE_USE)
-    self.LifeRPDonationJarHealth = self.LifeRPDonationJarHealth or JAR_HEALTH
+    -- Engine damage dispatch needs entity health; the Lua counter alone is not enough.
+    self:SetMaxHealth(JAR_HEALTH)
+    self:SetHealth(self.LifeRPDonationJarHealth or JAR_HEALTH)
+    self.LifeRPDonationJarHealth = self:Health()
 
     local physics = self:GetPhysicsObject()
     if IsValid(physics) then

@@ -91,6 +91,8 @@ local function spawnJarEntity(jar)
     ent.LifeRPDonationJarId = jar.id
     ent.LifeRPOwnerCharacterId = jar.characterId
     ent.LifeRPDonationJarHealth = tonumber(jar.health) or JAR_HEALTH
+    ent:SetMaxHealth(JAR_HEALTH)
+    ent:SetHealth(ent.LifeRPDonationJarHealth)
     ent:SetJarId(jar.id)
     ent:SetOwnerName(jar.ownerName or "Unknown")
     ent:SetJarTitle(jarDisplayName())
@@ -191,6 +193,16 @@ local function placePosition(ply)
     return position
 end
 
+local function ensurePlaceAllowed(ply, position)
+    local protection = Core.Service("protection")
+    if not protection or not protection.constructionCheck then return end
+    local allowed, reason = protection.constructionCheck(ply, position)
+    if allowed then return end
+    local message = protection.constructionMessage and protection.constructionMessage(reason)
+        or "You cannot place that here."
+    Shared.throw("placement_blocked", message)
+end
+
 local function countOwned(characterId, item)
     local className = type(item) == "table" and item.place_class or JAR_CLASS
     local total = 0
@@ -236,17 +248,9 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
     local character = players and players.GetCharacter(actor) or nil
     if not character then Shared.throw("no_character", "Select a character first.") end
 
-    local newBalance
-    Shared.Storage.Transaction(function()
-        local balance = Shared.balanceOf(characterId)
-        if balance == nil then Shared.throw("account_not_found", "Your character has no account.") end
-        if balance < price then Shared.throw("insufficient_funds", "You do not have enough money.") end
-        Shared.setBalance(characterId, balance - price)
-        Shared.ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
-        newBalance = balance - price
-    end)
-
     local position = placePosition(actor)
+    ensurePlaceAllowed(actor, position)
+
     local jar = {
         id = Shared.Storage.GenerateId("jar"),
         className = item.place_class,
@@ -259,33 +263,46 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
         donations = {},
     }
     local map = game.GetMap()
-    local jars = loadJars(map)
-    jars[jar.id] = jar
-    saveJars(map, jars)
+    local newBalance
+    local result
+    -- Keep the debit, jar record and idempotent request in one commit so a crash cannot charge twice.
+    Shared.Storage.Transaction(function()
+        local balance = Shared.balanceOf(characterId)
+        if balance == nil then Shared.throw("account_not_found", "Your character has no account.") end
+        if balance < price then Shared.throw("insufficient_funds", "You do not have enough money.") end
+        Shared.setBalance(characterId, balance - price)
+        Shared.ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
+        newBalance = balance - price
+        local jars = loadJars(map)
+        jars[jar.id] = jar
+        saveJars(map, jars)
+        result = {
+            offerId = offer.id,
+            itemId = item.id,
+            categoryId = categoryId,
+            quantity = 1,
+            price = price,
+            balance = newBalance,
+            jarId = jar.id,
+            placed = true,
+        }
+        Shared.storeRequest(requestId, "economy.purchase", actor, characterId, result)
+    end)
 
     local ent = spawnJarEntity(jar)
     if not IsValid(ent) then
-        jars[jar.id] = nil
-        saveJars(map, jars)
         Shared.Storage.Transaction(function()
+            local jars = loadJars(map)
+            jars[jar.id] = nil
+            saveJars(map, jars)
             local balance = Shared.balanceOf(characterId) or 0
             Shared.setBalance(characterId, balance + price)
             Shared.ledger(actor, "system:commerce", characterId, price, "Refund:" .. offer.id, Shared.Storage.GenerateId("refund"))
+            Shared.Storage.Query("DELETE FROM liferp_requests WHERE id = " .. Shared.Storage.Escape(requestId))
         end)
         Shared.throw("jar_spawn_failed", "The donation jar could not be placed.")
     end
 
-    local result = {
-        offerId = offer.id,
-        itemId = item.id,
-        categoryId = categoryId,
-        quantity = 1,
-        price = price,
-        balance = newBalance,
-        jarId = jar.id,
-        placed = true,
-    }
-    Shared.storeRequest(requestId, "economy.purchase", actor, characterId, result)
     Shared.notifyCharacter(characterId)
     Core.Notify(actor, "Donation jar placed.", "success")
     return U.Ok(result)
@@ -416,7 +433,10 @@ local function applyDamage(ent, damageInfo)
         amount = math.max(0, tonumber(damageInfo:GetDamage()) or 0)
     end
     if amount <= 0 then return end
+    if ent._liferpJarDamageAt == CurTime() then return end
+    ent._liferpJarDamageAt = CurTime()
     ent.LifeRPDonationJarHealth = (tonumber(ent.LifeRPDonationJarHealth) or JAR_HEALTH) - amount
+    if IsValid(ent) then ent:SetHealth(math.max(0, ent.LifeRPDonationJarHealth)) end
     local map = game.GetMap()
     local jars = loadJars(map)
     local jar = jars[ent.LifeRPDonationJarId]
@@ -435,8 +455,15 @@ local function applyDamage(ent, damageInfo)
     saveJars(map, jars)
 end
 
+local function ensureSpawned(jarId)
+    local jar = jarById(jarId)
+    if not jar then return nil end
+    return spawnJarEntity(jar)
+end
+
 DonationJar.Service.CountOwned = countOwnedJars
 DonationJar.Service.PlacePurchased = placePurchased
+DonationJar.Service.EnsureSpawned = ensureSpawned
 DonationJar.Service.Open = openJar
 DonationJar.Service.ApplyDamage = applyDamage
 
@@ -474,6 +501,12 @@ DonationJar.Start(function()
         if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
         openJar(ply, ent)
         return false
+    end)
+
+    DonationJar.Hook("EntityTakeDamage", function(target, damageInfo)
+        if not IsValid(target) or not target.LifeRPDonationJarId then return end
+        applyDamage(target, damageInfo)
+        return true
     end)
 
     DonationJar.Hook("PhysgunDrop", function(_, ent)
