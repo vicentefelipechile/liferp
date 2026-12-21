@@ -103,12 +103,12 @@ end
 
 local function characterOf(ply)
     local players = Core.Service("Players")
-    return players and players.GetCharacter and players.GetCharacter(ply) or nil
+    return players.GetCharacter(ply)
 end
 
 local function hasCap(ply, capability)
     local players = Core.Service("Players")
-    return players and players.HasCapability and players.HasCapability(ply, capability) or false
+    return players.HasCapability(ply, capability)
 end
 
 local function isPolice(ply)
@@ -362,7 +362,6 @@ end
 
 local function seizeBags(ply, characterId, returnToVault)
     local inventory = Core.Service("Inventory")
-    if not inventory or not inventory.CountItem or not inventory.ConsumeItem then return 0 end
     local held = listCharacterBags(characterId)
     if #held == 0 then return 0 end
     local total = 0
@@ -413,9 +412,7 @@ local function placeSite(actor, kind)
         sites.washers[id] = { id = id, x = x, y = y, z = z }
     end
     saveSites(map, sites)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "heists.place", id, { kind = kind, map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "heists.place", id, { kind = kind, map = map })
     spawnSites()
     pushState()
     return U.Ok({ id = id, kind = kind, x = x, y = y, z = z })
@@ -445,9 +442,7 @@ local function removeAimedSite(actor)
         return U.Err("no_target", "Look at a vault or washer.")
     end
     saveSites(map, sites)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "heists.remove", removed, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "heists.remove", removed, { map = map })
     spawnSites()
     pushState()
     return U.Ok({ removed = removed })
@@ -534,10 +529,6 @@ local function payout(vaultId, raid)
         return
     end
     local inventory = Core.Service("Inventory")
-    if not inventory or not inventory.CanDeliver or not inventory.DeliverPurchase then
-        cancelRaid(vaultId, "Inventory is unavailable.")
-        return
-    end
     local share = math.floor((tonumber(raid.cash) or 0) / #winners)
     if share <= 0 then
         cancelRaid(vaultId, "The vault had nothing to split.")
@@ -642,7 +633,7 @@ local function tickRaids()
             local character = characterOf(ply)
             if character then
                 local inventory = Core.Service("Inventory")
-                local count = inventory and inventory.CountItem and inventory.CountItem(character.id, BAG_ITEM) or 0
+                local count = inventory.CountItem(character.id, BAG_ITEM)
                 if count > 0 then
                     if isPolice(ply) then
                         seizeBags(ply, character.id, true)
@@ -678,16 +669,13 @@ local function washBags(ply, requestId)
         local payoutAmount = math.floor(total * percent / 100)
         local inventory = Core.Service("Inventory")
         local economy = Core.Service("Economy")
-        if not inventory or not inventory.ConsumeItem or not economy or not economy.Credit then
-            return U.Err("module_unavailable", "Wash services are unavailable.")
-        end
         Shared.Storage.Transaction(function()
             local count = inventory.CountItem(character.id, BAG_ITEM)
             if count > 0 then inventory.ConsumeItem(character.id, BAG_ITEM, count) end
             for _, bag in ipairs(held) do clearBagRecord(bag.id) end
             economy.Credit(character.id, payoutAmount, "Heist wash", requestId, ply)
         end)
-        if economy.SendState then economy.SendState(ply) end
+        economy.SendState(ply)
         Core.Notify(ply, "The washer cleaned your dirty money.", "success")
         pushState()
         return U.Ok({ washed = total, paid = payoutAmount })
@@ -760,11 +748,11 @@ Heists.Start(function()
         end
         if ent.LifeRPInstanceId then
             local inventory = Core.Service("Inventory")
-            local item = inventory and inventory.GetItem and inventory.GetItem(ent.LifeRPInstanceId)
+            local item = inventory.GetItem(ent.LifeRPInstanceId)
             if item and item.definitionId == BAG_ITEM and isPolice(ply) then
                 local bags = loadBags()
                 local info = bags[item.id]
-                local picked = inventory.PickupWorld and inventory.PickupWorld(ply, item.id)
+                local picked = inventory.PickupWorld(ply, item.id)
                 if picked and picked.ok then
                     local character = characterOf(ply)
                     if character then seizeBags(ply, character.id, true) end

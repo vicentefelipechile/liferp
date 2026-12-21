@@ -378,9 +378,7 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     end
 
     broadcast()
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, auditAction, "revision:" .. tostring(revision), auditDetails)
-    end
+    pcall(LifeRP.Admin.Audit, actor, auditAction, "revision:" .. tostring(revision), auditDetails)
     return revision
 end
 

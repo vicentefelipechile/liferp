@@ -162,7 +162,7 @@ end
 
 local function publicJar(jar, actor)
     local players = Core.Service("Players")
-    local characterId = players and players.GetCharacterId(actor) or nil
+    local characterId = players.GetCharacterId(actor)
     local donations = {}
     for _, entry in ipairs(jar.donations or {}) do
         donations[#donations + 1] = {
@@ -195,10 +195,9 @@ end
 
 local function ensurePlaceAllowed(ply, position)
     local protection = Core.Service("protection")
-    if not protection or not protection.constructionCheck then return end
     local allowed, reason = protection.constructionCheck(ply, position)
     if allowed then return end
-    local message = protection.constructionMessage and protection.constructionMessage(reason)
+    local message = protection.constructionMessage(reason)
         or "You cannot place that here."
     Shared.throw("placement_blocked", message)
 end
@@ -245,7 +244,7 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
     end
 
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(actor) or nil
+    local character = players.GetCharacter(actor)
     if not character then Shared.throw("no_character", "Select a character first.") end
 
     local position = placePosition(actor)
@@ -338,7 +337,7 @@ local function donate(actor, jarId, amount, requestId)
         if not amount then Shared.throw("invalid_amount", "Invalid amount.") end
 
         local players = Core.Service("Players")
-        local donor = players and players.GetCharacter(actor) or nil
+        local donor = players.GetCharacter(actor)
         local donorName = donor and donor.name or "Unknown"
         local receipt
         Shared.Storage.Transaction(function()
@@ -374,8 +373,8 @@ local function donate(actor, jarId, amount, requestId)
         Shared.notifyCharacter(donorId)
         Shared.notifyCharacter(jar.characterId)
         Core.Notify(actor, "Donation sent.", "success")
-        local ownerPly = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(jar.characterId) or nil
-        if IsValid(ownerPly) then
+        local ownerPly = players.GetPlayerByCharacterId(jar.characterId)
+        if ownerPly then
             Core.Notify(ownerPly, donorName .. " donated to your jar.", "success")
         end
         if IsValid(ent) then
@@ -429,7 +428,7 @@ end
 local function applyDamage(ent, damageInfo)
     if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
     local amount = 0
-    if damageInfo and damageInfo.GetDamage then
+    if damageInfo then
         amount = math.max(0, tonumber(damageInfo:GetDamage()) or 0)
     end
     if amount <= 0 then return end
@@ -526,18 +525,16 @@ DonationJar.Start(function()
     DonationJar.TimerSimple(1, refreshJarEntities)
 
     local configService = Core.Service("Config")
-    if configService and configService.OnChange then
-        configService.OnChange("economy.donation_jar", function()
-            local title = jarDisplayName()
-            for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-                if IsValid(ent) then ent:SetJarTitle(title) end
-            end
-        end)
-        DonationJar.OnCleanup(function()
-            local live = Core.Service("Config")
-            if live and live.OnChange then live.OnChange("economy.donation_jar", nil) end
-        end)
-    end
+    configService.OnChange("economy.donation_jar", function()
+        local title = jarDisplayName()
+        for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
+            if IsValid(ent) then ent:SetJarTitle(title) end
+        end
+    end)
+    DonationJar.OnCleanup(function()
+        local live = Core.Service("Config")
+        live.OnChange("economy.donation_jar", nil)
+    end)
 end)
 
 DonationJar.Stop(function()

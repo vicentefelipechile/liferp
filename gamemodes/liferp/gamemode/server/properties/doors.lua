@@ -33,17 +33,14 @@ local function groupRows(map, keys)
 end
 
 local function audit(actor, action, target, data)
-    if not (LifeRP.Admin and LifeRP.Admin.Audit) then return end
     local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
     if not ok then Core.Diagnostics.Report("properties.doors", "audit_failed", tostring(err)) end
 end
 
 local function notifyInventory(characterId)
     local inventory = Core.Service("Inventory")
-    if inventory and inventory.NotifyInventory then
-        local ok, err = pcall(inventory.NotifyInventory, characterId)
-        if not ok then Core.Diagnostics.Report("properties.doors", "notify_inventory_failed", tostring(err)) end
-    end
+    local ok, err = pcall(inventory.NotifyInventory, characterId)
+    if not ok then Core.Diagnostics.Report("properties.doors", "notify_inventory_failed", tostring(err)) end
 end
 
 -- =========================================================================================================
@@ -60,7 +57,7 @@ local function purchase(actor, requestId)
         if not LifeRP.Config.Get("properties.enabled") then Shared.throw("properties_disabled", "Door purchases are disabled.") end
 
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn before buying property.") end
         local door, message = Shared.lookedDoor(actor)
@@ -72,7 +69,6 @@ local function purchase(actor, requestId)
         local keys = Shared.groupKeysFor(map, key)
         local price = Shared.priceFor(map, key)
         local economy = Core.Service("Economy")
-        if not economy or not economy.Debit then Shared.throw("module_unavailable", "Economy is unavailable.") end
 
         local propertyId, balance, resale
         Shared.Storage.Transaction(function()
@@ -119,7 +115,7 @@ end
 local function quote(actor)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(actor)
+    local character = players.GetCharacter(actor)
     local steamid = Shared.steamidOf(actor)
     local door, message = Shared.lookedDoor(actor)
     if not door then return U.Err("no_door", message or "Look at a door.") end
@@ -135,7 +131,7 @@ local function quote(actor)
         map = map, entityKey = key, entityKeys = keys, doorCount = #keys,
         price = price, resaleValue = resale, resalePercent = percent,
         rentalPrice = Shared.rentalPrice(), rentalDuration = Shared.rentalDuration(),
-        rental = Shared.rentalForKeys and Shared.rentalForKeys(map, keys) or nil,
+        rental = Shared.rentalForKeys(map, keys) or nil,
         storageCount = 0,
         owned = property ~= nil,
         owner = property and (property.owner_steamid == steamid and "self" or "other") or nil,
@@ -159,7 +155,7 @@ local function sell(actor, requestId)
         if existing then return existing end
         if not LifeRP.Config.Get("properties.enabled") then Shared.throw("properties_disabled", "Property sales are disabled.") end
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn before selling property.") end
         local door, message = Shared.lookedDoor(actor)
@@ -176,15 +172,14 @@ local function sell(actor, requestId)
         local price = tonumber(rows[1].price) or Shared.priceFor(map, key)
         local payout = Shared.resaleValue(price)
         local economy = Core.Service("Economy")
-        if not economy or not economy.Credit then Shared.throw("module_unavailable", "Economy is unavailable.") end
         local balance, recipient, storageResults
         Shared.Storage.Transaction(function()
             for _, groupKey in ipairs(keys) do
                 Shared.Storage.Query("DELETE FROM liferp_properties WHERE map = " .. Shared.Storage.Escape(map)
                     .. " AND entity_key = " .. Shared.Storage.Escape(groupKey))
             end
-            storageResults = Shared.releaseStorageForKeys and Shared.releaseStorageForKeys(map, keys, "property_sold") or {}
-            if Shared.removeRentalForKeys then Shared.removeRentalForKeys(map, keys) end
+            storageResults = Shared.releaseStorageForKeys(map, keys, "property_sold") or {}
+            Shared.removeRentalForKeys(map, keys)
             balance = economy.Credit(character.id, payout, "Property resale:" .. key, requestId, actor)
             recipient = { steamid = steamid, characterId = character.id, name = character.name }
             Shared.storeRequest(requestId, kind, actor, character.id, {
@@ -222,7 +217,7 @@ local function toggleLock(actor, requestId)
         if existing then return existing end
 
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         local door, message = Shared.lookedDoor(actor)
         if not door then Shared.throw("no_door", message or "Look at a door.") end
@@ -257,7 +252,7 @@ local function grantAccess(actor, targetPly, requestId)
         if existing then return existing end
 
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         local door, message = Shared.lookedDoor(actor)
         if not door then Shared.throw("no_door", message or "Look at a door.") end
@@ -312,7 +307,7 @@ local function revokeAccess(actor, targetPly, requestId)
         if existing then return existing end
 
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         local door, message = Shared.lookedDoor(actor)
         if not door then Shared.throw("no_door", message or "Look at a door.") end
@@ -400,8 +395,8 @@ local function releaseProperty(propertyId, actor)
     Shared.Storage.Transaction(function()
         Shared.Storage.Query("DELETE FROM liferp_properties WHERE map = " .. Shared.Storage.Escape(row.map)
             .. " AND entity_key = " .. Shared.Storage.Escape(row.entity_key))
-        storageResults = Shared.releaseStorageForKeys and Shared.releaseStorageForKeys(row.map, keys, "property_released") or {}
-        if Shared.removeRentalForKeys then Shared.removeRentalForKeys(row.map, keys) end
+        storageResults = Shared.releaseStorageForKeys(row.map, keys, "property_released") or {}
+        Shared.removeRentalForKeys(row.map, keys)
     end)
     for _, groupKey in ipairs(keys) do Shared.invalidateProperty(row.map, groupKey) end
     for _, result in ipairs(storageResults or {}) do

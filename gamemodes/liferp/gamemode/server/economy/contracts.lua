@@ -69,7 +69,7 @@ end
 
 local function playerBySteam(steam)
     local trade = Core.Service("economy.trade")
-    return trade and trade.PlayerBySteam(steam) or nil
+    return trade.PlayerBySteam(steam)
 end
 
 local function pushContract(contract)
@@ -107,12 +107,10 @@ local function settleContract(contract, actor)
         creatorCharacterId = contract.creator.characterId, ledgerId = ledgerId,
         requestId = requestId, at = contract.completedAt,
     }
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.contractSettled", contract.id, {
-            creator = contract.creator.characterId, executor = executor.characterId,
-            amount = contract.amount, ledgerId = ledgerId, condition = contract.condition.type,
-        })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.contractSettled", contract.id, {
+        creator = contract.creator.characterId, executor = executor.characterId,
+        amount = contract.amount, ledgerId = ledgerId, condition = contract.condition.type,
+    })
     return contract.settlement
 end
 
@@ -162,12 +160,10 @@ local function processExpiredContracts()
                     Core.Notify(executorPly, "A contract expired; the reserved payment was refunded and no payout was made.", "warning")
                 end
             end
-            if LifeRP.Admin and LifeRP.Admin.Audit then
-                pcall(LifeRP.Admin.Audit, nil, "economy.contractExpired", id, {
-                    creator = refreshed.creator.characterId, executor = refreshed.executor and refreshed.executor.characterId or nil,
-                    amount = refreshed.amount, expiredAt = refreshed.expiresAt,
-                })
-            end
+            pcall(LifeRP.Admin.Audit, nil, "economy.contractExpired", id, {
+                creator = refreshed.creator.characterId, executor = refreshed.executor and refreshed.executor.characterId or nil,
+                amount = refreshed.amount, expiredAt = refreshed.expiresAt,
+            })
         elseif not ok then
             Core.Diagnostics.Report("Economy", "contract_expiry_failed", tostring(err))
         end
@@ -208,7 +204,7 @@ local function contractList(actor)
         return (tonumber(a.createdAt) or 0) > (tonumber(b.createdAt) or 0)
     end)
     local players = Core.Service("Players")
-    local characterId = players and players.GetCharacterId and players.GetCharacterId(actor) or nil
+    local characterId = players.GetCharacterId(actor)
     return U.Ok({
         contracts = list,
         cash = characterId and (Shared.balanceOf(characterId) or 0) or 0,
@@ -280,12 +276,10 @@ local function contractCreate(actor, data)
             saveContracts(contracts)
             Shared.storeRequest(data.requestId, "economy.contractCreate", actor, creatorId, contractState(contract))
         end)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.contractCreate", id, {
-                creator = creatorId, amount = amount, condition = conditionType,
-                itemId = def.id, quantity = quantity, expiresAt = contract.expiresAt,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.contractCreate", id, {
+            creator = creatorId, amount = amount, condition = conditionType,
+            itemId = def.id, quantity = quantity, expiresAt = contract.expiresAt,
+        })
         Shared.notifyCharacter(creatorId)
         pushContract(contract)
         Core.Notify(actor, string.format("Contract created; %s%d reserved until %s.", Shared.currency(), amount,
@@ -333,11 +327,9 @@ local function contractAccept(actor, contractId, requestId)
             Shared.storeRequest(requestId, "economy.contractAccept", actor, executorId, contractState(contract))
             acceptedContract = contract
         end)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.contractAccept", contractId, {
-                executor = acceptedContract.executor.characterId, creator = acceptedContract.creator.characterId,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.contractAccept", contractId, {
+            executor = acceptedContract.executor.characterId, creator = acceptedContract.creator.characterId,
+        })
         pushContract(acceptedContract)
         Core.Notify(actor, "Contract accepted. Complete the registered condition before the deadline.", "success")
         local creatorPly = playerBySteam(acceptedContract.creator.steamid)
@@ -377,11 +369,9 @@ local function contractCancel(actor, contractId, requestId)
             Shared.storeRequest(requestId, "economy.contractCancel", actor, contract.creator.characterId, contractState(contract))
             canceled = contract
         end)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.contractCancel", contractId, {
-                creator = canceled.creator.characterId, amount = canceled.amount,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.contractCancel", contractId, {
+            creator = canceled.creator.characterId, amount = canceled.amount,
+        })
         Shared.notifyCharacter(canceled.creator.characterId)
         pushContract(canceled)
         Core.Notify(actor, string.format("Contract canceled; %s%d refunded.", Shared.currency(), canceled.amount), "success")
@@ -401,9 +391,6 @@ local function contractDeliver(actor, contractId, instanceId, requestId)
         Shared.ensureTradingAllowed(actor)
         local executorId = Shared.currentCharacter(actor)
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.TradeItemSnapshot or not inventory.HoldItem or not inventory.DeliverHeldItem then
-            Shared.throw("module_unavailable", "Inventory is unavailable.")
-        end
         local creatorPly, resultReceipt, updatedContract
         Shared.Storage.Transaction(function()
             local contracts = loadContracts()
@@ -458,10 +445,8 @@ local function contractDeliver(actor, contractId, instanceId, requestId)
             Shared.storeRequest(requestId, "economy.contractDeliver", actor, executorId, resultReceipt)
         end)
         local inv = Core.Service("Inventory")
-        if inv and inv.NotifyInventory then
-            pcall(inv.NotifyInventory, updatedContract.executor.characterId)
-            pcall(inv.NotifyInventory, updatedContract.creator.characterId)
-        end
+        pcall(inv.NotifyInventory, updatedContract.executor.characterId)
+        pcall(inv.NotifyInventory, updatedContract.creator.characterId)
         local executorPly = playerBySteam(updatedContract.executor.steamid)
         for _, info in ipairs({ { ply = executorPly, charId = updatedContract.executor.characterId },
             { ply = creatorPly, charId = updatedContract.creator.characterId } }) do
@@ -574,7 +559,7 @@ Contracts.Start(function()
 
     Contracts.Command("contracts", "Open the contracts service terminal you are near.", function(ply)
         local terminals = Core.Service("economy.terminals")
-        local terminal = terminals and terminals.FindNearest(ply, "contracts") or nil
+        local terminal = terminals.FindNearest(ply, "contracts")
         if not terminal then
             Core.Notify(ply, "Find and use a contracts service terminal first.", "warning")
             return

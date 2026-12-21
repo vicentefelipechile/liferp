@@ -152,7 +152,7 @@ local function buyerListAction(ply)
     local record = nil
     if IsValid(ply) then
         local players = Core.Service("Players")
-        local characterId = players and players.GetCharacterId and players.GetCharacterId(ply) or nil
+        local characterId = players.GetCharacterId(ply)
         if characterId and type(firstIncome[characterId]) == "table" then record = firstIncome[characterId] end
     end
     return U.Ok({ map = map, buyers = list, firstIncome = record })
@@ -247,11 +247,9 @@ local function buyerPlace(actor, data)
         current[id] = existing
         saveBuyers(map, current)
     end)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, created and "buyer.place" or "buyer.update", id, {
-            map = map, name = name, items = existing.items, x = existing.x, y = existing.y, z = existing.z,
-        })
-    end
+    pcall(LifeRP.Admin.Audit, actor, created and "buyer.place" or "buyer.update", id, {
+        map = map, name = name, items = existing.items, x = existing.x, y = existing.y, z = existing.z,
+    })
     notifyBuyerState()
     refreshBuyerEntities()
     local list = buyerList(map)
@@ -274,9 +272,7 @@ local function buyerRemove(actor, buyerId)
         end
     end)
     if not removed then return U.Err("buyer_not_found", "That buyer does not exist on this map.") end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "buyer.remove", buyerId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "buyer.remove", buyerId, { map = map })
     notifyBuyerState()
     refreshBuyerEntities()
     return U.Ok({ removed = buyerId })
@@ -305,15 +301,12 @@ local function sellToBuyer(actor, request)
         local target = Vector(tonumber(buyer.x) or 0, tonumber(buyer.y) or 0, tonumber(buyer.z) or 0)
         if position:Distance(target) > BUYER_RANGE then Shared.throw("too_far", "Move closer to the buyer.") end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.GetItem or not inventory.TakeFromBag then
-            Shared.throw("module_unavailable", "Inventory is unavailable.")
-        end
         local item = inventory.GetItem(instanceId)
         if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
         if item.location ~= Enums.InventoryLocation.GRID then Shared.throw("item_unavailable", "Only bag items can be sold to a buyer.") end
         local accepted = type(buyer.items) == "table" and buyer.items or {}
         local restricted = Core.Service("economy.restricted")
-        if restricted and restricted.IsRestrictedItem and restricted.IsRestrictedItem(item.definitionId) then
+        if restricted.IsRestrictedItem(item.definitionId) then
             Shared.throw("restricted_goods", "Restricted merchandise is rejected by common commerce.")
         end
         local unitPrice = tonumber(accepted[item.definitionId])
@@ -353,14 +346,14 @@ local function sellToBuyer(actor, request)
             }
             Shared.storeRequest(request.requestId, kind, actor, characterId, receipt)
         end)
-        if firstFlag and LifeRP.Admin and LifeRP.Admin.Audit then
+        if firstFlag then
             pcall(LifeRP.Admin.Audit, actor, "economy.firstIncome", characterId, {
                 minutes = firstIncome.minutes, amount = receipt.amount, itemId = receipt.definitionId, kind = "buyer",
                 buyer = receipt.buyerName,
             })
         end
         Shared.notifyCharacter(characterId)
-        if inventory.NotifyCharacter then pcall(inventory.NotifyCharacter, characterId) end
+        pcall(inventory.NotifyCharacter, characterId)
         Core.Push(actor, "economy.receipt", receipt)
         Core.Notify(actor, string.format("Sold %d %s to %s for %s%d.",
             quantity, tostring(receipt.itemName), tostring(receipt.buyerName), Shared.currency(), amount), "success")
@@ -373,7 +366,7 @@ end
 local function getFirstIncome(actor, targetCharacterId)
     local players = Core.Service("Players")
     local characterId = targetCharacterId
-    if not characterId and IsValid(actor) and players and players.GetCharacterId then
+    if not characterId and IsValid(actor) then
         characterId = players.GetCharacterId(actor)
     end
     if type(characterId) ~= "string" or characterId == "" then return U.Err("no_character", "No target character.") end

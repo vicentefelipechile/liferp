@@ -75,17 +75,15 @@ Protection.RawApi("SendState")
 Protection.Init(function(ctx)
     Shared.Storage = ctx.Service("Storage")
     ctx.SetService(Shared)
-    if Shared.refreshTools then Shared.refreshTools() end
+    Shared.refreshTools()
     local configService = ctx.Service("Config")
-    if configService and configService.OnChange then
-        configService.OnChange("Protection", function()
-            if Shared.refreshTools then Shared.refreshTools() end
-        end)
-        ctx.OnCleanup(function()
-            local live = Core.Service("Config")
-            if live and live.OnChange then live.OnChange("Protection", nil) end
-        end)
-    end
+    configService.OnChange("Protection", function()
+        Shared.refreshTools()
+    end)
+    ctx.OnCleanup(function()
+        local live = Core.Service("Config")
+        live.OnChange("Protection", nil)
+    end)
 end)
 
 Protection.Health(function()

@@ -35,9 +35,9 @@ local function processCraftSessions()
     for characterId, session in pairs(snapshot) do
         if type(session) == "table" and session.status == Enums.CraftStatus.CRAFTING then
             local changed = false
-            local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
-            local character = IsValid(ply) and players.GetCharacter and players.GetCharacter(ply) or nil
-            local active = IsValid(ply) and ply:Alive() and character and not character.arrested
+            local ply = players.GetPlayerByCharacterId(characterId)
+            local character = ply and players.GetCharacter(ply)
+            local active = ply and ply:Alive() and character and not character.arrested
             if active and session.stationName ~= "hand" then
                 local station = Crafting.FindCraftStationByName(session.stationName, game.GetMap())
                 if not station or ply:GetPos():Distance(Vector(station.x, station.y, station.z)) > Crafting.CraftRange() then
@@ -86,14 +86,14 @@ local function processCraftSessions()
                     end
                 end
                 if delivered then
-                    if inventory.NotifyInventory then pcall(inventory.NotifyInventory, characterId) end
-                    local p2 = players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
-                    if IsValid(p2) then
+                    pcall(inventory.NotifyInventory, characterId)
+                    local p2 = players.GetPlayerByCharacterId(characterId)
+                    if p2 then
                         Core.Notify(p2, "Crafting completed: " .. tostring(session.recipeName) .. ".", "success")
                     end
                 elseif claimable then
-                    local p2 = players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
-                    if IsValid(p2) then
+                    local p2 = players.GetPlayerByCharacterId(characterId)
+                    if p2 then
                         Core.Notify(p2, "Crafting completed, but your inventory is full. The product is claimable once you have space.", "warning")
                     end
                 end
@@ -165,9 +165,6 @@ local function craftStart(actor, recipeId, requestId)
             if not allowed then Shared.throw("requirement_not_met", "Your current job does not meet the recipe requirements.") end
         end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.CountItem or not inventory.ConsumeItem then
-            Shared.throw("module_unavailable", "Inventory is unavailable.")
-        end
         local session
         Shared.Storage.Transaction(function()
             local sessions = Crafting.LoadCraftSessions()
@@ -196,12 +193,10 @@ local function craftStart(actor, recipeId, requestId)
             Crafting.SaveCraftSessions(sessions)
             Shared.storeRequest(requestId, "economy.craftStart", actor, characterId, Crafting.CraftPublicSession(session))
         end)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.craftStart", recipeId, {
-                characterId = characterId, duration = recipe.duration, station = recipe.stationName,
-            })
-        end
-        if inventory.NotifyInventory then pcall(inventory.NotifyInventory, characterId) end
+        pcall(LifeRP.Admin.Audit, actor, "economy.craftStart", recipeId, {
+            characterId = characterId, duration = recipe.duration, station = recipe.stationName,
+        })
+        pcall(inventory.NotifyInventory, characterId)
         Crafting.PushCraftState(characterId)
         Core.Notify(actor, string.format("Crafting started: %s (%ds).", recipe.name, recipe.duration), "success")
         return U.Ok(Crafting.CraftPublicSession(session))
@@ -211,7 +206,7 @@ end
 local function craftStatus(actor)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     local players = Core.Service("Players")
-    local characterId = players and players.GetCharacterId and players.GetCharacterId(actor) or nil
+    local characterId = players.GetCharacterId(actor)
     if not characterId then return U.Err("no_character", "Select a character first.") end
     return U.Ok(Crafting.CraftPublicSession(Crafting.LoadCraftSessions()[characterId]))
 end
@@ -224,7 +219,6 @@ local function craftClaim(actor, requestId)
         if existing then return existing end
         local characterId = Shared.currentCharacter(actor)
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.DeliverCrafted then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         local receipt
         local okErr, txError = pcall(function()
             Shared.Storage.Transaction(function()
@@ -246,12 +240,10 @@ local function craftClaim(actor, requestId)
             if U.IsThrown(txError) then Shared.throw(txError.code, txError.message) end
             Shared.throw("craft_claim_failed", tostring(txError))
         end
-        if inventory.NotifyInventory then pcall(inventory.NotifyInventory, characterId) end
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.craftClaim", receipt.recipeId, {
-                characterId = characterId, items = receipt.items,
-            })
-        end
+        pcall(inventory.NotifyInventory, characterId)
+        pcall(LifeRP.Admin.Audit, actor, "economy.craftClaim", receipt.recipeId, {
+            characterId = characterId, items = receipt.items,
+        })
         Crafting.PushCraftState(characterId)
         Core.Notify(actor, "Crafted items claimed: " .. tostring(receipt.recipeName) .. ".", "success")
         return U.Ok(receipt)

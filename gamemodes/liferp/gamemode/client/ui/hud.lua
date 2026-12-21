@@ -32,7 +32,7 @@ local function textHeight(font)
 end
 local function hudStyle()
     local styles = Core.Service("HUDStyles")
-    local style = styles and styles.Get and styles.Get(Shared.hudAnim.styleKey)
+    local style = styles.Get(Shared.hudAnim.styleKey)
     if style then return style end
     local theme = UI.Theme
     return {

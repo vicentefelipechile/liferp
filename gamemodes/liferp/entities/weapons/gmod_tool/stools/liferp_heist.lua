@@ -16,11 +16,7 @@ end
 
 local function runPlace(ply, method)
     if not SERVER then return true end
-    local heists = LifeRP and LifeRP.Heists
-    if not heists or not heists[method] then
-        if IsValid(ply) then ply:ChatPrint("Heists are unavailable.") end
-        return false
-    end
+    local heists = LifeRP.Heists
     local result = heists[method](ply)
     if IsValid(ply) then
         if result and result.ok then

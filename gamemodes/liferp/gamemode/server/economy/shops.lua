@@ -53,7 +53,7 @@ end
 
 local function requireTrader(actor)
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(actor) or nil
+    local character = players.GetCharacter(actor)
     if not character then return nil, "no_character" end
     if character.jobId ~= "trader" then return nil, "not_trader" end
     return character
@@ -61,8 +61,8 @@ end
 
 local function pushOwnShop(characterId)
     local players = Core.Service("Players")
-    local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
-    if not IsValid(ply) then return end
+    local ply = players.GetPlayerByCharacterId(characterId)
+    if not ply then return end
     local map = game.GetMap()
     local shop = loadShops(map)[shopIdFor(characterId)]
     Core.Push(ply, "economy.shop", publicShop(shop))
@@ -70,7 +70,7 @@ end
 
 local function playerBySteam(steam)
     local trade = Core.Service("economy.trade")
-    return trade and trade.PlayerBySteam(steam) or nil
+    return trade.PlayerBySteam(steam)
 end
 
 local function notifyShopChanged(shop)
@@ -115,9 +115,7 @@ local function closeShopsForPlayer(ply, reason)
     end
     if changed then
         saveShops(map, shops)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, nil, "economy.shopAutoClose", steam, { map = map, reason = reason or "disconnect" })
-        end
+        pcall(LifeRP.Admin.Audit, nil, "economy.shopAutoClose", steam, { map = map, reason = reason or "disconnect" })
     end
 end
 
@@ -131,7 +129,7 @@ local function shopList(actor)
     local shops = loadShops(map)
     local steam = Shared.steamidOf(actor)
     local players = Core.Service("Players")
-    local characterId = players and players.GetCharacterId and players.GetCharacterId(actor) or nil
+    local characterId = players.GetCharacterId(actor)
     local list, own = {}, nil
     for _, shop in pairs(shops) do
         if type(shop) == "table" then
@@ -150,7 +148,7 @@ local function shopList(actor)
     end)
     return U.Ok({
         map = map, shops = list, own = own, isTrader = (function()
-            local character = players and players.GetCharacter and players.GetCharacter(actor) or nil
+            local character = players.GetCharacter(actor)
             return character ~= nil and character.jobId == "trader"
         end)(),
     })
@@ -158,7 +156,7 @@ end
 
 local function isRestricted(definitionId)
     local restricted = Core.Service("economy.restricted")
-    return restricted and restricted.IsRestrictedItem and restricted.IsRestrictedItem(definitionId) or false
+    return restricted.IsRestrictedItem(definitionId)
 end
 
 local function shopDeposit(actor, instanceId, price, requestId)
@@ -177,7 +175,6 @@ local function shopDeposit(actor, instanceId, price, requestId)
         price = U.ToInt(price, 1, 1000000000)
         if not price then Shared.throw("invalid_price", "Price must be an integer from 1 to 1000000000.") end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.HoldItem then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         local map = game.GetMap()
         local shopPublic
         Shared.Storage.Transaction(function()
@@ -212,12 +209,10 @@ local function shopDeposit(actor, instanceId, price, requestId)
             Shared.storeRequest(requestId, "economy.shopDeposit", actor, character.id, result)
             shopPublic = publicShop(shop)
         end)
-        if inventory.NotifyInventory then pcall(inventory.NotifyInventory, character.id) end
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.shopDeposit", shopPublic.id, {
-                characterId = character.id, itemId = instanceId, price = price,
-            })
-        end
+        pcall(inventory.NotifyInventory, character.id)
+        pcall(LifeRP.Admin.Audit, actor, "economy.shopDeposit", shopPublic.id, {
+            characterId = character.id, itemId = instanceId, price = price,
+        })
         pushOwnShop(character.id)
         return U.Ok({ shop = shopPublic })
     end)
@@ -250,11 +245,9 @@ local function shopSetPrice(actor, instanceId, price, requestId)
             saveShops(map, shops)
             shopPublic = publicShop(shop)
         end)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.shopPrice", shopPublic.id, {
-                instanceId = instanceId, price = price,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.shopPrice", shopPublic.id, {
+            instanceId = instanceId, price = price,
+        })
         pushOwnShop(character.id)
         return U.Ok({ shop = shopPublic })
     end)
@@ -283,11 +276,9 @@ local function setShopStatus(actor, open)
             saveShops(map, shops)
             shopPublic = publicShop(shop)
         end)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, open and "economy.shopOpen" or "economy.shopClose", shopPublic.id, {
-                characterId = character.id, status = shopPublic.status,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, open and "economy.shopOpen" or "economy.shopClose", shopPublic.id, {
+            characterId = character.id, status = shopPublic.status,
+        })
         pushOwnShop(character.id)
         return U.Ok({ shop = shopPublic })
     end)
@@ -310,7 +301,6 @@ local function shopWithdraw(actor, instanceId, requestId)
             Shared.throw(traderError or "no_character", "Select a character first.")
         end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.DeliverHeldItem then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         local map = game.GetMap()
         local shopPublic, receipt
         Shared.Storage.Transaction(function()
@@ -332,12 +322,10 @@ local function shopWithdraw(actor, instanceId, requestId)
             Shared.storeRequest(requestId, "economy.shopWithdraw", actor, character.id, receipt)
             shopPublic = publicShop(shop)
         end)
-        if inventory.NotifyInventory then pcall(inventory.NotifyInventory, character.id) end
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.shopWithdraw", shopPublic.id, {
-                instanceId = instanceId, quantity = receipt.quantity,
-            })
-        end
+        pcall(inventory.NotifyInventory, character.id)
+        pcall(LifeRP.Admin.Audit, actor, "economy.shopWithdraw", shopPublic.id, {
+            instanceId = instanceId, quantity = receipt.quantity,
+        })
         pushOwnShop(character.id)
         return U.Ok({ shop = shopPublic, withdrawn = receipt })
     end)
@@ -357,7 +345,6 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
         quantity = U.ToInt(quantity, 1, 10000)
         if not quantity then Shared.throw("invalid_quantity", "Quantity must be an integer from 1 to 10000.") end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.DeliverHeldItem then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         local map = game.GetMap()
         local receipt
         Shared.Storage.Transaction(function()
@@ -421,7 +408,7 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
         Shared.notifyCharacter(buyerId)
         local sellerPly = Shared.notifyCharacter(receipt.seller.characterId)
         local buyerPly = playerBySteam(receipt.buyer.steamid)
-        if inventory.NotifyInventory then pcall(inventory.NotifyInventory, buyerId) end
+        pcall(inventory.NotifyInventory, buyerId)
         if IsValid(buyerPly) then
             Core.Push(buyerPly, "economy.shopBuy", receipt)
             Core.Notify(buyerPly, string.format("Bought %d x %s for %s%d.", receipt.quantity, receipt.itemName,
@@ -432,13 +419,11 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
             Core.Notify(sellerPly, string.format("Player shop sale: %d x %s for %s%d from %s.", receipt.quantity,
                 receipt.itemName, Shared.currency(), receipt.total, receipt.buyer.name), "success")
         end
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.shopBuy", shopId, {
-                buyer = receipt.buyer.characterId, seller = receipt.seller.characterId,
-                itemId = receipt.itemId, quantity = receipt.quantity, total = receipt.total,
-                ledgerId = receipt.ledgerId,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.shopBuy", shopId, {
+            buyer = receipt.buyer.characterId, seller = receipt.seller.characterId,
+            itemId = receipt.itemId, quantity = receipt.quantity, total = receipt.total,
+            ledgerId = receipt.ledgerId,
+        })
         pushOwnShop(receipt.seller.characterId)
         return U.Ok(receipt)
     end)
@@ -491,7 +476,7 @@ Shops.Start(function()
 
     Shops.Command("market", "Open the market service terminal you are near.", function(ply)
         local terminals = Core.Service("economy.terminals")
-        local terminal = terminals and terminals.FindNearest(ply, "market") or nil
+        local terminal = terminals.FindNearest(ply, "market")
         if not terminal then
             Core.Notify(ply, "Find and use a market service terminal first.", "warning")
             return

@@ -33,12 +33,11 @@ end
 
 local function sameDimension(ply, ent)
     local dimensions = Core.Service("Dimensions")
-    if not dimensions or not dimensions.SameDimension then return true end
     return dimensions.SameDimension(ply, ent) == true
 end
 
 local function holderHasBypass(ply)
-    return Shared.isBypass and Shared.isBypass(ply) == true
+    return Shared.isBypass(ply) == true
 end
 
 local function pruneGestureTimes()

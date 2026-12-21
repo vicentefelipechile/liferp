@@ -11,7 +11,6 @@ local ANIM_RISE = 80
 local JAR_CLASS = "liferp_donation_jar"
 
 local function catalogTitle()
-    if not LifeRP or not LifeRP.Config or not LifeRP.Config.Get then return "" end
     for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
         if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
             return item.name

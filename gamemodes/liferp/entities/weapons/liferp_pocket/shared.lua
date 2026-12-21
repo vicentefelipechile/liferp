@@ -43,15 +43,15 @@ end
 function SWEP:PrimaryAttack()
     self:SetNextPrimaryFire(CurTime() + self.Primary.Delay)
     if CLIENT then RunConsoleCommand("liferp_inventory") return end
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.PocketStore then inventory.PocketStore(self.Owner) end
+    local inventory = LifeRP.Core.Service("Inventory")
+    inventory.PocketStore(self.Owner)
 end
 
 function SWEP:SecondaryAttack()
     self:SetNextSecondaryFire(CurTime() + self.Secondary.Delay)
     if CLIENT then return end
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.PocketDrop then inventory.PocketDrop(self.Owner) end
+    local inventory = LifeRP.Core.Service("Inventory")
+    inventory.PocketDrop(self.Owner)
 end
 
 function SWEP:Think()
@@ -66,10 +66,6 @@ function SWEP:Reload()
     if CLIENT then
         if self._lifeRPReloadHeld then return end
         self._lifeRPReloadHeld = true
-        if LifeRP and LifeRP.UI and LifeRP.UI.InventoryKey then
-            LifeRP.UI.InventoryKey()
-        else
-            RunConsoleCommand("liferp_inventory")
-        end
+        LifeRP.UI.InventoryKey()
     end
 end

@@ -45,7 +45,7 @@ local function listHas(values, needle)
 end
 
 local function configCategories()
-    local list = LifeRP.Config and LifeRP.Config.Get and LifeRP.Config.Get("categories")
+    local list = LifeRP.Config.Get("categories")
     return type(list) == "table" and list or {}
 end
 

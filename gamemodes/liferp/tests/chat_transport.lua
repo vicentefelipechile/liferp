@@ -36,7 +36,7 @@ local function loadIsolated(path, realm, core, messages)
                 if key == "chat.enabled_channels" then return { "ic", "ooc", "me", "ano" } end
                 if key == "chat.local_radius" then return 500 end
                 return nil
-            end },
+            end, OnChange = function() end },
             Internal = { Util = {
                 Copy = function(value)
                     if type(value) ~= "table" then return value end
@@ -147,7 +147,10 @@ local logs = {}
 local character = { name = "Role name" }
 local serverCore = {
     Extend = function() return serverHandle end,
-    Service = function()
+    Service = function(moduleId)
+        if moduleId == "Dimensions" then
+            return { SameDimension = function() return true end }
+        end
         return { GetCharacter = function() return character end, Touch = function() end }
     end,
     Log = function(moduleId, message, ...)
@@ -244,7 +247,7 @@ assert(#rendered == 8 and rendered[8][4] == "Anonymous")
 handlers["chat.message"]({ channel = "ic", name = false, text = "bad payload" })
 assert(#rendered == 8)
 
-local schema = loadIsolated({ "shared/schema/entries.lua", "shared/schema/defaults.lua", "shared/schema/validation.lua", "shared/schema/catalog_validation.lua", "shared/schema/public.lua" }, "server", serverCore, rendered).LifeRP.ConfigSchema
+local schema = loadIsolated({ "shared/schema/catalog_validation.lua", "shared/schema/defaults.lua", "shared/schema/entries.lua", "shared/schema/public.lua", "shared/schema/validation.lua" }, "server", serverCore, rendered).LifeRP.ConfigSchema
 assert(schema.GetEntry("chat.local_radius").min == 100)
 assert(schema.GetEntry("chat.enabled_channels").maxItems == 4)
 assert(schema.Normalize({ chat = { rate_max = 8 } }).chat.local_radius == 500)

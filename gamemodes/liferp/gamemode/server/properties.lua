@@ -134,7 +134,7 @@ end
 local function hasJobAccess(ply, row)
     if not IsValid(ply) or type(row) ~= "table" or row.map ~= game.GetMap() then return false end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     if not character then return false end
     for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
         if job.id == character.jobId and type(job.accesses) == "table" then

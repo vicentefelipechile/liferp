@@ -38,17 +38,14 @@ Loader.addonErrors = Loader.addonErrors or {}
 LifeRP.Core = LifeRP.Core or {}
 
 local function traceError(err)
-    if debug and debug.traceback then return debug.traceback(tostring(err), 2) end
-    return tostring(err)
+    return debug.traceback(tostring(err), 2)
 end
 
 local function reportFailure(label, err)
     local message = tostring(err or "unknown error")
-    if LifeRP.Core and LifeRP.Core.Diagnostics and LifeRP.Core.Diagnostics.Report then
-        pcall(LifeRP.Core.Diagnostics.Report, "Loader", "script_error", message, { script = label })
-    end
+    LifeRP.Core.Diagnostics.Report("Loader", "script_error", message, { script = label })
     local text = "[LifeRP] Script failed: " .. tostring(label) .. " -> " .. message .. "\n"
-    if ErrorNoHalt then ErrorNoHalt(text) else print(text) end
+    ErrorNoHalt(text)
 end
 
 local function safeFind(pattern, realm)

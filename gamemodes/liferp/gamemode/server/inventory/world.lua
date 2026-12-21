@@ -121,16 +121,12 @@ end
 local function captureEntityState(entity)
     if not IsValid(entity) then return nil end
     local network = {}
-    if entity.GetNetworkVars then
-        local ok, vars = pcall(entity.GetNetworkVars, entity)
-        if ok then network = encodeVarTable(vars, false) end
-    end
+    local ok, vars = pcall(entity.GetNetworkVars, entity)
+    if ok then network = encodeVarTable(vars, false) end
     local nw = {}
     -- GetNWVarTable is the NW/SetNW* store. NW2 is intentionally ignored.
-    if entity.GetNWVarTable then
-        local ok, vars = pcall(entity.GetNWVarTable, entity)
-        if ok then nw = encodeVarTable(vars, true) end
-    end
+    local ok, vars = pcall(entity.GetNWVarTable, entity)
+    if ok then nw = encodeVarTable(vars, true) end
     return {
         class = entity:GetClass(),
         model = entity:GetModel() or "",
@@ -190,18 +186,8 @@ local function applyEntityState(entity, snapshot)
             if decoded ~= nil then network[key] = decoded end
         end
     end
-    if entity.RestoreNetworkVars then
-        local ok, err = pcall(entity.RestoreNetworkVars, entity, network)
-        if not ok then Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(err)) end
-    else
-        for key, value in pairs(network) do
-            local setter = entity["Set" .. key]
-            if type(setter) == "function" then
-                local ok, err = pcall(setter, entity, value)
-                if not ok then Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(err)) end
-            end
-        end
-    end
+    local ok, err = pcall(entity.RestoreNetworkVars, entity, network)
+    if not ok then Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(err)) end
 
     if type(snapshot.nw) ~= "table" then return end
     for key, entry in pairs(snapshot.nw) do
@@ -252,7 +238,7 @@ local function countWorldEntities()
         end
     end
     for _, ent in ipairs(ents.GetAll()) do
-        if IsValid(ent) and not seen[ent] and ent.LifeRPInstanceId and not (ent.IsWeapon and ent:IsWeapon()) and not (ent.IsPlayer and ent:IsPlayer()) then
+        if IsValid(ent) and not seen[ent] and ent.LifeRPInstanceId and not ent:IsWeapon() and not ent:IsPlayer() then
             count = count + 1
         end
     end
@@ -846,7 +832,7 @@ local function reconcile()
         local seen = {}
         local candidates = ents.GetAll()
         for _, ent in ipairs(candidates) do
-            if IsValid(ent) and ent.LifeRPInstanceId and not (ent.IsWeapon and ent:IsWeapon()) and not (ent.IsPlayer and ent:IsPlayer()) then
+            if IsValid(ent) and ent.LifeRPInstanceId and not ent:IsWeapon() and not ent:IsPlayer() then
                 local id = ent.LifeRPInstanceId
                 local item = Shared.toItem(Shared.itemRow(id))
                 if not item or item.location ~= LOCATION.WORLD or item.worldMap ~= map or seen[id] then
@@ -978,8 +964,8 @@ World.Start(function()
     World.Hook("EntityRemoved", function(ent)
         -- EntityRemoved runs after the entity is already invalid, so read the Lua fields directly.
         if not ent or not ent.LifeRPInstanceId or ent._lrpRemoving then return end
-        if ent.IsWeapon and ent:IsWeapon() then return end
-        if ent.GetClass and ent:GetClass() == WORLD_ITEM_CLASS then return end
+        if ent:IsWeapon() then return end
+        if ent:GetClass() == WORLD_ITEM_CLASS then return end
         onWorldEntityRemoved(ent.LifeRPInstanceId)
     end)
 
@@ -992,9 +978,7 @@ World.Start(function()
             A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
                 if not allowed then done(U.Err("not_authorized", "You are not allowed to reconcile inventory.")) return end
                 local result = reconcile()
-                if LifeRP.Admin and LifeRP.Admin.Audit then
-                    pcall(LifeRP.Admin.Audit, ply, "inventory.reconcile", nil, { ok = result.ok })
-                end
+                pcall(LifeRP.Admin.Audit, ply, "inventory.reconcile", nil, { ok = result.ok })
                 done(result)
             end)
         end
