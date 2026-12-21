@@ -157,7 +157,6 @@ Privileges are listed under [Configuration](#privileges) below.
 | `Unequip(actor, itemId, requestId)` | Returns to the bag when there is space. |
 | `Use(actor, itemId, requestId)` | Currently `heal` items. Restricted goods are rejected. |
 | `Drop(actor, itemId, quantity, requestId)` | Durable world drop. |
-| `DestroyWorldItem(ent)` | Removes a world inventory entity and its item row. Any module or addon calls this when that entity is gone for good. |
 | `Snapshot(actor)` | Owner-only bag, pocket, worn-holder, equipment, confiscated and recovery view. |
 | `GetDefinition(itemTypeId)` | Raw. Definition copy or `nil`. |
 | `RegisterWeaponAdapter(adapterId, contract)` | Trusted code only; requires `Equip` and `Unequip`. |
@@ -177,14 +176,7 @@ LifeRP.Inventory.RegisterWeaponAdapter("swep", {
 
 The returned entity must be valid. The adapter is trusted server code, never a client-supplied script.
 
-Pocketed world entities keep `NetworkVar` and `SetNW*` values on the item and get them back when placed again. `SetNW2` is ignored. Inventory emits the same server hooks for every class:
-
-| Hook | When |
-| --- | --- |
-| `LifeRPInventoryEntityStored(ent, itemId)` | Before the world entity is removed into inventory. |
-| `LifeRPInventoryEntityRestored(ent, item)` | After the original class is spawned and its network values are restored. |
-
-Addons listen to those hooks and call `DestroyWorldItem` themselves. Inventory does not special-case any entity class.
+Pocketed world entities keep `NetworkVar` and `SetNW*` values on the item and get them back when placed again. `SetNW2` is ignored.
 
 Internal services other domains use (via `ctx.Service("inventory")`):
 `CreateCharacterContainer`, `DeliverPurchase`, `TakeFromBag`, `HoldItem`,

@@ -33,8 +33,6 @@ local KIND_NUMBER = "number"
 local KIND_BOOL = "bool"
 local KIND_VECTOR = "vector"
 local KIND_ANGLE = "angle"
-local HOOK_ENTITY_STORED = "LifeRPInventoryEntityStored"
-local HOOK_ENTITY_RESTORED = "LifeRPInventoryEntityRestored"
 
 -- =========================================================================================================
 -- Helpers
@@ -306,12 +304,7 @@ local function spawnWorldEntity(item)
         ent:SetNWString(NW_ITEM_NAME, ent.LifeRPItemName)
     end
     Shared.worldEntities[item.id] = ent
-    hook.Run(HOOK_ENTITY_RESTORED, ent, item)
     return ent
-end
-
-local function notifyEntityStored(entity, itemId)
-    hook.Run(HOOK_ENTITY_STORED, entity, itemId)
 end
 
 local function finalizeDrop(operationId, characterId, itemId, position, entity)
@@ -535,7 +528,6 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
         if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
             persistEntitySnapshot(item.id, captureEntityState(entity))
         end
-        notifyEntityStored(entity, item.id)
         entity._lrpRemoving = true
         Shared.worldEntities[item.id] = nil
         entity:Remove()
@@ -634,7 +626,6 @@ local function pocketExternal(ply, characterId, pocket, entity)
             })
             Shared.bumpContainer(pocket.id)
         end)
-        notifyEntityStored(entity, instanceId)
         entity._lrpRemoving = true
         entity:Remove()
         Shared.notifyCharacter(characterId)
@@ -767,7 +758,6 @@ local function reconcileOperation(operation)
             if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
                 persistEntitySnapshot(item.id, captureEntityState(entity))
             end
-            notifyEntityStored(entity, item.id)
             entity._lrpRemoving = true
             Shared.worldEntities[item.id] = nil
             entity:Remove()
@@ -938,16 +928,6 @@ local function onWorldEntityRemoved(instanceId)
     end)
 end
 
-local function consumeDestroyedWorldItem(instanceId)
-    local item = Shared.toItem(Shared.itemRow(instanceId))
-    Shared.worldEntities[instanceId] = nil
-    Shared.respawnQueue[instanceId] = nil
-    if not item then return end
-    if item.location ~= LOCATION.WORLD and item.location ~= LOCATION.TRANSIT then return end
-    Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(instanceId))
-    Shared.notifyCharacter(item.characterId)
-end
-
 local function pickupWorld(ply, instanceId)
     if not IsValid(ply) or not ply:Alive() then return U.Err("invalid_actor", "Invalid player.") end
     local requestId = Shared.Storage.GenerateId("pickup")
@@ -960,17 +940,6 @@ local function pickupWorld(ply, instanceId)
         end
     end
     return result
-end
-
-local function destroyWorldItem(ent)
-    if not ent or not ent.LifeRPInstanceId then
-        return U.Err("item_not_found", "That world item was not found.")
-    end
-    local instanceId = ent.LifeRPInstanceId
-    ent._lrpRemoving = true
-    consumeDestroyedWorldItem(instanceId)
-    if IsValid(ent) then ent:Remove() end
-    return U.Ok({ itemId = instanceId })
 end
 
 local function dropApi(actor, itemId, quantity, requestId)
@@ -1004,7 +973,6 @@ Shared.ApplyEntityState = applyEntityState
 -- =========================================================================================================
 
 World.Api("Drop", dropApi)
-World.Api("DestroyWorldItem", destroyWorldItem)
 
 World.Start(function()
     World.Hook("EntityRemoved", function(ent)
