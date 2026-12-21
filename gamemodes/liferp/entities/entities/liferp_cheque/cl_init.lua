@@ -13,7 +13,7 @@ function ENT:Draw()
     if not IsValid(player) then return end
     if player:GetPos():Distance(self:GetPos()) > DRAW_RANGE then return end
 
-    local currency = (LifeRP and LifeRP.Config and LifeRP.Config.Get and LifeRP.Config.Get("economy.currency")) or "$"
+    local currency = LifeRP.Config.Get("economy.currency") or "$"
     local amount = currency .. tostring(self:GetAmount() or 0)
     local recipient = self:GetRecipientName()
     if recipient == "" then recipient = "Unknown" end

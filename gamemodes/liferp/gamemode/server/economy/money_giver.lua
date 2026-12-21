@@ -74,21 +74,15 @@ local function dropPosition(ply)
 end
 
 local function sameDimension(a, b)
-    local dimensions = Core.Service("Dimensions")
-    if dimensions and dimensions.SameDimension then
-        return dimensions.SameDimension(a, b) == true
-    end
-    return true
+    return Core.Service("Dimensions").SameDimension(a, b) == true
 end
 
 local function characterOf(ply)
-    local players = Core.Service("Players")
-    return players and players.GetCharacter(ply) or nil
+    return Core.Service("Players").GetCharacter(ply)
 end
 
 local function playerByCharacterId(characterId)
-    local players = Core.Service("Players")
-    return players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
+    return Core.Service("Players").GetPlayerByCharacterId(characterId)
 end
 
 local function findPlayer(actor, query)
@@ -321,7 +315,7 @@ local function debitToWorld(actor, characterId, amount, worldAccount, reason, re
         result.balance = newBalance
         Shared.storeRequest(requestId, kind, actor, characterId, result)
         -- Keep the wallet debit and the world record in one commit so a crash cannot lose the cash.
-        if persistFn then persistFn() end
+        persistFn()
     end)
     Shared.notifyCharacter(characterId)
     return U.Ok({ amount = amount, balance = newBalance })
@@ -344,28 +338,24 @@ local function creditFromWorld(actor, characterId, amount, worldAccount, reason,
             amount = amount,
             balance = newBalance,
         })
-        if persistFn then persistFn() end
+        persistFn()
     end)
     Shared.notifyCharacter(characterId)
     return U.Ok({ amount = amount, balance = newBalance })
 end
 
 local function refundWorld(characterId, amount, worldAccount, reason, requestId, persistFn)
-    if not characterId or not Shared.characterExists(characterId) then return false end
+    if not characterId or not Shared.characterExists(characterId) then
+        Shared.throw("refund_target_missing", "The original character cannot receive the refund.")
+    end
     local existing = Shared.requestResult(requestId, "economy.moneyRefund")
     if existing then return existing.ok == true end
-    local ok, err = pcall(function()
-        Shared.Storage.Transaction(function()
-            Shared.addBalance(characterId, amount)
-            Shared.ledger(nil, worldAccount, characterId, amount, reason, requestId)
-            Shared.storeRequest(requestId, "economy.moneyRefund", nil, characterId, { amount = amount })
-            if persistFn then persistFn() end
-        end)
+    Shared.Storage.Transaction(function()
+        Shared.addBalance(characterId, amount)
+        Shared.ledger(nil, worldAccount, characterId, amount, reason, requestId)
+        Shared.storeRequest(requestId, "economy.moneyRefund", nil, characterId, { amount = amount })
+        persistFn()
     end)
-    if not ok then
-        Core.Diagnostics.Report("Economy", "money_refund_failed", tostring(err))
-        return false
-    end
     Shared.notifyCharacter(characterId)
     return true
 end
@@ -427,8 +417,7 @@ local function dropMoney(actor, amount, requestId)
         end)
         local ent = spawnMoneyEntity(data.money[dropId])
         if not IsValid(ent) then
-            Core.Diagnostics.Report("Economy", "money_spawn_failed", dropId)
-            spawnMoneyEntity(data.money[dropId])
+            Shared.throw("spawn_failed", "Could not drop the money.")
         end
         Core.Notify(actor, string.format("You dropped %s%d.", Shared.currency(), amount), "success")
         return U.Ok({ dropId = dropId, amount = amount })
@@ -480,8 +469,7 @@ local function writeCheque(actor, targetPly, amount, requestId)
             end)
         local ent = spawnChequeEntity(data.cheques[chequeId])
         if not IsValid(ent) then
-            Core.Diagnostics.Report("Economy", "cheque_spawn_failed", chequeId)
-            spawnChequeEntity(data.cheques[chequeId])
+            Shared.throw("spawn_failed", "Could not drop the cheque.")
         end
         Core.Notify(actor, string.format("You wrote a cheque for %s%d to %s.",
             Shared.currency(), amount, recipient.name), "success")
@@ -523,8 +511,7 @@ local function pickupMoney(actor, ent)
             end)
         if not ok then
             collecting[dropId] = nil
-            if U.IsThrown(result) then Shared.throw(result.code, result.message) end
-            Shared.throw("pickup_failed", tostring(result))
+            error(result, 0)
         end
         if not result.ok then
             collecting[dropId] = nil
@@ -578,8 +565,7 @@ local function cashCheque(actor, ent)
             end)
         if not ok then
             collecting[chequeId] = nil
-            if U.IsThrown(result) then Shared.throw(result.code, result.message) end
-            Shared.throw("cash_failed", tostring(result))
+            error(result, 0)
         end
         if not result.ok then
             collecting[chequeId] = nil
@@ -594,9 +580,9 @@ local function cashCheque(actor, ent)
         collecting[chequeId] = nil
         Core.Notify(actor, string.format("You cashed a cheque for %s%d.", Shared.currency(), amount), "success")
         local writerPly = playerByCharacterId(cheque.writerCharacterId)
-        if IsValid(writerPly) then
+        if writerPly then
             Core.Notify(writerPly, string.format("%s cashed your cheque for %s%d.",
-                characterOf(actor) and characterOf(actor).name or actor:Nick(), Shared.currency(), amount), "info")
+                characterOf(actor).name, Shared.currency(), amount), "info")
         end
         return result
     end)
@@ -612,15 +598,11 @@ local function onMoneyRemoved(ent)
     if type(drop) ~= "table" then return end
     local amount = U.ToInt(drop.amount, 1, Shared.maxBalance()) or 0
     if amount > 0 then
-        local refunded = refundWorld(drop.ownerCharacterId, amount, WORLD_ACCOUNT_PREFIX .. "money:" .. dropId,
+        refundWorld(drop.ownerCharacterId, amount, WORLD_ACCOUNT_PREFIX .. "money:" .. dropId,
             "Cash drop returned", "refund_" .. dropId, function()
                 data.money[dropId] = nil
                 saveWorld(map, data)
             end)
-        if not refunded then
-            spawnMoneyEntity(drop)
-            return
-        end
         return
     end
     data.money[dropId] = nil
@@ -637,15 +619,11 @@ local function onChequeRemoved(ent)
     if type(cheque) ~= "table" then return end
     local amount = U.ToInt(cheque.amount, 1, Shared.maxBalance()) or 0
     if amount > 0 then
-        local refunded = refundWorld(cheque.writerCharacterId, amount, WORLD_ACCOUNT_PREFIX .. "cheque:" .. chequeId,
+        refundWorld(cheque.writerCharacterId, amount, WORLD_ACCOUNT_PREFIX .. "cheque:" .. chequeId,
             "Cheque returned", "refund_" .. chequeId, function()
                 data.cheques[chequeId] = nil
                 saveWorld(map, data)
             end)
-        if not refunded then
-            spawnChequeEntity(cheque)
-            return
-        end
         return
     end
     data.cheques[chequeId] = nil
@@ -661,8 +639,7 @@ end
 
 local function hasPolicePower(actor)
     if not IsValid(actor) then return false end
-    local players = Core.Service("Players")
-    return players and players.HasCapability and players.HasCapability(actor, "police.arrest") or false
+    return Core.Service("Players").HasCapability(actor, "police.arrest")
 end
 
 local function searchPlayer(actor, targetPly)

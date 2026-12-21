@@ -40,17 +40,14 @@ SWEP.Secondary = {
 local OFFER_FRAME
 
 local function requestId()
-    if LifeRP and LifeRP.UI and LifeRP.UI.RequestId then return LifeRP.UI.RequestId() end
-    return string.format("mg_%d_%d", os.time(), math.random(100000, 999999))
+    return LifeRP.UI.RequestId()
 end
 
 local function notifyResult(result, fallback)
     if not result then return end
     if result.ok then return end
     local message = result.error and result.error.message or fallback
-    if LifeRP and LifeRP.UI and LifeRP.UI.Notify then
-        LifeRP.UI.Notify(message, "error")
-    end
+    LifeRP.UI.Notify(message, "error")
 end
 
 function SWEP:Initialize()
@@ -83,9 +80,7 @@ function SWEP:PrimaryAttack()
     if not IsFirstTimePredicted() then return end
     local amount = math.floor(tonumber(self.Amount) or 0)
     if amount < 1 then
-        if LifeRP and LifeRP.UI and LifeRP.UI.Notify then
-            LifeRP.UI.Notify("Press reload and set an amount first.", "warning")
-        end
+        LifeRP.UI.Notify("Press reload and set an amount first.", "warning")
         return
     end
     LifeRP.Core.Request("economy.moneyGive", { amount = amount, requestId = requestId() }, function(result)
@@ -99,9 +94,7 @@ function SWEP:SecondaryAttack()
     if not IsFirstTimePredicted() then return end
     local amount = math.floor(tonumber(self.Amount) or 0)
     if amount < 1 then
-        if LifeRP and LifeRP.UI and LifeRP.UI.Notify then
-            LifeRP.UI.Notify("Press reload and set an amount first.", "warning")
-        end
+        LifeRP.UI.Notify("Press reload and set an amount first.", "warning")
         return
     end
     if IsValid(self.CheckFor) then
@@ -184,7 +177,7 @@ end
 if CLIENT then
     function SWEP:DrawHUD()
         local amount = math.floor(tonumber(self.Amount) or 0)
-        local currency = (LifeRP and LifeRP.Config and LifeRP.Config.Get and LifeRP.Config.Get("economy.currency")) or "$"
+        local currency = LifeRP.Config.Get("economy.currency") or "$"
         local title = "OFFERING"
         if IsValid(self.CheckFor) then
             title = "CHEQUE FOR " .. self.CheckFor:Nick()
