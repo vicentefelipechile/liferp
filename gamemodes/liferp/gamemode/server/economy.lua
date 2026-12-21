@@ -403,7 +403,13 @@ local function purchase(actor, offerId, requestId, categoryId)
     return U.Try(function()
         local kind = "economy.purchase"
         local existing = requestResult(requestId, kind)
-        if existing then return existing end
+        if existing then
+            local jars = Core.Service("economy.donation_jar")
+            if existing.ok and existing.data and existing.data.jarId and jars and jars.EnsureSpawned then
+                jars.EnsureSpawned(existing.data.jarId)
+            end
+            return existing
+        end
 
         ensureTradingAllowed(actor)
         local characterId = currentCharacter(actor)
@@ -427,6 +433,15 @@ local function purchase(actor, offerId, requestId, categoryId)
             if not resolved then throw(code or "category_hidden", message or "That category is not available.") end
             price = resolved.price
             categoryId = resolved.categoryId
+        end
+
+        -- Placeable catalog entries spawn in the world instead of entering the bag.
+        if type(item.place_class) == "string" and item.place_class ~= "" then
+            local jars = Core.Service("economy.donation_jar")
+            if not jars or not jars.PlacePurchased then
+                throw("module_unavailable", "Placement is unavailable.")
+            end
+            return jars.PlacePurchased(actor, characterId, item, offer, price, categoryId, requestId)
         end
 
         local inventory = Core.Service("Inventory")

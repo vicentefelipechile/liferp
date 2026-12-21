@@ -222,6 +222,12 @@ local function validateItems(items, errors, options)
             if item.purchasable ~= nil and type(item.purchasable) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".purchasable", "Purchasable must be true or false.")
             end
+            if item.place_class ~= nil and (type(item.place_class) ~= "string" or (item.place_class ~= "" and not item.place_class:match("^[a-z][a-z0-9_]*$"))) then
+                Internal.failure(errors, prefix .. ".place_class", "Place class must be a lowercase entity class.")
+            end
+            if item.max_owned ~= nil and (not U.IsInteger(item.max_owned) or item.max_owned < 0 or item.max_owned > 99) then
+                Internal.failure(errors, prefix .. ".max_owned", "Max owned must be 0-99.")
+            end
             if item.enabled ~= nil and type(item.enabled) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
             end

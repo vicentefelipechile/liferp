@@ -251,6 +251,15 @@ local defaults = {
             weapon_class = "", adapter = "",
             usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = false, enabled = true, sort = 80,
         },
+        {
+            id = "donation_jar", name = "Donation Jar", category = "Gear",
+            description = "Place it in the world so other players can donate cash to your wallet.",
+            model = "models/props_lab/jar01a.mdl",
+            width = 1, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "",
+            usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = true, enabled = true, sort = 90,
+            place_class = "liferp_donation_jar", max_owned = 1,
+        },
     },
     offers = {
         { id = "offer_bread", item_id = "bread", price = 25, quantity = 1, enabled = true, sort = 10 },
@@ -259,6 +268,7 @@ local defaults = {
         { id = "offer_pistol", item_id = "pistol", price = 850, quantity = 1, enabled = true, sort = 40 },
         { id = "offer_crowbar", item_id = "crowbar", price = 200, quantity = 1, enabled = true, sort = 50 },
         { id = "offer_backpack", item_id = "backpack", price = 1500, quantity = 1, enabled = true, sort = 60 },
+        { id = "offer_donation_jar", item_id = "donation_jar", price = 50, quantity = 1, enabled = true, sort = 70 },
     },
     categories = {
         {
@@ -289,7 +299,7 @@ local defaults = {
         {
             id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack" },
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "donation_jar" },
         },
     },
     doors = { overrides = {} },
@@ -373,9 +383,53 @@ local function migrateItemShopFlags(payload)
     return payload
 end
 
+-- Existing servers keep stored catalogs; add the default donation jar when it is absent.
+local function migrateDonationJar(payload)
+    payload.items = type(payload.items) == "table" and payload.items or {}
+    payload.offers = type(payload.offers) == "table" and payload.offers or {}
+    payload.categories = type(payload.categories) == "table" and payload.categories or {}
+    local hasItem = false
+    for _, item in ipairs(payload.items) do
+        if type(item) == "table" and item.id == "donation_jar" then hasItem = true break end
+    end
+    if not hasItem then
+        for _, item in ipairs(defaults.items) do
+            if item.id == "donation_jar" then
+                payload.items[#payload.items + 1] = U.Copy(item)
+                break
+            end
+        end
+    end
+    local hasOffer = false
+    for _, offer in ipairs(payload.offers) do
+        if type(offer) == "table" and offer.id == "offer_donation_jar" then hasOffer = true break end
+    end
+    if not hasOffer then
+        for _, offer in ipairs(defaults.offers) do
+            if offer.id == "offer_donation_jar" then
+                payload.offers[#payload.offers + 1] = U.Copy(offer)
+                break
+            end
+        end
+    end
+    if not hasItem then
+        for _, category in ipairs(payload.categories) do
+            if type(category) == "table" and category.id == "items" then
+                category.entities = type(category.entities) == "table" and category.entities or {}
+                local listed = false
+                for _, entityId in ipairs(category.entities) do
+                    if entityId == "donation_jar" then listed = true break end
+                end
+                if not listed then category.entities[#category.entities + 1] = "donation_jar" end
+            end
+        end
+    end
+    return payload
+end
+
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))
+    return migrateDonationJar(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))
 end
 
 function Schema.GetEntry(key)
