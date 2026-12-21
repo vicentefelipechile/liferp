@@ -186,8 +186,16 @@ local function applyEntityState(entity, snapshot)
             if decoded ~= nil then network[key] = decoded end
         end
     end
+    -- RestoreNetworkVars is optional on GMod entities; NetworkVar still generates Set<Name>.
     local ok, err = pcall(entity.RestoreNetworkVars, entity, network)
-    if not ok then Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(err)) end
+    if not ok then
+        for key, value in pairs(network) do
+            local setterOk, setterErr = pcall(entity["Set" .. key], entity, value)
+            if not setterOk then
+                Core.Diagnostics.Report("Inventory", "networkvar_restore_failed", tostring(setterErr or err))
+            end
+        end
+    end
 
     if type(snapshot.nw) ~= "table" then return end
     for key, entry in pairs(snapshot.nw) do
