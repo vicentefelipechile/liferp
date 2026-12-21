@@ -19,9 +19,12 @@ assert(Shared.CanAccess(items, { jobId = "citizen", rank = "user", playtimeMinut
 assert(Shared.Get("citizens") and Shared.Get("police") and Shared.Get("criminals") and Shared.Get("others"),
     "default job groups must exist")
 assert(Shared.Get("weapons") and Shared.Get("weapons").weapons[1] == "pistol", "default weapons category must list defined weapons")
+local listedJar = false
 for _, entityId in ipairs(items.entities or {}) do
     assert(entityId ~= "dirty_money_bag", "the dirty money bag must stay out of the shop items category")
+    if entityId == "donation_jar" then listedJar = true end
 end
+assert(listedJar, "the donation jar must be listed in the shop items category")
 local defaults = Schema.Defaults()
 for _, item in ipairs(defaults.items) do
     if item.id == "dirty_money_bag" or item.id == "pocket" then
@@ -49,6 +52,7 @@ assert(Shared.CanAccess(policeOnly, { jobId = "police", rank = "user", playtimeM
 assert(Shared.ResolvePrice(100000, vip) == 80000, "VIP category must apply the 20 percent discount")
 assert(Shared.IsVisible("weapon", "pistol", { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "default pistol must stay visible")
 assert(Shared.IsVisible("entity", "bread", { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "default bread must stay visible")
+assert(Shared.IsVisible("entity", "donation_jar", { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "default donation jar must stay visible")
 assert(Shared.IsVisible("job", "citizen", { jobId = "citizen", rank = "user", playtimeMinutes = 0 }), "default citizen job must stay visible")
 
 local payload = Schema.Defaults()

@@ -429,6 +429,15 @@ local function purchase(actor, offerId, requestId, categoryId)
             categoryId = resolved.categoryId
         end
 
+        -- Placeable catalog entries spawn in the world instead of entering the bag.
+        if type(item.place_class) == "string" and item.place_class ~= "" then
+            local jars = Core.Service("economy.donation_jar")
+            if not jars or not jars.PlacePurchased then
+                throw("module_unavailable", "Placement is unavailable.")
+            end
+            return jars.PlacePurchased(actor, characterId, item, offer, price, categoryId, requestId)
+        end
+
         local inventory = Core.Service("Inventory")
         if not inventory or not inventory.DeliverPurchase then
             throw("module_unavailable", "Inventory is unavailable.")
