@@ -61,7 +61,7 @@ end
 
 local function findJarEntity(jarId)
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) and ent:GetJarId() == jarId then return ent end
+        if IsValid(ent) and ent.LifeRPDonationJarId == jarId then return ent end
     end
     return nil
 end
@@ -137,11 +137,11 @@ local function nearestJar(ply)
     local best, bestJar, bestDist = nil, nil, jarRange()
     local jars = loadJars(game.GetMap())
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) and ent:GetJarId() ~= "" then
+        if IsValid(ent) and ent.LifeRPDonationJarId then
             local dist = origin:Distance(ent:GetPos())
             if dist <= bestDist then
                 best, bestDist = ent, dist
-                bestJar = jars[ent:GetJarId()]
+                bestJar = jars[ent.LifeRPDonationJarId]
             end
         end
     end
@@ -413,8 +413,8 @@ local function clearHistory(actor, jarId, requestId)
 end
 
 local function openJar(ply, ent)
-    if not IsValid(ply) or not IsValid(ent) then return end
-    local jar = jarById(ent:GetJarId())
+    if not IsValid(ply) or not IsValid(ent) or not ent.LifeRPDonationJarId then return end
+    local jar = jarById(ent.LifeRPDonationJarId)
     if not jar then return end
     if ply:GetPos():Distance(ent:GetPos()) > jarRange() then
         Core.Notify(ply, "Move closer to the donation jar.", "warning")
@@ -427,9 +427,7 @@ local function openJar(ply, ent)
 end
 
 local function applyDamage(ent, damageInfo)
-    if not IsValid(ent) then return end
-    local jarId = ent:GetJarId()
-    if jarId == "" then return end
+    if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
     local amount = 0
     if damageInfo and damageInfo.GetDamage then
         amount = math.max(0, tonumber(damageInfo:GetDamage()) or 0)
@@ -441,7 +439,7 @@ local function applyDamage(ent, damageInfo)
     if IsValid(ent) then ent:SetHealth(math.max(0, ent.LifeRPDonationJarHealth)) end
     local map = game.GetMap()
     local jars = loadJars(map)
-    local jar = jars[jarId]
+    local jar = jars[ent.LifeRPDonationJarId]
     if jar then
         persistEntity(jar, ent)
         jars[jar.id] = jar
@@ -500,19 +498,19 @@ DonationJar.Start(function()
     end)
 
     DonationJar.Hook("PlayerUse", function(ply, ent)
-        if not IsValid(ent) or ent:GetJarId() == "" then return end
+        if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
         openJar(ply, ent)
         return false
     end)
 
     DonationJar.Hook("EntityTakeDamage", function(target, damageInfo)
-        if not IsValid(target) or target:GetJarId() == "" then return end
+        if not IsValid(target) or not target.LifeRPDonationJarId then return end
         applyDamage(target, damageInfo)
         return true
     end)
 
     DonationJar.Hook("PhysgunDrop", function(_, ent)
-        if not IsValid(ent) or ent:GetJarId() == "" then return end
+        if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
         saveLivePositions()
     end)
 

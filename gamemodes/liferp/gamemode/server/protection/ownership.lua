@@ -586,7 +586,7 @@ Ownership.Start(function()
     end)
 
     Ownership.Hook("EntityTakeDamage", function(target, damageInfo)
-        if IsValid(target) and target.GetJarId and target:GetJarId() ~= "" then return end
+        if IsValid(target) and target.LifeRPDonationJarId then return end
         if not Shared.configEnabled() then return end
         local attacker = damageInfo:GetAttacker()
         local attackerPly = IsValid(attacker) and attacker:IsPlayer() and attacker or nil
