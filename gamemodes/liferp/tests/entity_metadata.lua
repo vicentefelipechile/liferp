@@ -55,6 +55,7 @@ local function loadIsolated(path, core, extra)
         isentity = function(value) return type(value) == "table" and value._kind == "entity" end,
         Vector = function(x, y, z) return { _kind = "vector", x = x, y = y, z = z } end,
         Angle = function(p, y, r) return { _kind = "angle", p = p, y = y, r = r } end,
+        hook = { Run = function() end },
     }, { __index = _G })
     for key, value in pairs(extra or {}) do env[key] = value end
     setfenv(chunk, env)

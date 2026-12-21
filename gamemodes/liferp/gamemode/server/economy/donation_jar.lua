@@ -152,7 +152,8 @@ local function refreshJarEntities()
 end
 
 local function markJarStored(ent)
-    if not ent or not ent.LifeRPStoredInInventory then return end
+    if not ent then return end
+    if ent.GetClass and ent:GetClass() ~= JAR_CLASS then return end
     local jarId = type(ent.LifeRPDonationJarId) == "string" and ent.LifeRPDonationJarId or nil
     if (not jarId or jarId == "") and ent.GetJarId then
         jarId = ent:GetJarId()
@@ -507,9 +508,10 @@ local function applyDamage(ent, damageInfo)
             jars[jar.id] = nil
         end
         saveJars(map, jars)
-        -- Inventory must drop the world row instead of respawning a jar with no record.
-        ent._lrpRemoving = true
-        ent.LifeRPDestroyed = true
+        if ent.LifeRPInstanceId and LifeRP.Inventory and LifeRP.Inventory.DestroyWorldItem then
+            LifeRP.Inventory.DestroyWorldItem(ent)
+            return
+        end
         ent:Remove()
         return
     end
@@ -576,8 +578,12 @@ DonationJar.Start(function()
         saveLivePositions()
     end)
 
-    DonationJar.Hook("EntityRemoved", function(ent)
+    DonationJar.Hook("LifeRPInventoryEntityStored", function(ent)
         markJarStored(ent)
+    end)
+
+    DonationJar.Hook("LifeRPInventoryEntityRestored", function(ent)
+        bindJarIdentity(ent)
     end)
 
     DonationJar.Hook("InitPostEntity", function()

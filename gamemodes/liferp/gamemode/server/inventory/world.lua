@@ -33,6 +33,8 @@ local KIND_NUMBER = "number"
 local KIND_BOOL = "bool"
 local KIND_VECTOR = "vector"
 local KIND_ANGLE = "angle"
+local HOOK_ENTITY_STORED = "LifeRPInventoryEntityStored"
+local HOOK_ENTITY_RESTORED = "LifeRPInventoryEntityRestored"
 
 -- =========================================================================================================
 -- Helpers
@@ -69,14 +71,14 @@ local function isReservedNwKey(key)
 end
 
 local function encodeNetworkValue(value)
-    if isvector and isvector(value) then
+    if isvector(value) then
         return { kind = KIND_VECTOR, value = { x = value.x, y = value.y, z = value.z } }
     end
-    if isangle and isangle(value) then
+    if isangle(value) then
         return { kind = KIND_ANGLE, value = { p = value.p, y = value.y, r = value.r } }
     end
     -- Entity handles cannot survive JSON or a later respawn.
-    if isentity and isentity(value) then return nil end
+    if isentity(value) then return nil end
     local kind = type(value)
     if kind == "string" then return { kind = KIND_STRING, value = value } end
     if kind == "number" then return { kind = KIND_NUMBER, value = value } end
@@ -95,15 +97,13 @@ local function decodeNetworkValue(entry)
         local x = tonumber(value.x) or 0
         local y = tonumber(value.y) or 0
         local z = tonumber(value.z) or 0
-        if Vector then return Vector(x, y, z) end
-        return { x = x, y = y, z = z }
+        return Vector(x, y, z)
     end
     if kind == KIND_ANGLE and type(value) == "table" then
         local p = tonumber(value.p) or 0
         local yaw = tonumber(value.y) or 0
         local r = tonumber(value.r) or 0
-        if Angle then return Angle(p, yaw, r) end
-        return { p = p, y = yaw, r = r }
+        return Angle(p, yaw, r)
     end
     return nil
 end
@@ -135,8 +135,8 @@ local function captureEntityState(entity)
     end
     return {
         class = entity:GetClass(),
-        model = entity.GetModel and entity:GetModel() or "",
-        skin = entity.GetSkin and entity:GetSkin() or 0,
+        model = entity:GetModel() or "",
+        skin = entity:GetSkin() or 0,
         network = network,
         nw = nw,
     }
@@ -152,28 +152,28 @@ local function entitySnapshotOf(item)
 end
 
 local function applyNwValue(entity, key, decoded, kind)
-    if kind == KIND_STRING and entity.SetNWString then
+    if kind == KIND_STRING then
         entity:SetNWString(key, decoded)
         return
     end
-    if kind == KIND_BOOL and entity.SetNWBool then
+    if kind == KIND_BOOL then
         entity:SetNWBool(key, decoded)
         return
     end
-    if kind == KIND_VECTOR and entity.SetNWVector then
+    if kind == KIND_VECTOR then
         entity:SetNWVector(key, decoded)
         return
     end
-    if kind == KIND_ANGLE and entity.SetNWAngle then
+    if kind == KIND_ANGLE then
         entity:SetNWAngle(key, decoded)
         return
     end
     if kind ~= KIND_NUMBER then return end
-    if decoded == math.floor(decoded) and entity.SetNWInt then
+    if decoded == math.floor(decoded) then
         entity:SetNWInt(key, decoded)
         return
     end
-    if entity.SetNWFloat then entity:SetNWFloat(key, decoded) end
+    entity:SetNWFloat(key, decoded)
 end
 
 local function applyEntityState(entity, snapshot)
@@ -253,7 +253,6 @@ local function countWorldEntities()
             seen[ent] = true
         end
     end
-    if not ents.GetAll then return count end
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and not seen[ent] and ent.LifeRPInstanceId and not (ent.IsWeapon and ent:IsWeapon()) and not (ent.IsPlayer and ent:IsPlayer()) then
             count = count + 1
@@ -307,7 +306,12 @@ local function spawnWorldEntity(item)
         ent:SetNWString(NW_ITEM_NAME, ent.LifeRPItemName)
     end
     Shared.worldEntities[item.id] = ent
+    hook.Run(HOOK_ENTITY_RESTORED, ent, item)
     return ent
+end
+
+local function notifyEntityStored(entity, itemId)
+    hook.Run(HOOK_ENTITY_STORED, entity, itemId)
 end
 
 local function finalizeDrop(operationId, characterId, itemId, position, entity)
@@ -530,8 +534,8 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     if IsValid(entity) then
         if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
             persistEntitySnapshot(item.id, captureEntityState(entity))
-            entity.LifeRPStoredInInventory = item.id
         end
+        notifyEntityStored(entity, item.id)
         entity._lrpRemoving = true
         Shared.worldEntities[item.id] = nil
         entity:Remove()
@@ -630,8 +634,8 @@ local function pocketExternal(ply, characterId, pocket, entity)
             })
             Shared.bumpContainer(pocket.id)
         end)
+        notifyEntityStored(entity, instanceId)
         entity._lrpRemoving = true
-        entity.LifeRPStoredInInventory = instanceId
         entity:Remove()
         Shared.notifyCharacter(characterId)
         Core.Notify(ply, (def.name or "Item") .. " pocketed.", "success")
@@ -762,8 +766,8 @@ local function reconcileOperation(operation)
         if IsValid(entity) then
             if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
                 persistEntitySnapshot(item.id, captureEntityState(entity))
-                entity.LifeRPStoredInInventory = item.id
             end
+            notifyEntityStored(entity, item.id)
             entity._lrpRemoving = true
             Shared.worldEntities[item.id] = nil
             entity:Remove()
@@ -850,7 +854,7 @@ local function reconcile()
         end
 
         local seen = {}
-        local candidates = ents.GetAll and ents.GetAll() or ents.FindByClass(WORLD_ITEM_CLASS)
+        local candidates = ents.GetAll()
         for _, ent in ipairs(candidates) do
             if IsValid(ent) and ent.LifeRPInstanceId and not (ent.IsWeapon and ent:IsWeapon()) and not (ent.IsPlayer and ent:IsPlayer()) then
                 local id = ent.LifeRPInstanceId
@@ -958,6 +962,17 @@ local function pickupWorld(ply, instanceId)
     return result
 end
 
+local function destroyWorldItem(ent)
+    if not ent or not ent.LifeRPInstanceId then
+        return U.Err("item_not_found", "That world item was not found.")
+    end
+    local instanceId = ent.LifeRPInstanceId
+    ent._lrpRemoving = true
+    consumeDestroyedWorldItem(instanceId)
+    if IsValid(ent) then ent:Remove() end
+    return U.Ok({ itemId = instanceId })
+end
+
 local function dropApi(actor, itemId, quantity, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
@@ -989,16 +1004,12 @@ Shared.ApplyEntityState = applyEntityState
 -- =========================================================================================================
 
 World.Api("Drop", dropApi)
+World.Api("DestroyWorldItem", destroyWorldItem)
 
 World.Start(function()
     World.Hook("EntityRemoved", function(ent)
         -- EntityRemoved runs after the entity is already invalid, so read the Lua fields directly.
-        if not ent or not ent.LifeRPInstanceId then return end
-        if ent.LifeRPDestroyed then
-            consumeDestroyedWorldItem(ent.LifeRPInstanceId)
-            return
-        end
-        if ent._lrpRemoving then return end
+        if not ent or not ent.LifeRPInstanceId or ent._lrpRemoving then return end
         if ent.IsWeapon and ent:IsWeapon() then return end
         if ent.GetClass and ent:GetClass() == WORLD_ITEM_CLASS then return end
         onWorldEntityRemoved(ent.LifeRPInstanceId)
