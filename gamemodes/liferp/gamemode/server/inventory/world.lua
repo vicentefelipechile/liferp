@@ -530,6 +530,7 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     if IsValid(entity) then
         if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
             persistEntitySnapshot(item.id, captureEntityState(entity))
+            entity.LifeRPStoredInInventory = item.id
         end
         entity._lrpRemoving = true
         Shared.worldEntities[item.id] = nil
@@ -761,6 +762,7 @@ local function reconcileOperation(operation)
         if IsValid(entity) then
             if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
                 persistEntitySnapshot(item.id, captureEntityState(entity))
+                entity.LifeRPStoredInInventory = item.id
             end
             entity._lrpRemoving = true
             Shared.worldEntities[item.id] = nil
@@ -932,6 +934,16 @@ local function onWorldEntityRemoved(instanceId)
     end)
 end
 
+local function consumeDestroyedWorldItem(instanceId)
+    local item = Shared.toItem(Shared.itemRow(instanceId))
+    Shared.worldEntities[instanceId] = nil
+    Shared.respawnQueue[instanceId] = nil
+    if not item then return end
+    if item.location ~= LOCATION.WORLD and item.location ~= LOCATION.TRANSIT then return end
+    Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(instanceId))
+    Shared.notifyCharacter(item.characterId)
+end
+
 local function pickupWorld(ply, instanceId)
     if not IsValid(ply) or not ply:Alive() then return U.Err("invalid_actor", "Invalid player.") end
     local requestId = Shared.Storage.GenerateId("pickup")
@@ -981,7 +993,12 @@ World.Api("Drop", dropApi)
 World.Start(function()
     World.Hook("EntityRemoved", function(ent)
         -- EntityRemoved runs after the entity is already invalid, so read the Lua fields directly.
-        if not ent or not ent.LifeRPInstanceId or ent._lrpRemoving then return end
+        if not ent or not ent.LifeRPInstanceId then return end
+        if ent.LifeRPDestroyed then
+            consumeDestroyedWorldItem(ent.LifeRPInstanceId)
+            return
+        end
+        if ent._lrpRemoving then return end
         if ent.IsWeapon and ent:IsWeapon() then return end
         if ent.GetClass and ent:GetClass() == WORLD_ITEM_CLASS then return end
         onWorldEntityRemoved(ent.LifeRPInstanceId)

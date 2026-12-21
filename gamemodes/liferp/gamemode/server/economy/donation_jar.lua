@@ -473,7 +473,6 @@ local function openJar(ply, ent)
     if not IsValid(ply) or not IsValid(ent) then return end
     local jar = bindJarIdentity(ent)
     if not jar then return end
-    if not jar then return end
     if ply:GetPos():Distance(ent:GetPos()) > jarRange() then
         Core.Notify(ply, "Move closer to the donation jar.", "warning")
         return
@@ -508,6 +507,9 @@ local function applyDamage(ent, damageInfo)
             jars[jar.id] = nil
         end
         saveJars(map, jars)
+        -- Inventory must drop the world row instead of respawning a jar with no record.
+        ent._lrpRemoving = true
+        ent.LifeRPDestroyed = true
         ent:Remove()
         return
     end
@@ -607,6 +609,9 @@ end)
 DonationJar.Stop(function()
     saveLivePositions()
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) then ent:Remove() end
+        if IsValid(ent) then
+            ent._lrpRemoving = true
+            ent:Remove()
+        end
     end
 end)
