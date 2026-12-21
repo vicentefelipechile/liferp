@@ -197,4 +197,26 @@ assert(restored.appliedNw.Tint._kind == "vector" and restored.appliedNw.Tint.x =
 assert(restored.appliedNw.Hidden == nil, "SetNW2 values must not be restored")
 assert(restored.nw2Writes == 0, "SetNW2 must not be written")
 
+local fallback = fakeEntity({
+    class = "test_pocket_entity",
+    model = "models/error.mdl",
+    skin = 0,
+    network = {},
+    nw = {},
+    nw2 = {},
+})
+fallback.RestoreNetworkVars = nil
+fallback.appliedNetwork = {}
+function fallback:SetLabel(value) self.appliedNetwork.Label = value end
+function fallback:SetCode(value) self.appliedNetwork.Code = value end
+function fallback:SetTitle(value) self.appliedNetwork.Title = value end
+function fallback:SetOffset(value) self.appliedNetwork.Offset = value end
+function fallback:SetFacing(value) self.appliedNetwork.Facing = value end
+handle.Shared.ApplyEntityState(fallback, snapshot)
+assert(fallback.appliedNetwork.Label == "Alex", "missing RestoreNetworkVars must fall back to SetLabel")
+assert(fallback.appliedNetwork.Code == "ent_123")
+assert(fallback.appliedNetwork.Title == "Pocket Entity")
+assert(fallback.appliedNetwork.Offset._kind == "vector" and fallback.appliedNetwork.Offset.y == 2)
+assert(fallback.appliedNetwork.Facing._kind == "angle" and fallback.appliedNetwork.Facing.r == 6)
+
 print("[LifeRP] Isolated entity metadata checks passed.")

@@ -67,7 +67,6 @@ local function checkSet(actor, callback)
 end
 
 local function audit(actor, action, target, details)
-    if not Shared.Storage then return U.Err("storage_unavailable", "Storage is unavailable.") end
     if type(action) ~= "string" or action == "" or #action > 80 then
         return U.Err("invalid_audit", "Invalid audit action.")
     end
@@ -92,7 +91,6 @@ local function audit(actor, action, target, details)
 end
 
 local function loadAudit(limit)
-    if not Shared.Storage then return U.Err("storage_unavailable", "Storage is unavailable.") end
     limit = U.ToInt(limit, 1, AUDIT_LIMIT_MAX) or AUDIT_LIMIT_DEFAULT
     local rows = Shared.Storage.Query("SELECT id, ts, actor, action, target, details FROM liferp_audit ORDER BY id DESC LIMIT " .. limit)
     local entries = {}
@@ -169,7 +167,7 @@ local function buildReport()
             message = sanitizeReportText(entry.message),
         }
     end
-    if Shared.Storage then
+    do
         for _, row in ipairs(Shared.Storage.Query("SELECT status, COUNT(*) AS n FROM liferp_config_revisions GROUP BY status ORDER BY status")) do
             report.revisionStatuses[#report.revisionStatuses + 1] = { status = row.status, count = tonumber(row.n) or 0 }
         end

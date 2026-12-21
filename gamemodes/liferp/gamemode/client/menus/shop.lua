@@ -139,7 +139,7 @@ local function buildShop(scroll)
                             return
                         end
                         UI.Notify(string.format("Bought %s for %s.", item.name, UI.Money(purchase.data.price)), "success")
-                        if UI.RefreshInventory then UI.RefreshInventory() end
+                        UI.RefreshInventory()
                     end)
                 end, "primary")
                 buy:SetPos(width - 130, 40)

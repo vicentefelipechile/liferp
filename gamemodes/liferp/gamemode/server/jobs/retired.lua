@@ -44,12 +44,12 @@ local function affectedCharacters(jobSet)
     local affected = {}
     for _, row in ipairs(rows) do
         if jobSet[row.job_id] then
-            local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(row.id) or nil
+            local ply = players.GetPlayerByCharacterId(row.id)
             affected[#affected + 1] = {
                 characterId = row.id,
                 name = row.name,
                 jobId = row.job_id,
-                connected = IsValid(ply),
+                connected = ply ~= nil,
             }
         end
     end
@@ -75,7 +75,6 @@ end
 
 -- Audit writes must never mask the migration result, but failures are still reported.
 local function auditRetired(actor, action, target, details)
-    if not (LifeRP.Admin and LifeRP.Admin.Audit) then return end
     local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, details)
     if not ok then Core.Diagnostics.Report("Jobs", "audit_failed", action .. ": " .. tostring(err)) end
 end
@@ -140,15 +139,15 @@ local function reassignRetired(actor, jobIds, targetJobId)
     local players = Core.Service("Players")
     local affected = {}
     for _, row in ipairs(selected) do
-        local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(row.id) or nil
-        if IsValid(ply) then
-            if players.RefreshJob then players.RefreshJob(ply, targetJobId) end
-            if players.RefreshLoadout then players.RefreshLoadout(ply) end
+        local ply = players.GetPlayerByCharacterId(row.id)
+        if ply then
+            players.RefreshJob(ply, targetJobId)
+            players.RefreshLoadout(ply)
             Shared.sendState(ply)
         end
         affected[#affected + 1] = {
             characterId = row.id, name = row.name, previousJobId = row.job_id,
-            jobId = targetJobId, connected = IsValid(ply),
+            jobId = targetJobId, connected = ply ~= nil,
         }
     end
     auditRetired(actor, "jobs.reassign", targetJobId, {

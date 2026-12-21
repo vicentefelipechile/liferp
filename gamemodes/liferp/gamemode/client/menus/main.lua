@@ -30,7 +30,7 @@ function UI.OpenMain(initialTab)
     -- Inventory lives outside F4 now: /inventory and the pocket weapon only.
     if initialTab == "inventory" then
         if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
-        if UI.OpenInventory then UI.OpenInventory() end
+        UI.OpenInventory()
         return
     end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
@@ -49,7 +49,7 @@ function UI.OpenMain(initialTab)
             return
         elseif key == KEY_F2 then
             UI.Close(self)
-            if UI.OpenCharacters then UI.OpenCharacters() end
+            UI.OpenCharacters()
             return
         end
     end

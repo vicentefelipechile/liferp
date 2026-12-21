@@ -17,8 +17,8 @@ end
 function GM:PlayerGiveSWEP() return false end
 function GM:PlayerSpawnSWEP() return false end
 function GM:PlayerSpawnSENT(ply)
-    local admin = LifeRP.Internal and LifeRP.Internal.Admin
-    if admin and LifeRP.Enums and admin.Can(ply, LifeRP.Enums.Privilege.PROTECTION_BYPASS) then return true end
+    local admin = LifeRP.Internal.Admin
+    if admin.Can(ply, LifeRP.Enums.Privilege.PROTECTION_BYPASS) then return true end
     return false
 end
 function GM:PlayerSpawnNPC() return false end

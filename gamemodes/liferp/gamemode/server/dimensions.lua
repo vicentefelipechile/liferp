@@ -84,8 +84,7 @@ local function copyDefinitions()
 end
 
 local function persistDefinitions(definitions, nextId)
-    local storage = Shared.Storage or Core.Service("Storage")
-    if not storage then return false end
+    local storage = Shared.Storage
     local payload = { nextId = nextId, definitions = definitions }
     storage.Transaction(function()
         storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
@@ -95,8 +94,7 @@ local function persistDefinitions(definitions, nextId)
 end
 
 local function loadDefinitions()
-    local storage = Shared.Storage or Core.Service("Storage")
-    if not storage then return end
+    local storage = Shared.Storage
     local row = storage.Row("SELECT value FROM liferp_meta WHERE key = " .. storage.Escape(META_KEY))
     if not row then return end
     local decoded = storage.JsonDecode(row.value, {})
@@ -125,7 +123,7 @@ end
 -- Held weapons transmit as independent entities, so the owner's dimension must scope them too.
 local function applyWeaponsToViewer(viewer, viewerDim)
     for _, other in ipairs(player.GetAll()) do
-        if IsValid(other) and other ~= viewer and other.GetWeapons then
+        if IsValid(other) and other ~= viewer then
             local hidden = playerDimension(other) ~= viewerDim
             for _, weapon in ipairs(other:GetWeapons()) do
                 if IsValid(weapon) then weapon:SetPreventTransmit(viewer, hidden) end
@@ -160,7 +158,7 @@ end
 local function sweepNPCs()
     for _, class in ipairs({ "npc_*", "monster_*" }) do
         for _, npc in ipairs(ents.FindByClass(class)) do
-            if IsValid(npc) and npc.GetEnemy and npc.SetEnemy then
+            if IsValid(npc) then
                 local ok, enemy = pcall(function() return npc:GetEnemy() end)
                 if ok and IsValid(enemy) and enemy:IsPlayer() and not sameDimension(npc, enemy) then
                     pcall(function() npc:SetEnemy(nil) end)
@@ -169,7 +167,7 @@ local function sweepNPCs()
         end
     end
     for _, owner in ipairs(player.GetAll()) do
-        if IsValid(owner) and owner.GetWeapons then
+        if IsValid(owner) then
             local ownerDim = playerDimension(owner)
             for _, weapon in ipairs(owner:GetWeapons()) do
                 if IsValid(weapon) then
@@ -264,7 +262,7 @@ end
 
 local function setEntity(ent, value)
     if not IsValid(ent) then return U.Err("invalid_entity", "Invalid entity.") end
-    local world = game.GetWorld and game.GetWorld()
+    local world = game.GetWorld()
     if world and ent == world then return U.Err("invalid_entity", "The world cannot belong to a dimension.") end
     if ent:IsPlayer() then return setPlayer(ent, value) end
 
@@ -382,7 +380,7 @@ Dimensions.Start(function()
     -- The world brush always collides; without this exception dimension players fall through the map.
     Dimensions.Hook("ShouldCollide", function(first, second)
         if not configEnabled() then return end
-        local world = game.GetWorld and game.GetWorld()
+        local world = game.GetWorld()
         if world and (first == world or second == world) then return end
         local firstDim, secondDim = entityDimension(first), entityDimension(second)
         if firstDim ~= nil and secondDim ~= nil and firstDim ~= secondDim then return false end

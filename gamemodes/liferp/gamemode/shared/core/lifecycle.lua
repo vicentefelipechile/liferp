@@ -162,7 +162,7 @@ function Core.Boot()
     Core._RegisterNetwork()
     if not SERVER then
         timer.Simple(1, function()
-            if Core._sendHello then Core._sendHello() end
+            Core._sendHello()
         end)
     end
 
@@ -227,9 +227,7 @@ function Core.Boot()
         hook.Add("ShutDown", "LifeRP.Core.Shutdown", function() Core.StopAll() end)
     end
 
-    if LifeRP.Extensions and LifeRP.Extensions._RunReady then
-        LifeRP.Extensions._RunReady()
-    end
+    LifeRP.Extensions._RunReady()
     Core.Log("Core", "LifeRP %s, API %d, protocol %d, realm %s", Core.VERSION, Core.API_VERSION, Core.PROTOCOL, Core._realm)
     return true
 end

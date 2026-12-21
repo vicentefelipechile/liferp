@@ -37,7 +37,7 @@ end
 local function applyJobTools(ply, job)
     if not IsValid(ply) or not ply:Alive() then return end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     if character and character.arrested then
         for _, class in ipairs(TOOL_CLASSES) do
             ply:StripWeapon(class)
@@ -77,7 +77,6 @@ local function assign(actor, targetPly, jobId)
     end
 
     local players = Core.Service("Players")
-    if not players then return U.Err("module_unavailable", "Player state is unavailable.") end
     local character = players.GetCharacter(targetPly)
     if not character then return U.Err("no_character", "The target has no active character.") end
     if character.arrested and actor == targetPly then
@@ -92,7 +91,7 @@ local function assign(actor, targetPly, jobId)
     if job.enabled == false then return U.Err("job_disabled", "That job is not currently offered.") end
     if actor == targetPly then
         local categories = Core.Service("categories")
-        if categories and categories.CanTakeJob and not categories.CanTakeJob(targetPly, job.id) then
+        if not categories.CanTakeJob(targetPly, job.id) then
             return U.Err("job_hidden", "That job is not available.")
         end
     end
@@ -104,13 +103,11 @@ local function assign(actor, targetPly, jobId)
     if type(required) == "table" and #required > 0 then
         local inventory = Core.Service("Inventory")
         local okItems, missing = false, required
-        if inventory and inventory.HasItems then
-            local okCheck, has, missingItems = pcall(inventory.HasItems, character.id, required)
-            if okCheck then
-                okItems, missing = has == true, missingItems or {}
-            else
-                Core.Diagnostics.Report("Jobs", "requirements_check_failed", tostring(has))
-            end
+        local okCheck, has, missingItems = pcall(inventory.HasItems, character.id, required)
+        if okCheck then
+            okItems, missing = has == true, missingItems or {}
+        else
+            Core.Diagnostics.Report("Jobs", "requirements_check_failed", tostring(has))
         end
         if not okItems then
             return U.Err("missing_requirements",
@@ -140,7 +137,7 @@ local function assign(actor, targetPly, jobId)
     if failure then return failure end
 
     players.RefreshJob(targetPly, job.id)
-    if players.RefreshLoadout then players.RefreshLoadout(targetPly) end
+    players.RefreshLoadout(targetPly)
     applyJobTools(targetPly, job)
     Shared.sendState(targetPly)
     if actor ~= targetPly then
@@ -175,7 +172,7 @@ Assign.Start(function()
 
     Assign.Command("job", "Show your current job.", function(ply)
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(ply)
+        local character = players.GetCharacter(ply)
         local job = character and Shared.jobById(character.jobId)
         if job then
             Core.Notify(ply, string.format("Job: %s | Salary: %s%d", job.name,

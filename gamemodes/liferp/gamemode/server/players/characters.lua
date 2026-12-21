@@ -25,10 +25,8 @@ local function sendDomainStates(ply)
     if not IsValid(ply) then return end
     for _, moduleId in ipairs({ "Jobs", "Economy", "Police" }) do
         local service = Core.Service(moduleId)
-        if service and service.SendState then
-            local ok, err = pcall(service.SendState, ply)
-            if not ok then Core.Diagnostics.Report(moduleId, "send_state_failed", tostring(err)) end
-        end
+        local ok, err = pcall(service.SendState, ply)
+        if not ok then Core.Diagnostics.Report(moduleId, "send_state_failed", tostring(err)) end
     end
 end
 
@@ -69,19 +67,17 @@ local function selectCharacter(ply, characterId)
     end
 
     local inventory = Core.Service("Inventory")
-    if inventory and inventory.SessionCleanup then inventory.SessionCleanup(ply) end
+    inventory.SessionCleanup(ply)
     ply:StripWeapons()
 
     local police = Core.Service("Police")
     local arrestRecord = nil
-    if police and police.PrepareCharacter then
-        local ok, record = pcall(police.PrepareCharacter, characterId)
-        if ok then
-            arrestRecord = record
-        elseif police.GetActiveRecord then
-            local fallbackOk, fallback = pcall(police.GetActiveRecord, characterId)
-            if fallbackOk then arrestRecord = fallback end
-        end
+    local ok, record = pcall(police.PrepareCharacter, characterId)
+    if ok then
+        arrestRecord = record
+    else
+        local fallbackOk, fallback = pcall(police.GetActiveRecord, characterId)
+        if fallbackOk then arrestRecord = fallback end
     end
 
     session.generation = session.generation + 1
@@ -105,7 +101,7 @@ local function selectCharacter(ply, characterId)
     Shared.sendCharacters(ply, false)
     Shared.sendState(ply)
     sendDomainStates(ply)
-    if LifeRP.Config and LifeRP.Config.Sync then pcall(LifeRP.Config.Sync, ply) end
+    pcall(LifeRP.Config.Sync, ply)
     if session.arrested then Core.Notify(ply, "You are in jail. Wait for release.", "warning") end
 
     Core.Log("Players", "%s selected character %s (%s).", ply:Nick(), row.name, row.id)
@@ -146,9 +142,6 @@ local function createCharacter(ply, name)
 
     local economy = Core.Service("Economy")
     local inventory = Core.Service("Inventory")
-    if not economy or not economy.CreateCharacterAccount or not inventory or not inventory.CreateCharacterContainers then
-        return U.Err("module_unavailable", "Character services are unavailable; try again later.")
-    end
 
     local characterId = Shared.Storage.GenerateId("char")
     local started = Shared.now()
