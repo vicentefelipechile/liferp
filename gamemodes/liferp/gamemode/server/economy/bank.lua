@@ -73,7 +73,7 @@ end
 
 local function nearestTerminal(actor)
     local terminals = Core.Service("economy.bank.terminals")
-    return terminals and terminals.Nearest(actor) or nil
+    return terminals.Nearest(actor)
 end
 
 -- =========================================================================================================
@@ -123,7 +123,7 @@ local function deathPenaltyQuote(actor)
         local config = deathPenaltyConfig()
         local amount, details = computePenaltyAmount(cash, config)
         local players = Core.Service("Players")
-        local data = players and players.GetCharacter and players.GetCharacter(actor) or nil
+        local data = players.GetCharacter(actor)
         return U.Ok({
             characterId = character, cash = cash, bank = Shared.bankOf(character) or 0,
             amount = amount, cashAfter = math.max(0, cash - amount),
@@ -146,8 +146,8 @@ local function applyDeathPenalty(characterId, eventId)
     if existing then return existing end
     return U.Try(function()
         local players = Core.Service("Players")
-        local onlinePly = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
-        local onlineChar = onlinePly and players.GetCharacter and players.GetCharacter(onlinePly) or nil
+        local onlinePly = players.GetPlayerByCharacterId(characterId)
+        local onlineChar = onlinePly and players.GetCharacter(onlinePly)
         if onlineChar and onlineChar.arrested then
             return U.Ok({ skipped = true, reason = "arrested", characterId = characterId,
                 eventId = token, amount = 0, cash = Shared.balanceOf(characterId), bank = Shared.bankOf(characterId) or 0 })
@@ -176,12 +176,10 @@ local function applyDeathPenalty(characterId, eventId)
             Shared.storeRequest(requestId, kind, nil, characterId, receipt)
         end)
         if not receipt.skipped then
-            if LifeRP.Admin and LifeRP.Admin.Audit then
-                pcall(LifeRP.Admin.Audit, nil, "economy.deathPenalty", characterId, {
-                    amount = receipt.amount, cashBefore = receipt.cashBefore, cashAfter = receipt.cashAfter,
-                    bank = receipt.bank, eventId = token, capped = receipt.capped,
-                })
-            end
+            pcall(LifeRP.Admin.Audit, nil, "economy.deathPenalty", characterId, {
+                amount = receipt.amount, cashBefore = receipt.cashBefore, cashAfter = receipt.cashAfter,
+                bank = receipt.bank, eventId = token, capped = receipt.capped,
+            })
             local ply = Shared.notifyCharacter(characterId)
             if IsValid(ply) then
                 Core.Push(ply, "economy.penalty", receipt)
@@ -362,7 +360,7 @@ Bank.Start(function()
         local characterId = data and data.characterId
         if not characterId then
             local players = Core.Service("Players")
-            characterId = players and players.GetCharacterId and players.GetCharacterId(ply)
+            characterId = players.GetCharacterId(ply)
         end
         return reconcile(characterId)
     end, { rate = { max = 8, window = 10 } })
@@ -377,7 +375,7 @@ Bank.Start(function()
 
     Bank.Hook("PlayerDeath", function(ply)
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+        local character = players.GetCharacter(ply)
         if not character then return end
         local deathTime = ply.DeathTime and tonumber(ply.DeathTime()) or nil
         if not deathTime or deathTime <= 0 then deathTime = CurTime() end

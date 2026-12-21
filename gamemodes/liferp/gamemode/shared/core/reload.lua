@@ -32,11 +32,7 @@ local function compileCandidate(record)
         setfenv(chunk, env)
         ok, executeError = pcall(chunk)
     else
-        local loader = LifeRP.Internal and LifeRP.Internal.Loader
-        if not loader or not loader.LoadModuleFolder then
-            Core._stage = nil
-            return nil, "Script loader is unavailable for folder module reload"
-        end
+        local loader = LifeRP.Internal.Loader
         ok, executeError = pcall(loader.LoadModuleFolder, target)
     end
     local stage = Core._stage
@@ -122,11 +118,7 @@ local function reloadNodeInternal(record)
     record.generation = record.generation + 1
     record.downReason = nil
 
-    local loader = LifeRP.Internal and LifeRP.Internal.Loader
-    if not loader or not loader.LoadFile then
-        Core._markDown(record, "reload_failed_module_down")
-        return U.Err("reload_failed_module_down", "Script loader is unavailable for reload.")
-    end
+    local loader = LifeRP.Internal.Loader
     local okExec, execErr = pcall(loader.LoadFile, record.file)
     if not okExec then
         Diagnostics.Report(moduleId, "reload_exec_failed", tostring(execErr))
@@ -152,7 +144,7 @@ local function reloadNodeInternal(record)
             generation = record.generation,
         })
     end
-    if SERVER and LifeRP.Admin and LifeRP.Admin.Audit then
+    if SERVER then
         pcall(LifeRP.Admin.Audit, Core.Console, "module.reload", moduleId, {
             version = desc.version,
             generation = record.generation,
@@ -240,7 +232,7 @@ function Core.ReloadModuleInternal(moduleId)
                     generation = record.generation,
                 })
             end
-            if SERVER and LifeRP.Admin and LifeRP.Admin.Audit then
+            if SERVER then
                 pcall(LifeRP.Admin.Audit, Core.Console, "module.reload", moduleId, {
                     version = candidate.version,
                     generation = record.generation,

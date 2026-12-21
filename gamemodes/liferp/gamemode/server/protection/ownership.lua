@@ -30,7 +30,7 @@ end
 local function canBuild(ply)
     if not IsValid(ply) or not ply:Alive() then return false end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     -- Basic construction is a common rule for active non-arrested characters.
     return character ~= nil and not character.arrested
 end
@@ -44,7 +44,6 @@ end
 
 local function zoneAt(position)
     local properties = Core.Service("Properties")
-    if not properties or not properties.ZonesActive then return nil end
     local zones = properties.ZonesActive(game.GetMap())
     for _, zone in ipairs(zones or {}) do
         if positionInZone(position, zone) then return zone end
@@ -88,7 +87,7 @@ local function constructionCheck(ply, position)
     if not Shared.configEnabled() then return true, "disabled", nil, "disabled" end
     if not IsValid(ply) or not ply:Alive() then return false, "dead", nil, nil end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     if not character then return false, "no_character", nil, nil end
     if character.arrested then return false, "arrested", nil, nil end
     local zone = zoneAt(position)
@@ -145,7 +144,6 @@ local function ownedBySteamid(steamid)
 end
 
 local function audit(actor, action, target, data)
-    if not (LifeRP.Admin and LifeRP.Admin.Audit) then return end
     local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
     if not ok then Core.Diagnostics.Report("protection.ownership", "audit_failed", tostring(err)) end
 end
@@ -206,7 +204,6 @@ end
 
 local function sameDimension(ply, ent)
     local dimensions = Core.Service("Dimensions")
-    if not dimensions or not dimensions.GetPlayer or not dimensions.GetEntity then return true end
     local entDim = dimensions.GetEntity(ent)
     if entDim == nil then return false end
     return dimensions.GetPlayer(ply) == entDim
@@ -217,7 +214,7 @@ local function claim(ply, ent)
     if not Shared.configEnabled() then return true end
     if Shared.owned[ent] then return true end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(ply)
+    local character = players.GetCharacter(ply)
     if not character then
         notify(ply, "Select a character before spawning props.", "error")
         return false
@@ -251,9 +248,7 @@ local function claim(ply, ent)
         createdAt = os.time(),
     }
     local dimensions = Core.Service("Dimensions")
-    if dimensions and dimensions.SetEntity then
-        dimensions.SetEntity(ent, dimensions.GetPlayer and dimensions.GetPlayer(ply) or 0)
-    end
+    dimensions.SetEntity(ent, dimensions.GetPlayer(ply) or 0)
     return true
 end
 
@@ -270,7 +265,7 @@ end
 
 local function jobFor(ply)
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     if not character then return nil end
     for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
         if job.id == character.jobId then return job end
@@ -342,7 +337,7 @@ end
 local function sendState(ply)
     if not IsValid(ply) then return false end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     Core.Push(ply, "protection.state", {
         props = character and ownedCount(Shared.steamidOf(ply), character.id) or 0,
         limit = Shared.ownershipLimit(),
@@ -456,7 +451,7 @@ Ownership.Start(function()
             return false
         end
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+        local character = players.GetCharacter(ply)
         local maxProps = Shared.ownershipLimit()
         if character and maxProps > 0 and ownedCount(Shared.steamidOf(ply), character.id) >= maxProps then
             notify(ply, string.format("You reached the prop limit (%d).", maxProps), "error")
@@ -614,7 +609,7 @@ Ownership.Start(function()
     Ownership.Command("cleanupprops", "Remove your protected props.", function(ply)
         if not isBypass(ply) then
             local players = Core.Service("Players")
-            local character = players and players.GetCharacter(ply)
+            local character = players.GetCharacter(ply)
             if not character then Core.Notify(ply, "Select a character first.", "error") return end
             local removed = 0
             for ent, record in pairs(Shared.owned) do
@@ -636,7 +631,7 @@ Ownership.Start(function()
 
     Ownership.Action("protection.state", function(ply)
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(ply)
+        local character = players.GetCharacter(ply)
         if not character then
             return U.Ok({ props = 0, limit = Shared.ownershipLimit(), globalProps = globalOwnedCount(),
                 globalLimit = Shared.globalLimit(), graceSeconds = Shared.graceSeconds() })

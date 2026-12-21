@@ -290,10 +290,8 @@ local function showProtocolError(message)
     Core.ProtocolMismatch = true
     Core.ProtocolMessage = message
     if SERVER then return end
-    if chat and chat.AddText then
-        chat.AddText(Color(255, 90, 90), "[LifeRP] ", Color(255, 255, 255), message)
-    end
-    if LifeRP.UI and LifeRP.UI.Notify then LifeRP.UI.Notify(message, Enums.NotifyKind.ERROR) end
+    chat.AddText(Color(255, 90, 90), "[LifeRP] ", Color(255, 255, 255), message)
+    LifeRP.UI.Notify(message, Enums.NotifyKind.ERROR)
 end
 
 local function processIncoming(ply, data)

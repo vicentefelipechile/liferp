@@ -113,7 +113,7 @@ end
 local function validateTradeParticipant(ply, requiredCharacterId)
     if not IsValid(ply) or not ply:Alive() then return false, "participant_unavailable" end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     if not character then return false, "participant_no_character" end
     if requiredCharacterId and character.id ~= requiredCharacterId then return false, "participant_changed" end
     if character.arrested then return false, "arrested" end
@@ -132,7 +132,6 @@ local function validateTradeOfferItems(trade, steam)
     local characterId = trade.participants[steam].characterId
     local offer = trade.offers[steam]
     local inventory = Core.Service("Inventory")
-    if not inventory or not inventory.TradeItemSnapshot then return false, "module_unavailable" end
     for instanceId in pairs(offer.items or {}) do
         local ok, err = pcall(inventory.TradeItemSnapshot, characterId, instanceId)
         if not ok then return false, "item_unavailable" end
@@ -230,7 +229,6 @@ local function tradeOffer(actor, tradeId, data)
             if cash ~= offer.cash then offer.cash = cash; changed = true end
         end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.TradeItemSnapshot then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         local function addItem(instanceId)
             if type(instanceId) ~= "string" or instanceId == "" then Shared.throw("invalid_item", "Invalid item.") end
             if offer.items[instanceId] then return end
@@ -361,9 +359,6 @@ local function tradeConfirm(actor, tradeId, requestId)
             Shared.throw(itemsAErr or itemsBErr or "item_unavailable", "An offered item is no longer available.")
         end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.HoldItem or not inventory.DeliverHeldItem then
-            Shared.throw("module_unavailable", "Inventory is unavailable.")
-        end
         local receipt
         local okTx, txError = pcall(function()
             Shared.Storage.Transaction(function()
@@ -436,18 +431,16 @@ local function tradeConfirm(actor, tradeId, requestId)
             Shared.sendState(info.ply)
             Core.Push(info.ply, "economy.tradeReceipt", receipt)
             local inv = Core.Service("Inventory")
-            if inv and inv.NotifyInventory then pcall(inv.NotifyInventory, info.charId) end
+            pcall(inv.NotifyInventory, info.charId)
         end
         Core.Notify(plyA, string.format("Trade completed with %s.", receipt.playerB.name), "success")
         Core.Notify(plyB, string.format("Trade completed with %s.", receipt.playerA.name), "success")
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.trade", trade.id, {
-                a = receipt.playerA.characterId, b = receipt.playerB.characterId,
-                cashFromA = receipt.cashFromA, cashFromB = receipt.cashFromB,
-                itemsFromA = #receipt.itemsFromAToB, itemsFromB = #receipt.itemsFromBToA,
-                ledgerId = receipt.ledgerId,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.trade", trade.id, {
+            a = receipt.playerA.characterId, b = receipt.playerB.characterId,
+            cashFromA = receipt.cashFromA, cashFromB = receipt.cashFromB,
+            itemsFromA = #receipt.itemsFromAToB, itemsFromB = #receipt.itemsFromBToA,
+            ledgerId = receipt.ledgerId,
+        })
         return U.Ok(receipt)
     end)
 end
@@ -498,7 +491,7 @@ Trade.Start(function()
 
     Trade.Command("trade", "Open the trade service terminal you are near.", function(ply)
         local terminals = Core.Service("economy.terminals")
-        local terminal = terminals and terminals.FindNearest(ply, "trade") or nil
+        local terminal = terminals.FindNearest(ply, "trade")
         if not terminal then
             Core.Notify(ply, "Find and use a trade service terminal first.", "warning")
             return

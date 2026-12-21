@@ -62,7 +62,6 @@ local function storageKeyFor(map, key)
 end
 
 local function audit(actor, action, target, data)
-    if not (LifeRP.Admin and LifeRP.Admin.Audit) then return end
     local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
     if not ok then Core.Diagnostics.Report("properties.rentals", "audit_failed", tostring(err)) end
 end
@@ -70,7 +69,7 @@ end
 local function notifyReturnedItems(results)
     local inventory = Core.Service("Inventory")
     for _, result in ipairs(results or {}) do
-        if result.returned and inventory and inventory.NotifyInventory then
+        if result.returned then
             local ok, err = pcall(inventory.NotifyInventory, result.characterId)
             if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
         end
@@ -120,7 +119,7 @@ local function releaseStorageForKeys(map, keys, reason)
     for entryKey, entry in pairs(storage) do
         if type(entry) == "table" and entry.map == map and entry.storageKey == storageKey then
             local returned = false
-            if inventory and inventory.ReturnToRecovery and entry.snapshot then
+            if entry.snapshot then
                 local ok, created = pcall(inventory.ReturnToRecovery, entry.depositorCharacterId, entry.snapshot)
                 returned = ok and created == true
             end
@@ -208,7 +207,7 @@ local function rent(actor, requestId)
         if existing then return existing end
         if not LifeRP.Config.Get("properties.enabled") then Shared.throw("properties_disabled", "Property rentals are disabled.") end
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn before renting property.") end
         local door, message = Shared.lookedDoor(actor)
@@ -219,7 +218,6 @@ local function rent(actor, requestId)
         local price = Shared.rentalPrice()
         local duration = Shared.rentalDuration()
         local economy = Core.Service("Economy")
-        if not economy or not economy.Debit then Shared.throw("module_unavailable", "Economy is unavailable.") end
         local steamid = Shared.steamidOf(actor)
         local expiresAt, balance, storageKey
         Shared.Storage.Transaction(function()
@@ -308,14 +306,13 @@ local function storageDeposit(actor, instanceId, requestId)
         local existing = Shared.requestResult(requestId, kind)
         if existing then return existing end
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         local property, map, key, message = storageKeyForLookedDoor(actor)
         if not property then Shared.throw("not_owned", message) end
         if not Shared.accessAllowed(property, actor) then Shared.throw("not_allowed", "You do not have access to this property.") end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.HoldItem then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         local keys = Shared.groupKeysFor(map, key)
         local storageKey = storageKeyFor(map, key)
         local snapshot
@@ -334,10 +331,8 @@ local function storageDeposit(actor, instanceId, requestId)
                 storageKey = storageKey, depositorCharacterId = character.id, map = map,
             })
         end)
-        if inventory.NotifyInventory then
-            local ok, err = pcall(inventory.NotifyInventory, character.id)
-            if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
-        end
+        local ok, err = pcall(inventory.NotifyInventory, character.id)
+        if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
         audit(actor, "properties.storageDeposit", snapshot.id, {
             map = map, storageKey = storageKey, depositor = character.id,
             definitionId = snapshot.definitionId, quantity = snapshot.quantity,
@@ -358,7 +353,7 @@ local function storageWithdraw(actor, instanceId, requestId)
         local existing = Shared.requestResult(requestId, kind)
         if existing then return existing end
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(actor)
+        local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         local property, map, key, message = storageKeyForLookedDoor(actor)
@@ -368,7 +363,6 @@ local function storageWithdraw(actor, instanceId, requestId)
         local storageKey = storageKeyFor(map, key)
         local entry, returned
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.ReturnToRecovery then Shared.throw("module_unavailable", "Inventory is unavailable.") end
         Shared.Storage.Transaction(function()
             local storage = loadStorage()
             local entryKey = storageEntryKey(map, storageKey, instanceId)
@@ -384,10 +378,8 @@ local function storageWithdraw(actor, instanceId, requestId)
                 instanceId = instanceId, depositorCharacterId = entry.depositorCharacterId, returned = returned,
             })
         end)
-        if inventory.NotifyInventory then
-            local ok, err = pcall(inventory.NotifyInventory, entry.depositorCharacterId)
-            if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
-        end
+        local ok, err = pcall(inventory.NotifyInventory, entry.depositorCharacterId)
+        if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
         return U.Ok({
             instanceId = instanceId, depositorCharacterId = entry.depositorCharacterId,
             returned = returned, doorCount = #keys,

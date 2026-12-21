@@ -238,7 +238,6 @@ local function requireZoneEditor(actor)
 end
 
 local function audit(actor, action, target, data)
-    if not (LifeRP.Admin and LifeRP.Admin.Audit) then return end
     local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
     if not ok then Core.Diagnostics.Report("properties.zones", "audit_failed", tostring(err)) end
 end

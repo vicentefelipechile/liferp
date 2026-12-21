@@ -87,26 +87,26 @@ function UI.Open(menu, data)
         custom(data or {})
         return
     end
-    if menu == "inventory" and UI.OpenInventory then
+    if menu == "inventory" then
         UI.OpenInventory()
-    elseif menu == "characters" and UI.OpenCharacters then
+    elseif menu == "characters" then
         UI.OpenCharacters()
-    elseif menu == "admin" and UI.OpenAdminPanel then
+    elseif menu == "admin" then
         UI.OpenAdminPanel()
-    elseif menu == "help" and UI.OpenMain then
+    elseif menu == "help" then
         UI.OpenMain("help")
-    elseif UI.OpenMain then
+    else
         UI.OpenMain(menu)
     end
 end
 
 function UI.Refresh()
     local mainOpen = IsValid(UI.MainFrame)
-    if mainOpen and UI.OpenMain then
+    if mainOpen then
         local tab = UI.CurrentMainTab
         UI.OpenMain(tab)
     end
-    if not mainOpen and UI.RefreshInventory then UI.RefreshInventory() end
+    if not mainOpen then UI.RefreshInventory() end
 end
 
 local function notificationColor(kind)
@@ -186,9 +186,9 @@ Ui.Start(function(ctx)
 
         Ui.OnPush("ui.open", function(data)
             if type(data) ~= "table" or type(data.menu) ~= "string" then return end
-            if data.menu == "bank" and UI.OpenBank then
+            if data.menu == "bank" then
                 UI.OpenBank(data.data or {})
-            elseif UI.IsWorkPanel and UI.IsWorkPanel(data.menu) and UI.OpenWorkPanel then
+            elseif UI.IsWorkPanel(data.menu) then
                 UI.OpenWorkPanel(data.menu, data.data or {})
             else
                 UI.Open(data.menu, data.data)
@@ -220,7 +220,7 @@ Ui.Start(function(ctx)
             UI.State.collectionNodes = type(data.nodes) == "table" and data.nodes or {}
             UI.State.collectionMap = data.map
             UI.State.collectionServerTime = tonumber(data.serverTime) or os.time()
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("collect") end
+            UI.RefreshWorkPanel("collect")
         end)
 
         Ui.OnPush("collection.progress", function(data)
@@ -236,10 +236,8 @@ Ui.Start(function(ctx)
             UI.State.buyers = type(data.buyers) == "table" and data.buyers or {}
             UI.State.buyersMap = data.map
             if data.firstIncome then UI.State.firstIncome = data.firstIncome end
-            if UI.RefreshWorkPanel then
-                UI.RefreshWorkPanel("sell")
-                UI.RefreshWorkPanel("collect")
-            end
+            UI.RefreshWorkPanel("sell")
+            UI.RefreshWorkPanel("collect")
         end)
 
         Ui.OnPush("zones.state", function(data)
@@ -260,35 +258,35 @@ Ui.Start(function(ctx)
         Ui.OnPush("economy.trade", function(data)
             if type(data) ~= "table" then return end
             UI.State.trade = data
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("trade") end
+            UI.RefreshWorkPanel("trade")
         end)
 
         Ui.OnPush("economy.shop", function(data)
             UI.State.ownShop = type(data) == "table" and data or nil
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("market") end
+            UI.RefreshWorkPanel("market")
         end)
 
         Ui.OnPush("economy.shopBuy", function(data)
             if type(data) ~= "table" then return end
             UI.State.shopReceipt = data
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("market") end
+            UI.RefreshWorkPanel("market")
         end)
 
         Ui.OnPush("economy.clandestineReceipt", function(data)
             if type(data) ~= "table" then return end
             UI.State.clandestineReceipt = data
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("clandestine") end
+            UI.RefreshWorkPanel("clandestine")
         end)
 
         Ui.OnPush("economy.craft", function(data)
             UI.State.craft = type(data) == "table" and data or nil
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("craft") end
+            UI.RefreshWorkPanel("craft")
         end)
 
         Ui.OnPush("economy.contract", function(data)
             if type(data) ~= "table" then return end
             UI.State.contractsDirty = true
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("contracts") end
+            UI.RefreshWorkPanel("contracts")
         end)
 
         Ui.OnPush("economy.contractReceipt", function(data)
@@ -299,19 +297,19 @@ Ui.Start(function(ctx)
         Ui.OnPush("economy.tradeReceipt", function(data)
             if type(data) ~= "table" then return end
             UI.State.tradeReceipt = data
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("trade") end
+            UI.RefreshWorkPanel("trade")
         end)
 
         Ui.OnPush("economy.paymentReceipt", function(data)
             if type(data) ~= "table" then return end
             UI.State.paymentReceipt = data
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("pay") end
+            UI.RefreshWorkPanel("pay")
         end)
 
         Ui.OnPush("economy.receipt", function(data)
             if type(data) ~= "table" then return end
             UI.State.lastReceipt = data
-            if UI.RefreshWorkPanel then UI.RefreshWorkPanel("sell") end
+            UI.RefreshWorkPanel("sell")
         end)
 
         Ui.OnPush("jobs.state", function(data)
@@ -373,7 +371,7 @@ Ui.Start(function(ctx)
                 if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
                 if IsValid(UI.MainFrame) and UI.CurrentMainTab == "help" then
                     UI.Close(UI.MainFrame)
-                elseif UI.OpenMain then
+                else
                     UI.OpenMain("help")
                 end
                 return true
@@ -381,52 +379,47 @@ Ui.Start(function(ctx)
                 if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
                 if IsValid(UI.MainFrame) then
                     UI.Close(UI.MainFrame)
-                elseif UI.OpenMain then
+                else
                     UI.OpenMain(UI.CurrentMainTab or "jobs")
                 end
                 return true
             elseif bind == "gm_showteam" then
                 if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
-                if UI.OpenCharacters then UI.OpenCharacters() end
+                UI.OpenCharacters()
                 return true
             end
         end)
 
-        if LifeRP.Config and LifeRP.Config.OnChange then
-            LifeRP.Config.OnChange("LifeRP.UI", function()
-                UI.Refresh()
-            end)
-            if Ui.OnCleanup then
-                Ui.OnCleanup(function()
-                    LifeRP.Config.OnChange("LifeRP.UI", nil)
-                end)
-            end
-        end
+        LifeRP.Config.OnChange("LifeRP.UI", function()
+            UI.Refresh()
+        end)
+        Ui.OnCleanup(function()
+            LifeRP.Config.OnChange("LifeRP.UI", nil)
+        end)
 
         concommand.Add("liferp_menu", function(_, _, args)
-            if UI.OpenMain then UI.OpenMain(args[1] or "jobs") end
+            UI.OpenMain(args[1] or "jobs")
         end)
         concommand.Add("liferp_inventory", function()
-            if UI.ToggleInventory then UI.ToggleInventory()
-            elseif UI.OpenInventory then UI.OpenInventory() end
+            UI.ToggleInventory()
         end)
         concommand.Add("liferp_character", function()
-            if UI.OpenCharacters then UI.OpenCharacters() end
+            UI.OpenCharacters()
         end)
         concommand.Add("liferp_admin", function()
-            if UI.OpenAdminPanel then UI.OpenAdminPanel() end
+            UI.OpenAdminPanel()
         end)
 
         Ui.TimerSimple(1, function()
             Core.Request("players.characters", {}, function(result)
                 if result.ok and type(result.data) == "table" then
-                    if UI.OnCharacters then UI.OnCharacters(result.data) end
+                    UI.OnCharacters(result.data)
                 end
             end)
         end)
     Ui.Hook("PostDrawTranslucentRenderables", function(drawingDepth, drawingSkybox)
         if drawingDepth or drawingSkybox then return end
-        local state = LifeRP.UI and LifeRP.UI.State
+        local state = LifeRP.UI.State
         if not state or not state.zonesPreviewEnabled then return end
         local zones = state.zonePreviewZones or state.zonesActive or {}
         for _, zone in ipairs(zones) do

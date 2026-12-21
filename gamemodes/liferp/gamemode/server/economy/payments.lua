@@ -109,8 +109,8 @@ local function directPayment(sourceCharacterId, targetCharacterId, amount, sourc
         local receipt = settleDirectPayment(nil, sourceCharacterId, targetCharacterId, amount, source, requestId, reason)
         local players = Core.Service("Players")
         for _, characterId in ipairs({ sourceCharacterId, targetCharacterId }) do
-            local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
-            if IsValid(ply) then
+            local ply = players.GetPlayerByCharacterId(characterId)
+            if ply then
                 Shared.sendState(ply)
                 Core.Push(ply, "economy.paymentReceipt", receipt)
             end
@@ -122,7 +122,6 @@ end
 local function findNearbyPaymentTargets(actor)
     local players = Core.Service("Players")
     local list = {}
-    if not players then return list end
     local origin = actor:GetPos()
     for _, other in ipairs(player.GetAll()) do
         if IsValid(other) and other ~= actor and other:Alive() then
@@ -146,7 +145,7 @@ local function resolvePaymentTarget(actor, targetSteam, targetCharacterId)
     for _, other in ipairs(player.GetAll()) do
         if IsValid(other) and other ~= actor and Shared.steamidOf(other) == targetSteam then
             if not other:Alive() then return nil, nil, "target_dead" end
-            local character = players and players.GetCharacter(other) or nil
+            local character = players.GetCharacter(other)
             if not character then return nil, nil, "target_no_character" end
             if targetCharacterId and targetCharacterId ~= "" and character.id ~= targetCharacterId then
                 return nil, nil, "target_changed"
@@ -161,7 +160,7 @@ Payments.Service.ResolvePaymentTarget = resolvePaymentTarget
 
 local function payTargets(actor)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
-    local characterId = Core.Service("Players") and Core.Service("Players").GetCharacterId(actor) or nil
+    local characterId = Core.Service("Players").GetCharacterId(actor)
     if not characterId then return U.Err("no_character", "Select a character first.") end
     return U.Ok({
         range = directPayRange(), targets = findNearbyPaymentTargets(actor),
@@ -289,12 +288,10 @@ local function payConfirm(actor, quoteId, requestId)
         Core.Notify(actor, string.format("Paid %s%d to %s from %s.", Shared.currency(), receipt.amount,
             receipt.to.name, receipt.source == Enums.MoneySource.BANK and Enums.MoneySource.BANK or Enums.MoneySource.CASH), "success")
         Core.Notify(targetPly, string.format("Received %s%d from %s.", Shared.currency(), receipt.amount, receipt.from.name), "success")
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.directPayment", receipt.to.characterId, {
-                from = receipt.from.characterId, to = receipt.to.characterId, amount = receipt.amount,
-                source = receipt.source, ledgerId = receipt.ledgerId, quoteId = quoteId,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.directPayment", receipt.to.characterId, {
+            from = receipt.from.characterId, to = receipt.to.characterId, amount = receipt.amount,
+            source = receipt.source, ledgerId = receipt.ledgerId, quoteId = quoteId,
+        })
         return U.Ok(receipt)
     end)
 end
@@ -328,7 +325,7 @@ Payments.Start(function()
 
     Payments.Command("pay", "Open the pay service terminal you are near.", function(ply)
         local terminals = Core.Service("economy.terminals")
-        local terminal = terminals and terminals.FindNearest(ply, "pay") or nil
+        local terminal = terminals.FindNearest(ply, "pay")
         if not terminal then
             Core.Notify(ply, "Find and use a pay service terminal first.", "warning")
             return

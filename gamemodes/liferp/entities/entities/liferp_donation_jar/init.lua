@@ -29,16 +29,12 @@ end
 
 function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
-    local jars = LifeRP and LifeRP.Core and LifeRP.Core.Service("economy.donation_jar")
-    if jars and jars.Open then
-        jars.Open(activator, self)
-    end
+    local jars = LifeRP.Core.Service("economy.donation_jar")
+    jars.Open(activator, self)
     return true
 end
 
 function ENT:OnTakeDamage(damageInfo)
-    local jars = LifeRP and LifeRP.Core and LifeRP.Core.Service("economy.donation_jar")
-    if jars and jars.ApplyDamage then
-        jars.ApplyDamage(self, damageInfo)
-    end
+    local jars = LifeRP.Core.Service("economy.donation_jar")
+    jars.ApplyDamage(self, damageInfo)
 end

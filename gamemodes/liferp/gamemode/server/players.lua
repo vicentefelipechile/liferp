@@ -245,7 +245,7 @@ local function giveLoadout(ply)
     end
 
     local inventory = Core.Service("Inventory")
-    if inventory and inventory.SyncEquipment then inventory.SyncEquipment(ply) end
+    inventory.SyncEquipment(ply)
 end
 
 local function applyCharacter(ply)

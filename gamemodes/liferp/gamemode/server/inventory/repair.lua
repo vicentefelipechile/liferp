@@ -257,7 +257,7 @@ local function inspectItem(instanceId)
         definition = Shared.copyDefinition(Shared.definition(item.definitionId)),
         character = (function()
             local players = Core.Service("Players")
-            return players and players.GetCharacterById and players.GetCharacterById(item.characterId) or nil
+            return players.GetCharacterById(item.characterId)
         end)(),
     })
 end
@@ -275,8 +275,8 @@ local function returnItemToBag(instanceId)
 
     if item.location == LOCATION.EQUIPMENT then
         local players = Core.Service("Players")
-        local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(item.characterId) or nil
-        if IsValid(ply) then Shared.stripItemWeapon(ply, item) end
+        local ply = players.GetPlayerByCharacterId(item.characterId)
+        if ply then Shared.stripItemWeapon(ply, item) end
     elseif item.location == LOCATION.WORLD then
         local ent = Shared.worldEntities[item.id]
         if IsValid(ent) then
@@ -392,9 +392,8 @@ local function repairCommit(actor, data)
         if not op or op.status ~= Enums.OperationStatus.PENDING then
             result = U.Err("state_changed", "The operation is no longer pending; preview again before repairing.")
         else
-            local reconcile = Shared.ReconcileOperation
-            local ok = reconcile and pcall(reconcile, op) or false
-            if not ok and reconcile then
+            local ok = pcall(Shared.ReconcileOperation, op)
+            if not ok then
                 Core.Diagnostics.Report("Inventory", "repair_reconcile_failed", opId)
             end
             local after = Shared.operationRow(opId)
@@ -418,12 +417,10 @@ local function repairCommit(actor, data)
         if not Shared.requestResult(data.requestId, "admin.repair") then
             Shared.storeRequest(data.requestId, "admin.repair", actor, plan.characterId or "", result.data)
         end
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "inventory.repair", plan.id, {
-                kind = plan.kind, action = plan.action, reason = reason,
-                requestId = data.requestId, ok = true,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "inventory.repair", plan.id, {
+            kind = plan.kind, action = plan.action, reason = reason,
+            requestId = data.requestId, ok = true,
+        })
         if plan.characterId then Shared.notifyCharacter(plan.characterId) end
     end
     return result
@@ -469,8 +466,8 @@ local function purgeDefinition(actor, definitionId)
             local item = Shared.toItem(row)
             if item.location == LOCATION.EQUIPMENT then
                 local players = Core.Service("Players")
-                local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(item.characterId) or nil
-                if IsValid(ply) then Shared.stripItemWeapon(ply, item) end
+                local ply = players.GetPlayerByCharacterId(item.characterId)
+                if ply then Shared.stripItemWeapon(ply, item) end
             elseif item.location == LOCATION.WORLD then
                 local ent = Shared.worldEntities[item.id]
                 if IsValid(ent) then
@@ -532,9 +529,7 @@ Repair.Start(function()
                 if not ok then
                     result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
                 end
-                if LifeRP.Admin and LifeRP.Admin.Audit then
-                    pcall(LifeRP.Admin.Audit, ply, "inventory.return", data.itemId, { ok = result.ok })
-                end
+                pcall(LifeRP.Admin.Audit, ply, "inventory.return", data.itemId, { ok = result.ok })
                 done(result)
             end)
         end

@@ -180,11 +180,10 @@ local function collectStart(ply, nodeId)
     if not ply:Alive() then return U.Err("dead", "Wait until you respawn.") end
     if type(nodeId) ~= "string" or nodeId == "" then return U.Err("invalid_resource", "Invalid resource.") end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     if not character then return U.Err("no_character", "Select a character first.") end
     if character.arrested then return U.Err("arrested", "You cannot collect while arrested.") end
     local inventory = Core.Service("Inventory")
-    if not inventory or not inventory.CanDeliver then return U.Err("module_unavailable", "Inventory is unavailable.") end
     local map = game.GetMap()
     local timestamp = Shared.now()
     local list, nodes = collectionNodeList(map, timestamp)
@@ -230,7 +229,7 @@ local function collectFinish(ply, requestId)
         if existing then return existing end
         if not ply:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+        local character = players.GetCharacter(ply)
         if not character then Shared.throw("no_character", "Select a character first.") end
         local session = collectionSessions[ply]
         if not session or session.characterId ~= character.id then
@@ -257,9 +256,6 @@ local function collectFinish(ply, requestId)
             Shared.throw("too_far", "You moved away from the resource.")
         end
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.DeliverPurchase or not inventory.GetDefinition then
-            Shared.throw("module_unavailable", "Inventory is unavailable.")
-        end
         local definition = inventory.GetDefinition(session.itemId)
         local resultData
         Shared.Storage.Transaction(function()
@@ -295,7 +291,7 @@ local function collectFinish(ply, requestId)
         buyers.RecordActivityStart(character.id, timestamp)
         notifyCollectionProgress(ply, nil)
         notifyCollectionState()
-        if inventory.NotifyCharacter then pcall(inventory.NotifyCharacter, character.id) end
+        pcall(inventory.NotifyCharacter, character.id)
         Core.Notify(ply, "Collected " .. tostring(resultData.itemName) .. ".", "success")
         local contracts = Core.Service("economy.contracts")
         contracts.Progress(character.id, "collect", resultData.itemId, 1, "collection")
@@ -348,11 +344,9 @@ local function collectionPlace(actor, data)
         current[id] = node
         saveCollectionNodes(map, current)
     end)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "collection.place", id, {
-            map = map, itemId = def.id, quantity = quantity, duration = duration, respawn = respawn,
-        })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "collection.place", id, {
+        map = map, itemId = def.id, quantity = quantity, duration = duration, respawn = respawn,
+    })
     notifyCollectionState()
     refreshCollectionNodeEntities()
     return U.Ok({
@@ -375,9 +369,7 @@ local function collectionRemove(actor, nodeId)
         end
     end)
     if not removed then return U.Err("resource_not_found", "That resource does not exist on this map.") end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "collection.remove", nodeId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "collection.remove", nodeId, { map = map })
     notifyCollectionState()
     refreshCollectionNodeEntities()
     return U.Ok({ removed = nodeId })

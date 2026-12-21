@@ -95,11 +95,9 @@ local function saveRestrictedGood(actor, data)
         itemId = def.id, label = label, price = price, requirements = requirements, updatedAt = Shared.now(),
     }
     saveRestrictedGoods(goods)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.restrictedGoodSave", def.id, {
-            price = price, requirements = requirements, label = label,
-        })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.restrictedGoodSave", def.id, {
+        price = price, requirements = requirements, label = label,
+    })
     return U.Ok(goods[def.id])
 end
 
@@ -113,9 +111,7 @@ local function removeRestrictedGood(actor, itemId)
     if goods[itemId] == nil then return U.Err("not_restricted", "That item is not configured as restricted.") end
     goods[itemId] = nil
     saveRestrictedGoods(goods)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.restrictedGoodRemove", itemId, {})
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.restrictedGoodRemove", itemId, {})
     return U.Ok({ removed = itemId })
 end
 
@@ -207,9 +203,7 @@ local function placeClandestinePoint(actor, data)
         saveClandestinePoints(map, current)
     end)
     spawnClandestinePointEntity(point)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.clandestinePointPlace", id, { map = map, name = name, x = x, y = y, z = z })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.clandestinePointPlace", id, { map = map, name = name, x = x, y = y, z = z })
     return U.Ok(point)
 end
 
@@ -233,9 +227,7 @@ local function removeClandestinePoint(actor, pointId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPClandestinePointId == pointId then ent:Remove() end
     end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.clandestinePointRemove", pointId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.clandestinePointRemove", pointId, { map = map })
     return U.Ok({ removed = pointId })
 end
 
@@ -262,7 +254,7 @@ local function clandestineInfo(actor)
     end
     local near = findNearestClandestinePoint(actor)
     local players = Core.Service("Players")
-    local characterId = players and players.GetCharacterId and players.GetCharacterId(actor) or nil
+    local characterId = players.GetCharacterId(actor)
     return U.Ok({
         goods = list, points = points, near = near and near.id or nil,
         range = clandestineRange(), characterId = characterId,
@@ -281,9 +273,6 @@ local function clandestineSell(actor, instanceId, quantity, requestId)
         Shared.ensureTradingAllowed(actor)
         local characterId = Shared.currentCharacter(actor)
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.GetItem or not inventory.TakeFromBag then
-            Shared.throw("module_unavailable", "Inventory is unavailable.")
-        end
         local item = inventory.GetItem(instanceId)
         if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
         local container = item.containerId and Shared.Storage.Row("SELECT kind FROM liferp_containers WHERE id = "
@@ -329,14 +318,12 @@ local function clandestineSell(actor, instanceId, quantity, requestId)
             if #sales > 500 then table.remove(sales, 1) end
             saveJsonMeta("clandestine_sales", sales)
         end)
-        if inventory.NotifyInventory then pcall(inventory.NotifyInventory, characterId) end
+        pcall(inventory.NotifyInventory, characterId)
         Shared.notifyCharacter(characterId)
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            pcall(LifeRP.Admin.Audit, actor, "economy.clandestineSale", receipt.pointId, {
-                characterId = characterId, itemId = receipt.definitionId, quantity = quantity,
-                total = total, ledgerId = receipt.ledgerId,
-            })
-        end
+        pcall(LifeRP.Admin.Audit, actor, "economy.clandestineSale", receipt.pointId, {
+            characterId = characterId, itemId = receipt.definitionId, quantity = quantity,
+            total = total, ledgerId = receipt.ledgerId,
+        })
         Core.Push(actor, "economy.clandestineReceipt", receipt)
         Core.Notify(actor, string.format("Clandestine sale: %d x %s for %s%d.", quantity, receipt.itemName,
             Shared.currency(), total), "success")

@@ -119,7 +119,7 @@ local function buildBuilderRemoval(sheet)
     refresh:SetPos(642, 112)
     refresh:SetSize(120, 30)
 
-    local previewResult = LifeRP.Config and LifeRP.Config.Get and LifeRP.Config.Get("jobs") or {}
+    local previewResult = LifeRP.Config.Get("jobs") or {}
     local hasBuilder = false
     for _, job in ipairs(previewResult) do if job.id == "builder" then hasBuilder = true end end
     local info = UI.Label(content, hasBuilder and "Active configuration still offers the Builder job. Preview, reassign, create the draft and publish." or "Active configuration no longer offers the Builder job.", "DermaDefault", UI.Theme.muted)

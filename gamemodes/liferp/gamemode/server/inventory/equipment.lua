@@ -89,8 +89,8 @@ local function ensureCharacterContainers(characterId)
             Shared.Storage.Query("UPDATE liferp_items SET slot = " .. Shared.Storage.Escape(instanceId)
                 .. " WHERE id = " .. Shared.Storage.Escape(instanceId))
             local players = Core.Service("Players")
-            local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
-            if IsValid(ply) then
+            local ply = players.GetPlayerByCharacterId(characterId)
+            if ply then
                 local ok, err = pcall(syncEquipment, ply)
                 if not ok then Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(err)) end
             end
@@ -104,8 +104,8 @@ local function ensureCharacterContainers(characterId)
             Shared.Storage.Escape(LOCATION.EQUIPMENT), Shared.Storage.Escape(Shared.equipmentContainerId(characterId)),
             Shared.Storage.Escape(existing.id), Shared.now(), Shared.Storage.Escape(existing.id)))
         local players = Core.Service("Players")
-        local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId)
-        if IsValid(ply) then
+        local ply = players.GetPlayerByCharacterId(characterId)
+        if ply then
             local ok, err = pcall(syncEquipment, ply)
             if not ok then Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(err)) end
         end

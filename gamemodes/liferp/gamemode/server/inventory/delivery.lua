@@ -325,8 +325,7 @@ end
 local function confiscateAll(actor, characterId)
     local targetPlayer = nil
     local players = Core.Service("Players")
-    if players and players.GetPlayerByCharacterId then targetPlayer = players.GetPlayerByCharacterId(characterId) end
-
+    targetPlayer = players.GetPlayerByCharacterId(characterId)
     local equipment = Shared.rowsToItems(Shared.equipmentItems(characterId))
     for _, item in ipairs(equipment) do
         if IsValid(targetPlayer) and item.definitionId ~= POCKET_DEFINITION then
