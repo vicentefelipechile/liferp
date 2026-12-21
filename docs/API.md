@@ -176,6 +176,8 @@ LifeRP.Inventory.RegisterWeaponAdapter("swep", {
 
 The returned entity must be valid. The adapter is trusted server code, never a client-supplied script.
 
+Pocketed world entities keep `NetworkVar` and `SetNW*` values on the item and get them back when placed again. `SetNW2` is ignored.
+
 Internal services other domains use (via `ctx.Service("inventory")`):
 `CreateCharacterContainer`, `DeliverPurchase`, `TakeFromBag`, `HoldItem`,
 `DeliverHeldItem`, `TradeItemSnapshot`, `CountItem`, `ConsumeItem`,

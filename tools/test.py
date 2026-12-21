@@ -68,6 +68,7 @@ lua.execute((GAMEMODE / "tests" / "chat_transport.lua").read_text(encoding="utf-
 lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / "grid.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "grid_capacity.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "dimensions.lua").read_text(encoding="utf-8"))
+lua.execute((GAMEMODE / "tests" / "entity_metadata.lua").read_text(encoding="utf-8"))
 
 schema_lua = LuaRuntime(unpack_returned_tuples=True)
 schema_lua.execute("""
@@ -110,4 +111,4 @@ schema_lua.execute("""
 """)
 schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "categories.lua").read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "categories.lua").read_text(encoding="utf-8"))
-print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, job template and category checks.")
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, job template and category checks.")
