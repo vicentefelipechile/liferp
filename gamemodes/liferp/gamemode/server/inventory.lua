@@ -31,6 +31,8 @@ local CONFISCATED_KIND = Enums.ContainerKind.CONFISCATED
 local POCKET_DEFINITION = "pocket"
 local FALLBACK_MODEL = "models/props_junk/cardboard_box004a.mdl"
 local RECONCILE_INTERVAL = 60
+local WEAPON_BATCH_MAX_STACK = 10
+local SHIPMENT_CLASS = "liferp_shipment"
 
 -- State lives on the stable category holder so reloads keep table identity.
 -- Tables are only ever mutated in place, never replaced.
@@ -304,7 +306,23 @@ local function insertItemTx(characterId, def, quantity, location, fields)
     return instanceId
 end
 
+-- Pocket is a weapon-class tool, not a droppable weapon batch.
+local function isWeaponBatch(def)
+    if type(def) ~= "table" then return false end
+    if def.id == POCKET_DEFINITION then return false end
+    return type(def.weapon_class) == "string" and def.weapon_class ~= ""
+end
+
+local function isStackable(def)
+    if isWeaponBatch(def) then return true end
+    return def and def.stackable or false
+end
+
 local function maxStack(def)
+    if isWeaponBatch(def) then
+        if def.stackable then return math.max(1, tonumber(def.max_stack) or WEAPON_BATCH_MAX_STACK) end
+        return WEAPON_BATCH_MAX_STACK
+    end
     if not def or not def.stackable then return 1 end
     return math.max(1, tonumber(def.max_stack) or 1)
 end
@@ -583,6 +601,10 @@ Shared.bumpContainer = bumpContainer
 Shared.metadataForDefinition = metadataForDefinition
 Shared.insertItemTx = insertItemTx
 Shared.maxStack = maxStack
+Shared.isWeaponBatch = isWeaponBatch
+Shared.isStackable = isStackable
+Shared.WEAPON_BATCH_MAX_STACK = WEAPON_BATCH_MAX_STACK
+Shared.SHIPMENT_CLASS = SHIPMENT_CLASS
 Shared.freeRect = freeRect
 Shared.requestResult = requestResult
 Shared.storeRequest = storeRequest
@@ -679,7 +701,7 @@ Inventory.Start(function(ctx)
         if IsValid(weapon) and weapon.LifeRPInstanceId then return false end
     end)
     Inventory.Hook("AllowPlayerPickup", function(ply, ent)
-        if IsValid(ent) and ent:GetClass() == "liferp_item" then return false end
+        if IsValid(ent) and (ent:GetClass() == "liferp_item" or ent:GetClass() == SHIPMENT_CLASS) then return false end
     end)
 
     Inventory.Timer(RECONCILE_INTERVAL, 0, function()
