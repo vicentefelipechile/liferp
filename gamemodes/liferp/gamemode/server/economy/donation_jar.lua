@@ -92,15 +92,14 @@ local function spawnJarEntity(jar)
     return ent
 end
 
+local function forgetJar(jarId)
+    if type(jarId) ~= "string" or jarId == "" then return end
+    liveJars[jarId] = nil
+end
+
 local function removeJarEntities()
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
         if IsValid(ent) then ent:Remove() end
-    end
-end
-
-local function clearLiveJars()
-    for id in pairs(liveJars) do
-        liveJars[id] = nil
     end
 end
 
@@ -408,7 +407,7 @@ local function applyDamage(ent, damageInfo)
     end
     if (tonumber(ent.LifeRPDonationJarHealth) or 0) <= 0 then
         if jar then
-            liveJars[jar.id] = nil
+            forgetJar(jar.id)
         end
         ent:Remove()
     end
@@ -436,8 +435,6 @@ DonationJar.Api("DonationJarClear", clearHistory)
 
 DonationJar.Start(function()
     forgetStoredJars()
-    removeJarEntities()
-    clearLiveJars()
 
     DonationJar.Action("economy.donationJarState", function(ply, data)
         return jarState(ply, data and data.jarId)
@@ -478,8 +475,10 @@ DonationJar.Start(function()
         if jar then rememberEntity(jar, ent) end
     end)
 
-    DonationJar.Hook("PostCleanupMap", function()
-        clearLiveJars()
+    DonationJar.Hook("EntityRemoved", function(ent)
+        -- The entity is already gone; only drop the session record.
+        if not ent then return end
+        forgetJar(ent.LifeRPDonationJarId)
     end)
 
     local configService = Core.Service("Config")
@@ -497,5 +496,4 @@ end)
 
 DonationJar.Stop(function()
     removeJarEntities()
-    clearLiveJars()
 end)
