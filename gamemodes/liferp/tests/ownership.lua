@@ -159,6 +159,9 @@ local function fakePlayer(spec)
     function ply:IsAdmin() return self._admin or self._super end
     function ply:IsPlayer() return true end
     function ply:GetClass() return "player" end
+    function ply:GetParent() return nil end
+    function ply:IsVehicle() return false end
+    function ply:IsWorld() return false end
     function ply:Nick() return self._nick end
     function ply:GetNWString() return self._nick end
     function ply:Alive() return true end
@@ -177,8 +180,13 @@ local function fakeEntity(spec)
     function ent:GetClass() return self._class end
     function ent:IsVehicle() return self._vehicle end
     function ent:IsWorld() return false end
+    function ent:IsPlayer() return false end
     function ent:GetPos() return { x = 0, y = 0, z = 0 } end
     function ent:GetParent() return spec.parent end
+    function ent:GetPhysicsObject() return { _valid = false } end
+    function ent:GetCollisionGroup() return 0 end
+    function ent:SetCollisionGroup() end
+    function ent:GetCreator() return nil end
     return ent
 end
 

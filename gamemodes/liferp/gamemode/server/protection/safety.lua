@@ -16,14 +16,14 @@ local Shared = Safety.Category().Shared
 
 local DROP_MEMORY_SECONDS = 4
 local PROPKILL_SPEED = 250
-local COLLISION_GROUP_PASSABLE = COLLISION_GROUP_PASSABLE_DOOR or 1
+local COLLISION_GROUP_PASSABLE = COLLISION_GROUP_PASSABLE_DOOR
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
 local function physicsOf(ent)
-    if not IsValid(ent) or not ent.GetPhysicsObject then return nil end
+    if not IsValid(ent) then return nil end
     local phys = ent:GetPhysicsObject()
     if not IsValid(phys) then return nil end
     return phys
@@ -33,7 +33,7 @@ local function freezeEntity(ent)
     local phys = physicsOf(ent)
     if not phys then return end
     phys:EnableMotion(false)
-    if phys.Sleep then phys:Sleep() end
+    phys:Sleep()
 end
 
 local function rememberDrop(ent, ply)
@@ -50,9 +50,7 @@ local function recentlyThrown(ent)
     end
     local phys = physicsOf(ent)
     if not phys then return true end
-    local velocity = phys.GetVelocity and phys:GetVelocity() or nil
-    if not velocity then return true end
-    return velocity:Length() >= PROPKILL_SPEED
+    return phys:GetVelocity():Length() >= PROPKILL_SPEED
 end
 
 local function heldByPhysgun(ent)
@@ -60,18 +58,18 @@ local function heldByPhysgun(ent)
 end
 
 local function isPlayerVictim(ent)
-    return IsValid(ent) and ent.IsPlayer and ent:IsPlayer()
+    return IsValid(ent) and ent:IsPlayer()
 end
 
 local function damageFromVehicle(damageInfo)
-    local inflictor = damageInfo.GetInflictor and damageInfo:GetInflictor() or nil
-    local attacker = damageInfo.GetAttacker and damageInfo:GetAttacker() or nil
+    local inflictor = damageInfo:GetInflictor()
+    local attacker = damageInfo:GetAttacker()
     if Shared.vehicleInvolved(inflictor) or Shared.vehicleInvolved(attacker) then return true end
     return false
 end
 
 local function damageFromProp(damageInfo)
-    local inflictor = damageInfo.GetInflictor and damageInfo:GetInflictor() or nil
+    local inflictor = damageInfo:GetInflictor()
     if not IsValid(inflictor) then return false end
     if Shared.vehicleInvolved(inflictor) then return false end
     local kind = Shared.kindOf(inflictor)
@@ -90,16 +88,16 @@ local function shouldBlockPlayerDamage(target, damageInfo)
     local inflictor = damageInfo:GetInflictor()
     if heldByPhysgun(inflictor) or recentlyThrown(inflictor) then return true end
     local phys = physicsOf(inflictor)
-    if phys and phys.GetVelocity and phys:GetVelocity():Length() >= PROPKILL_SPEED then
+    if phys and phys:GetVelocity():Length() >= PROPKILL_SPEED then
         return true
     end
     return false
 end
 
 local function applyHeldCollision(ent, held)
-    if not IsValid(ent) or not ent.SetCollisionGroup then return end
+    if not IsValid(ent) then return end
     if held then
-        Shared.heldProps[ent] = Shared.heldProps[ent] or { group = ent.GetCollisionGroup and ent:GetCollisionGroup() or 0 }
+        Shared.heldProps[ent] = Shared.heldProps[ent] or { group = ent:GetCollisionGroup() }
         -- Passable collision keeps a carried prop from crushing nearby players.
         ent:SetCollisionGroup(COLLISION_GROUP_PASSABLE)
         return
@@ -129,7 +127,7 @@ end
 local function handlePickup(ply, ent)
     if not IsValid(ply) or not IsValid(ent) then return end
     if Shared.configEnabled() and not Shared.canAct(ply, ent, Shared.ACTION_MOVE) then return end
-    Shared.heldProps[ent] = { ply = ply, group = ent.GetCollisionGroup and ent:GetCollisionGroup() or 0 }
+    Shared.heldProps[ent] = { ply = ply, group = ent:GetCollisionGroup() }
     Shared.recentDrops[ent] = nil
     if Shared.flag("anti_propkill", true) then
         applyHeldCollision(ent, true)
@@ -184,7 +182,7 @@ end)
 
 Safety.Stop(function()
     for ent, held in pairs(Shared.heldProps) do
-        if IsValid(ent) and held and held.group ~= nil and ent.SetCollisionGroup then
+        if IsValid(ent) then
             ent:SetCollisionGroup(held.group)
         end
         Shared.heldProps[ent] = nil

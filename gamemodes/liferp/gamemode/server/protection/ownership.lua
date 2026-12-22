@@ -586,8 +586,8 @@ Ownership.Start(function()
             if not IsValid(ent) or Shared.owned[ent] then return end
             local kind = Shared.kindOf(ent)
             if kind ~= "vehicle" and kind ~= "chair" then return end
-            local creator = ent.GetCreator and ent:GetCreator() or nil
-            if IsValid(creator) and creator:IsPlayer() then
+            local creator = ent:GetCreator()
+            if IsValid(creator) then
                 register(creator, ent)
             end
         end)
@@ -714,16 +714,14 @@ Ownership.Start(function()
     end)
 
     local function shareTarget(ply, args)
-        local target, message = findPlayer(table.concat(args or {}, " "))
+        local target, message = findPlayer(table.concat(args, " "))
         if not target then
-            local name = args and args[1]
-            target, message = findPlayer(name or "")
+            target, message = findPlayer(args[1] or "")
         end
         return target, message
     end
 
     Ownership.Command("shareprops", "Share your props with a friend: /shareprops <player> [move|tools|use|all].", function(ply, args)
-        args = args or {}
         local flags = Shared.parseShareFlags(args[#args])
         local nameArgs = args
         if args[#args] and SHARE_FLAG_TOKENS[string.lower(args[#args])] then
@@ -731,7 +729,7 @@ Ownership.Start(function()
             for i = 1, #args - 1 do nameArgs[i] = args[i] end
         end
         local target, message = shareTarget(ply, nameArgs)
-        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        if not target then Core.Notify(ply, message, "error") return end
         local result = shareFriend(ply, target, flags)
         if not result.ok then Core.Notify(ply, result.error.message, "error") return end
         Core.Notify(ply, "You shared your props with " .. target:Nick() .. ".", "success")
@@ -739,7 +737,7 @@ Ownership.Start(function()
 
     Ownership.Command("unshareprops", "Stop sharing your props with a friend: /unshareprops <player>.", function(ply, args)
         local target, message = shareTarget(ply, args)
-        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        if not target then Core.Notify(ply, message, "error") return end
         unshareFriend(ply, target)
         Core.Notify(ply, "You stopped sharing props with " .. target:Nick() .. ".", "success")
     end)
@@ -756,7 +754,6 @@ Ownership.Start(function()
     end)
 
     Ownership.Command("shareprop", "Share the object you are looking at: /shareprop <player> [move|tools|use|all].", function(ply, args)
-        args = args or {}
         local flags = Shared.parseShareFlags(args[#args])
         local nameArgs = args
         if args[#args] and SHARE_FLAG_TOKENS[string.lower(args[#args])] then
@@ -764,7 +761,7 @@ Ownership.Start(function()
             for i = 1, #args - 1 do nameArgs[i] = args[i] end
         end
         local target, message = shareTarget(ply, nameArgs)
-        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        if not target then Core.Notify(ply, message, "error") return end
         local result = shareObject(ply, target, lookedEntity(ply), flags)
         if not result.ok then Core.Notify(ply, result.error.message, "error") return end
         Core.Notify(ply, "You shared that object with " .. target:Nick() .. ".", "success")
@@ -772,7 +769,7 @@ Ownership.Start(function()
 
     Ownership.Command("unshareprop", "Stop sharing the object you are looking at: /unshareprop <player>.", function(ply, args)
         local target, message = shareTarget(ply, args)
-        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        if not target then Core.Notify(ply, message, "error") return end
         local result = unshareObject(ply, target, lookedEntity(ply))
         if not result.ok then Core.Notify(ply, result.error.message, "error") return end
         Core.Notify(ply, "You stopped sharing that object with " .. target:Nick() .. ".", "success")

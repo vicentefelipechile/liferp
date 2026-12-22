@@ -31,13 +31,11 @@ local function ownerPlayer(ent)
 end
 
 local function wrap(name, fn)
-    if not ENTITY_META then return end
     previous[name] = ENTITY_META[name]
     ENTITY_META[name] = fn
 end
 
 local function restore(name)
-    if not ENTITY_META then return end
     ENTITY_META[name] = previous[name]
     previous[name] = nil
 end
@@ -57,23 +55,23 @@ local function cppiGetOwner(ent)
 end
 
 local function cppiCanPhysgun(ent, ply)
-    return Shared.canAct(ply, ent, Shared.ACTION_MOVE) == true
+    return Shared.canAct(ply, ent, Shared.ACTION_MOVE)
 end
 
 local function cppiCanTool(ent, ply)
-    return Shared.canAct(ply, ent, Shared.ACTION_TOOL) == true
+    return Shared.canAct(ply, ent, Shared.ACTION_TOOL)
 end
 
 local function cppiCanPickup(ent, ply)
-    return Shared.canAct(ply, ent, Shared.ACTION_MOVE) == true
+    return Shared.canAct(ply, ent, Shared.ACTION_MOVE)
 end
 
 local function cppiCanPunt(ent, ply)
-    return Shared.canAct(ply, ent, Shared.ACTION_MOVE) == true
+    return Shared.canAct(ply, ent, Shared.ACTION_MOVE)
 end
 
 local function cppiCanUse(ent, ply)
-    return Shared.canAct(ply, ent, Shared.ACTION_USE) == true
+    return Shared.canAct(ply, ent, Shared.ACTION_USE)
 end
 
 -- =========================================================================================================
@@ -90,22 +88,22 @@ Compat.Start(function()
     wrap("CPPICanUse", cppiCanUse)
 
     Compat.Hook("PlayerSpawnedProp", function(ply, _, ent)
-        if IsValid(ent) and IsValid(ply) and ent.SetNWEntity then
+        if IsValid(ent) and IsValid(ply) then
             ent:SetNWEntity("owning_ent", ply)
         end
     end)
     Compat.Hook("PlayerSpawnedSENT", function(ply, ent)
-        if IsValid(ent) and IsValid(ply) and ent.SetNWEntity then
+        if IsValid(ent) and IsValid(ply) then
             ent:SetNWEntity("owning_ent", ply)
         end
     end)
     Compat.Hook("PlayerSpawnedVehicle", function(ply, ent)
-        if IsValid(ent) and IsValid(ply) and ent.SetNWEntity then
+        if IsValid(ent) and IsValid(ply) then
             ent:SetNWEntity("owning_ent", ply)
         end
     end)
     Compat.Hook("PlayerSpawnedRagdoll", function(ply, _, ent)
-        if IsValid(ent) and IsValid(ply) and ent.SetNWEntity then
+        if IsValid(ent) and IsValid(ply) then
             ent:SetNWEntity("owning_ent", ply)
         end
     end)

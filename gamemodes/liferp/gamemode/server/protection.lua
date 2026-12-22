@@ -77,10 +77,10 @@ local function flag(key, fallback)
 end
 
 local function listHas(list, value)
-    if type(list) ~= "table" or type(value) ~= "string" or value == "" then return false end
+    if value == "" then return false end
     local needle = string.lower(value)
     for _, item in ipairs(list) do
-        if type(item) == "string" and string.lower(item) == needle then return true end
+        if string.lower(item) == needle then return true end
     end
     return false
 end
@@ -112,13 +112,12 @@ end
 local function kindOf(ent)
     if not IsValid(ent) then return nil end
     -- Damage attackers are often players, which are never owned world objects.
-    if ent.IsPlayer and ent:IsPlayer() then return nil end
-    if not ent.GetClass then return nil end
-    local class = string.lower(ent:GetClass() or "")
+    if ent:IsPlayer() then return nil end
+    local class = string.lower(ent:GetClass())
     if CHAIR_CLASSES[class] or string.sub(class, 1, 5) == "seat_" then
         return KIND_CHAIR
     end
-    if ent.IsSimfphyscar == true or ent.LVS == true or ent.IsScar == true then
+    if ent.IsSimfphyscar or ent.LVS or ent.IsScar then
         return KIND_VEHICLE
     end
     if string.sub(class, 1, 4) == "lvs_" or string.find(class, "simfphys", 1, true) then
@@ -127,7 +126,7 @@ local function kindOf(ent)
     if class == "gmod_sent_vehicle_fphysics_base" then
         return KIND_VEHICLE
     end
-    if ent.IsVehicle and ent:IsVehicle() then
+    if ent:IsVehicle() then
         return KIND_VEHICLE
     end
     if PROP_CLASSES[class] then
@@ -150,29 +149,20 @@ local function isSitTarget(ent)
 end
 
 local function playerGroup(ply)
-    if not IsValid(ply) then return nil end
-    if ply.GetUserGroup then
-        local group = ply:GetUserGroup()
-        if type(group) == "string" and group ~= "" then return string.lower(group) end
-    end
-    return nil
+    return string.lower(ply:GetUserGroup())
 end
 
 local function inGroupList(ply, list)
     local group = playerGroup(ply)
-    if not group then return false end
     if listHas(list, group) then return true end
-    if ply.IsUserGroup then
-        for _, name in ipairs(type(list) == "table" and list or {}) do
-            if type(name) == "string" and name ~= "" and ply:IsUserGroup(name) then return true end
-        end
+    for _, name in ipairs(list) do
+        if ply:IsUserGroup(name) then return true end
     end
     return false
 end
 
 local function camiAllows(ply, privilege)
-    if type(privilege) ~= "string" or privilege == "" then return false end
-    if not IsValid(ply) then return false end
+    if privilege == "" then return false end
     local cami = _G.CAMI
     -- CAMI is an optional external backend; missing CAMI must not invent access.
     if type(cami) == "table" and type(cami.PlayerHasAccess) == "function" then
@@ -180,14 +170,13 @@ local function camiAllows(ply, privilege)
         if ok and hasAccess == true then return true end
     end
     if privilege == BYPASS_PRIVILEGE then
-        return A.Can(ply, BYPASS_PRIVILEGE) == true
+        return A.Can(ply, BYPASS_PRIVILEGE)
     end
     return false
 end
 
 local function isSuperAdmin(ply)
-    if not IsValid(ply) then return false end
-    if ply.IsSuperAdmin and ply:IsSuperAdmin() then return true end
+    if ply:IsSuperAdmin() then return true end
     return playerGroup(ply) == SUPERADMIN_GROUP
 end
 
@@ -197,8 +186,8 @@ local function staffWorld(ply, kind)
     local privilege = cfg("world_privilege", "")
     if camiAllows(ply, privilege) then return true end
     local kindKey = "world_" .. tostring(kind) .. "_groups"
-    local kindGroups = cfg(kindKey, nil)
-    if type(kindGroups) == "table" and #kindGroups > 0 then
+    local kindGroups = cfg(kindKey, {})
+    if #kindGroups > 0 then
         return inGroupList(ply, kindGroups)
     end
     return inGroupList(ply, cfg("world_groups", { SUPERADMIN_GROUP }))
@@ -210,8 +199,8 @@ local function staffOthers(ply, kind)
     local privilege = cfg("other_privilege", BYPASS_PRIVILEGE)
     if camiAllows(ply, privilege) then return true end
     local kindKey = "other_" .. tostring(kind) .. "_groups"
-    local kindGroups = cfg(kindKey, nil)
-    if type(kindGroups) == "table" and #kindGroups > 0 then
+    local kindGroups = cfg(kindKey, {})
+    if #kindGroups > 0 then
         return inGroupList(ply, kindGroups)
     end
     return inGroupList(ply, cfg("other_groups", {}))
@@ -230,7 +219,7 @@ local function shareFlags(ownerSteam, friendSteam, ent)
 end
 
 local function shareAllows(flags, action)
-    if type(flags) ~= "table" then return false end
+    if not flags then return false end
     if flags.all == true then return true end
     if action == ACTION_MOVE then return flags.move == true end
     if action == ACTION_TOOL then return flags.tools == true or flags.tool == true end
@@ -258,7 +247,7 @@ end
 local function canAct(ply, ent, action)
     if not IsValid(ply) or not IsValid(ent) then return false end
     -- Sandbox tools and traces often hit worldspawn; that is map geometry, not a world prop.
-    if ent.IsWorld and ent:IsWorld() then return true end
+    if ent:IsWorld() then return true end
     -- Dimensions stay a hard boundary even for staff and when protection is off.
     if not sameDimension(ply, ent) then return false end
     action = action or ACTION_MOVE
@@ -305,7 +294,7 @@ end
 local function vehicleInvolved(ent)
     if not IsValid(ent) then return false end
     if kindOf(ent) == KIND_VEHICLE then return true end
-    local parent = ent.GetParent and ent:GetParent() or nil
+    local parent = ent:GetParent()
     if IsValid(parent) and kindOf(parent) == KIND_VEHICLE then return true end
     return false
 end
