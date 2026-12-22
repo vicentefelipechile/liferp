@@ -319,6 +319,14 @@ entry("radio.kiosk_model", "Radio", "Ad stand model", "string", {
     default = "models/props_lab/monitor01b.mdl", min = 5, max = 256, public = true,
     description = "World model used for ad stands.",
 })
+entry("radio.image_hosts", "Radio", "Allowed image hosts", "stringlist", {
+    default = {
+        "i.imgur.com", "imgur.com", "i.ibb.co", "ibb.co",
+        "cdn.discordapp.com", "media.discordapp.net", "i.postimg.cc", "postimg.cc",
+    },
+    minItems = 1, maxItems = 32, itemMin = 3, itemMax = 64, public = true,
+    description = "Image hosting sites allowed for radio ads. Other websites are rejected.",
+})
 
 entry("police.enabled", "Police", "Police enabled", "bool", {
     default = true, public = true,

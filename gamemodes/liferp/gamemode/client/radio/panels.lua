@@ -270,7 +270,7 @@ end
 
 local function buildKiosk(scroll)
     local data = UI.WorkData or {}
-    local content, width = contentOf(scroll, 360)
+    local content, width = contentOf(scroll, 400)
     UI.PageHeading(content, "Ad Stand", "Submit a banner. Staff review it before it appears on the city screens.", width)
     Core.Request("radio.kioskState", { kioskId = data.kioskId }, function(result)
         if not IsValid(content) then return end
@@ -290,7 +290,12 @@ local function buildKiosk(scroll)
         local url = UI.TextEntry(content)
         url:SetPos(8, 168)
         url:SetSize(width - 24, 32)
-        url:SetPlaceholderText("https:// image link")
+        local hosts = kiosk.imageHosts or {}
+        url:SetPlaceholderText(#hosts > 0 and ("https://" .. tostring(hosts[1]) .. "/...") or "Allowed image host link")
+        local allowed = UI.Label(content, "Allowed image sites: " .. table.concat(hosts, ", "),
+            "DermaDefault", UI.Theme.muted)
+        allowed:SetPos(8, 204)
+        allowed:SetSize(width - 16, 36)
         local send = UI.Button(content, "Submit for review", function()
             Core.Request("radio.submitAd", {
                 kioskId = kiosk.id,
@@ -302,7 +307,7 @@ local function buildKiosk(scroll)
                 UI.Notify("Ad sent for review.", "success")
             end)
         end, "primary")
-        send:SetPos(8, 212)
+        send:SetPos(8, 248)
         send:SetSize(180, 32)
     end)
 end

@@ -10,17 +10,34 @@ include("shared.lua")
 local RADIO_MODEL = "models/props_lab/citizenradio.mdl"
 local FALLBACK_MODEL = "models/props_lab/reciever01b.mdl"
 
+local function rebuildPhysics(ent)
+    ent:PhysicsInit(SOLID_VPHYSICS)
+    ent:SetMoveType(MOVETYPE_VPHYSICS)
+    ent:SetSolid(SOLID_VPHYSICS)
+    local physics = ent:GetPhysicsObject()
+    if IsValid(physics) then
+        physics:Wake()
+        physics:EnableMotion(true)
+        return
+    end
+    local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+    ent:PhysicsInitBox(mins, maxs)
+    ent:SetCollisionBounds(mins, maxs)
+    physics = ent:GetPhysicsObject()
+    if IsValid(physics) then physics:Wake() end
+end
+
 function ENT:Initialize()
     local model = util.IsValidModel(RADIO_MODEL) and RADIO_MODEL or FALLBACK_MODEL
     if not util.IsValidModel(model) then model = "models/props_c17/consolebox01a.mdl" end
     self:SetModel(model)
-    self:PhysicsInit(SOLID_VPHYSICS)
-    self:SetMoveType(MOVETYPE_VPHYSICS)
-    self:SetSolid(SOLID_VPHYSICS)
     self:SetUseType(SIMPLE_USE)
     self:SetPowered(true)
-    local physics = self:GetPhysicsObject()
-    if IsValid(physics) then physics:Wake() end
+    rebuildPhysics(self)
+end
+
+function ENT:RebuildRadioPhysics()
+    rebuildPhysics(self)
 end
 
 function ENT:Use(activator)

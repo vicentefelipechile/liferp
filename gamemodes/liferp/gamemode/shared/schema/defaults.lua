@@ -178,6 +178,16 @@ local defaults = {
         camera_model = "models/dav0r/camera.mdl",
         screen_model = "models/props_lab/monitor02.mdl",
         kiosk_model = "models/props_lab/monitor01b.mdl",
+        image_hosts = {
+            "i.imgur.com",
+            "imgur.com",
+            "i.ibb.co",
+            "ibb.co",
+            "cdn.discordapp.com",
+            "media.discordapp.net",
+            "i.postimg.cc",
+            "postimg.cc",
+        },
     },
     jobs = {
         {

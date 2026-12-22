@@ -37,15 +37,32 @@ for _, jobId in ipairs(normalized.categories[4].member_jobs or {}) do
 end
 assert(restoredHost and restoredItem and listed, "stored catalogs must regain the radio host job and radio item")
 
+local allowedHosts = defaults.radio.image_hosts or {}
+assert(#allowedHosts > 0, "radio ads must ship with an image host inventory")
+
+local function hostAllowed(host)
+    if type(host) ~= "string" or host == "" then return false end
+    host = string.lower(host)
+    for _, allowed in ipairs(allowedHosts) do
+        local name = string.lower(allowed)
+        if host == name or host:sub(-(#name + 1)) == "." .. name then return true end
+    end
+    return false
+end
+
 local function isImageUrl(url)
     if type(url) ~= "string" then return false end
     url = url:match("^%s*(.-)%s*$") or ""
     if #url < 12 or #url > 300 then return false end
     if url:find("%s") then return false end
-    return url:match("^https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+$") ~= nil
+    if url:match("^https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+$") == nil then return false end
+    local host = url:match("^https?://([^/%?:]+)")
+    return hostAllowed(host)
 end
 
-assert(isImageUrl("https://example.com/banner.png"), "https image links must be accepted")
+assert(isImageUrl("https://i.imgur.com/banner.png"), "allowlisted image hosts must be accepted")
+assert(isImageUrl("https://cdn.discordapp.com/attachments/1/2/banner.png"), "discord image hosts must be accepted")
+assert(not isImageUrl("https://example.com/banner.png"), "unknown websites must be rejected")
 assert(not isImageUrl("javascript:alert(1)"), "script links must be rejected")
 assert(not isImageUrl("not a url"), "plain text must be rejected")
 

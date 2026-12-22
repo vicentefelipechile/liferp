@@ -252,6 +252,7 @@ local function spawnRecord(record, ply)
     ent.LifeRPRadioId = record.id
     ent.LifeRPOwnerCharacterId = record.characterId
     ent:SetModel(classModel(record.className))
+    ent:RebuildRadioPhysics()
     if record.className == SCREEN_CLASS then
         local physics = ent:GetPhysicsObject()
         if IsValid(physics) then physics:EnableMotion(false) end
@@ -437,12 +438,37 @@ local function pushState()
     })
 end
 
+local function imageHosts()
+    local hosts = cfg("image_hosts", {})
+    return type(hosts) == "table" and hosts or {}
+end
+
+local function urlHost(url)
+    local host = type(url) == "string" and url:match("^https?://([^/%?:]+)") or nil
+    if not host then return nil end
+    return string.lower(host)
+end
+
+local function hostAllowed(host)
+    if type(host) ~= "string" or host == "" then return false end
+    for _, allowed in ipairs(imageHosts()) do
+        if type(allowed) == "string" and allowed ~= "" then
+            local name = string.lower(allowed)
+            if host == name or host:sub(-(#name + 1)) == "." .. name then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function isImageUrl(url)
     if type(url) ~= "string" then return false end
     url = U.Trim(url)
     if #url < 12 or #url > 300 then return false end
     if url:find("%s") then return false end
-    return url:match("^https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+$") ~= nil
+    if url:match("^https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+$") == nil then return false end
+    return hostAllowed(urlHost(url))
 end
 
 local function contestSplit(pot, hostPercent)
@@ -506,6 +532,7 @@ Shared.listenRange = listenRange
 Shared.nearPoweredRadio = nearPoweredRadio
 Shared.currentAd = currentAd
 Shared.pushState = pushState
+Shared.imageHosts = imageHosts
 Shared.isImageUrl = isImageUrl
 Shared.contestSplit = contestSplit
 Shared.notifyStreamRadio = notifyStreamRadio

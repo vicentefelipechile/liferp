@@ -22,6 +22,7 @@ assert(Shared.Get("weapons") and Shared.Get("weapons").weapons[1] == "pistol", "
 local listedJar = false
 for _, entityId in ipairs(items.entities or {}) do
     assert(entityId ~= "dirty_money_bag", "the dirty money bag must stay out of the shop items category")
+    assert(entityId ~= "portable_radio", "portable radios must stay out of the F4 shop")
     if entityId == "donation_jar" then listedJar = true end
 end
 assert(listedJar, "the donation jar must be listed in the shop items category")

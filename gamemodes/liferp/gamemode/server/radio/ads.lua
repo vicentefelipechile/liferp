@@ -100,6 +100,7 @@ local function kioskState(actor, kioskId)
             cash = Core.Service("Economy").GetBalance(characterId) or 0,
             currency = LifeRP.Config.Get("economy.currency") or "$",
             isHost = Shared.isHost(actor),
+            imageHosts = Shared.imageHosts(),
         })
     end)
 end
@@ -121,7 +122,9 @@ local function submitAd(actor, kioskId, title, url, requestId)
         title = U.SanitizeChat(title or "", TITLE_MAX)
         if not title or title == "" then Shared.throw("invalid_title", "Give the ad a short title.") end
         url = U.Trim(url or "")
-        if not Shared.isImageUrl(url) then Shared.throw("invalid_url", "Use a direct http or https image link.") end
+        if not Shared.isImageUrl(url) then
+            Shared.throw("invalid_url", "Use an image link from an allowed image host.")
+        end
         if #(Shared.ads.pending or {}) >= MAX_PENDING then
             Shared.throw("queue_full", "Too many ads are waiting for review.")
         end
