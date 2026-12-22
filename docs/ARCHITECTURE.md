@@ -26,7 +26,7 @@ PROVENANCE and CONTRIBUTING documents).
 | `LifeRP.Jobs` | server | Job records, slot limits, assignment, salary cycles |
 | `LifeRP.Categories` | shared + server | Category catalog, access criteria, inherited prices and player-visible lists |
 | `LifeRP.Properties` | server | Door ownership, locks, access lists, resale, prepaid rental, property storage, spatial zones |
-| `LifeRP.Protection` | server | Runtime prop ownership, tool and damage policy, construction zones |
+| `LifeRP.Protection` | server | Runtime ownership of props, entities, vehicles and chairs; sharing, safety and DarkRP compatibility |
 | `LifeRP.Dimensions` | server | Overlay dimension definitions (persisted) and runtime player/entity assignments |
 | `LifeRP.Police` | server | Arrest records, jail state, confiscation restoration |
 | `LifeRP.Chat` | server | IC/OOC/emote channels, commands, rate limits |

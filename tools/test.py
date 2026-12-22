@@ -69,6 +69,7 @@ lua.execute((GAMEMODE / "gamemode" / "shared" / "base" / "grid.lua").read_text(e
 lua.execute((GAMEMODE / "tests" / "grid_capacity.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "dimensions.lua").read_text(encoding="utf-8"))
 lua.execute((GAMEMODE / "tests" / "entity_metadata.lua").read_text(encoding="utf-8"))
+lua.execute((GAMEMODE / "tests" / "ownership.lua").read_text(encoding="utf-8"))
 
 schema_lua = LuaRuntime(unpack_returned_tuples=True)
 schema_lua.execute("""
@@ -107,9 +108,10 @@ for name in schema_order:
     schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "schema" / name).read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "job_templates.lua").read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "radio.lua").read_text(encoding="utf-8"))
+schema_lua.execute((GAMEMODE / "tests" / "ownership.lua").read_text(encoding="utf-8"))
 schema_lua.execute("""
     LifeRP.Config = LifeRP.Config or {}
 """)
 schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "categories.lua").read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "categories.lua").read_text(encoding="utf-8"))
-print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, job template, radio host and category checks.")
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, ownership, job template, radio host and category checks.")
