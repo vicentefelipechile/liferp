@@ -15,6 +15,10 @@ function ENT:Draw()
     if player:GetPos():Distance(self:GetPos()) > 400 then return end
 
     local name = self:GetNWString("LifeRP.ItemName", "Item")
+    local quantity = self:GetNWInt("LifeRP.ItemQuantity", 1)
+    if quantity > 1 and not string.find(name, " x", 1, true) then
+        name = name .. " x" .. quantity
+    end
     local position = self:GetPos() + Vector(0, 0, 18)
     local angle = Angle(0, EyeAngles().y - 90, 90)
 

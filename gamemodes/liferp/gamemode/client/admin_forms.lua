@@ -58,6 +58,7 @@ Shared.ITEM_FIELDS = {
     { "stackable", "Allow stacking", "bool" },
     { "max_stack", "Maximum items per stack (1 if stacking is off)", "number" },
     { "weapon_class", "Installed weapon class (optional)", "string" },
+    { "weapon_batch", "Deliver and store as a weapon batch", "bool" },
     { "adapter", "Weapon adapter", "choice", { { "", "None" }, { "swep", "Native / scripted weapon" } } },
     { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" } } },
     { "use_health", "Health restored", "number" },
@@ -108,7 +109,7 @@ Shared.DETAIL_LABELS = {
     requirements = "Required items", reward_items = "Reward items", tools = "Tools", accesses = "Accesses",
     map_points = "Map points",
     container_cols = "Container columns", container_rows = "Container rows",
-    weapon_class = "Weapon class", max_stack = "Maximum stack",
+    weapon_class = "Weapon class", weapon_batch = "Weapon batch", max_stack = "Maximum stack",
     sell_price = "Sale value", use_health = "Health restored", itemId = "Item",
     sandbox_build = "Building", police_arrest = "Arrest", players_heal = "Healing",
 }

@@ -122,6 +122,9 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 Esto no es un detalle de UI. Es la forma en que LifeRP agrupa el contenido.
 
 - En Garry's Mod lo que el jugador **empuña** es un **Weapon**. Lo que **no es arma** es un **Entity**. En las categorías no existe el tipo de membresía `Item`.
+- **Arma (Weapon):** el arma que el jugador lleva en las manos y puede usar para disparar o golpear. No se apila en el inventario.
+- **Lote de armas:** las armas como ítems que se pueden soltar, acumular con otros lotes de la misma arma y guardar en el inventario. Lo que se guarda y se apila es el lote, no el arma equipada. Si un jugador pulsa E sobre un lote en el suelo, recibe un arma y su munición; si ya tiene esa arma, recibe solo la munición.
+- Las armas de la tienda se entregan en una **caja de suministros** pequeña, con el modelo del arma flotando encima. Desde la caja se pueden ir sacando armas. Si la caja se rompe, desaparece y las armas que quedaban caen al suelo como un lote.
 - El catálogo interno `items` sigue existiendo para inventario y ofertas. Al meter una entrada en una categoría se clasifica sola: si tiene `weapon_class`, es weapon; si no, es entity.
 - Una categoría puede contener jobs, weapons y entities a la vez. En un panel **nunca** se mezclan: Jobs solo lista jobs; la tienda solo lista weapons y entities a la venta; un arma no aparece en la lista de jobs; un job no aparece en la lista de entities.
 - El mismo weapon o entity puede estar en varias categorías. Cada categoría aplica su color, criterios y precio.

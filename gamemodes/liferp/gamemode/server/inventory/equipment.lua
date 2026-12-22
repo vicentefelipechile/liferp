@@ -189,8 +189,8 @@ local function serializeItem(item)
         height = item.h,
         rotated = item.rotated,
         quantity = item.quantity,
-        stackable = def and def.stackable or false,
-        maxStack = def and def.max_stack or 1,
+        stackable = Shared.isStackable(def),
+        maxStack = Shared.maxStack(def),
         sellPrice = def and def.sell_price or 0,
         sellable = def and def.sellable ~= false,
         enabled = def and def.enabled ~= false,
@@ -302,15 +302,34 @@ local function equipItem(actor, itemId, requestId)
         local equipContainer = Shared.equipmentContainerId(characterId)
         if class ~= "" and actor:HasWeapon(class) then Shared.throw("weapon_in_use", "That weapon class is already in use.") end
 
-        Shared.Storage.Transaction(function()
-            Shared.Storage.Query(string.format(
-                "UPDATE liferp_items SET location = %s, container_id = %s, slot = %s, grid_x = NULL, grid_y = NULL, "
-                    .. "revision = revision + 1, updated_at = %d WHERE id = %s",
-                Shared.Storage.Escape(LOCATION.EQUIPMENT), Shared.Storage.Escape(equipContainer), Shared.Storage.Escape(item.id),
-                Shared.now(), Shared.Storage.Escape(item.id)
-            ))
-            Shared.bumpContainer(source.id)
-        end)
+        -- A stacked batch stays in the bag; only one weapon is equipped from it.
+        local splitFromId = nil
+        if Shared.isWeaponBatch(def) and item.quantity > 1 then
+            local equippedId
+            splitFromId = item.id
+            Shared.Storage.Transaction(function()
+                Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity - 1"
+                    .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                    .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+                equippedId = Shared.insertItemTx(characterId, def, 1, LOCATION.EQUIPMENT, {
+                    containerId = equipContainer,
+                })
+                Shared.Storage.Query("UPDATE liferp_items SET slot = " .. Shared.Storage.Escape(equippedId)
+                    .. " WHERE id = " .. Shared.Storage.Escape(equippedId))
+                Shared.bumpContainer(source.id)
+            end)
+            item = Shared.toItem(Shared.itemRow(equippedId))
+        else
+            Shared.Storage.Transaction(function()
+                Shared.Storage.Query(string.format(
+                    "UPDATE liferp_items SET location = %s, container_id = %s, slot = %s, grid_x = NULL, grid_y = NULL, "
+                        .. "revision = revision + 1, updated_at = %d WHERE id = %s",
+                    Shared.Storage.Escape(LOCATION.EQUIPMENT), Shared.Storage.Escape(equipContainer), Shared.Storage.Escape(item.id),
+                    Shared.now(), Shared.Storage.Escape(item.id)
+                ))
+                Shared.bumpContainer(source.id)
+            end)
+        end
 
         if class == "" then
             -- Container-only holder (backpack): wearing it opens its grid.
@@ -326,14 +345,21 @@ local function equipItem(actor, itemId, requestId)
         if not ok or not IsValid(weapon) then
             local rollbackOk, rollbackErr = pcall(function()
                 Shared.Storage.Transaction(function()
-                    Shared.Storage.Query(string.format(
-                        "UPDATE liferp_items SET location = %s, container_id = %s, slot = NULL, "
-                            .. "grid_x = %d, grid_y = %d, grid_w = %d, grid_h = %d, rotated = %d, "
-                            .. "revision = revision + 1, updated_at = %d WHERE id = %s",
-                        Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(source.id), tonumber(item.x) or 0,
-                        tonumber(item.y) or 0, item.w, item.h, item.rotated and 1 or 0,
-                        Shared.now(), Shared.Storage.Escape(item.id)
-                    ))
+                    if splitFromId then
+                        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+                        Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity + 1"
+                            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                            .. " WHERE id = " .. Shared.Storage.Escape(splitFromId))
+                    else
+                        Shared.Storage.Query(string.format(
+                            "UPDATE liferp_items SET location = %s, container_id = %s, slot = NULL, "
+                                .. "grid_x = %d, grid_y = %d, grid_w = %d, grid_h = %d, rotated = %d, "
+                                .. "revision = revision + 1, updated_at = %d WHERE id = %s",
+                            Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(source.id), tonumber(item.x) or 0,
+                            tonumber(item.y) or 0, item.w, item.h, item.rotated and 1 or 0,
+                            Shared.now(), Shared.Storage.Escape(item.id)
+                        ))
+                    end
                     Shared.bumpContainer(source.id)
                 end)
             end)
@@ -383,29 +409,56 @@ local function unequipItem(actor, itemId, requestId)
             rows = packedRows or rows
         end
 
+        local stackedInto = nil
+        if Shared.isWeaponBatch(Shared.definition(item.definitionId)) then
+            local max = Shared.maxStack(Shared.definition(item.definitionId))
+            for _, carried in ipairs(rows) do
+                if carried.definitionId == item.definitionId and carried.quantity < max
+                    and carried.w == item.w and carried.h == item.h then
+                    stackedInto = carried
+                    break
+                end
+            end
+        end
+
         local rect, rotated = Shared.freeRect(bag, rows, item.w, item.h, nil)
-        if not rect then Shared.throw("inventory_full", "The bag has no space for that item.") end
+        if not stackedInto and not rect then Shared.throw("inventory_full", "The bag has no space for that item.") end
 
         Shared.stripItemWeapon(actor, item)
 
         Shared.Storage.Transaction(function()
             if holderRow then applyVacateMoves(bag, holderRow, holderMoves) end
-            Shared.Storage.Query(string.format(
-                "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
-                    .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d "
-                    .. "WHERE id = %s",
-                Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(bag.id), rect.x, rect.y,
-                rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
-                Shared.now(), Shared.Storage.Escape(item.id)
-            ))
+            if stackedInto then
+                Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity + 1"
+                    .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                    .. " WHERE id = " .. Shared.Storage.Escape(stackedInto.id))
+                Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+            else
+                Shared.Storage.Query(string.format(
+                    "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                        .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d "
+                        .. "WHERE id = %s",
+                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(bag.id), rect.x, rect.y,
+                    rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
+                    Shared.now(), Shared.Storage.Escape(item.id)
+                ))
+            end
             Shared.bumpContainer(bag.id)
             Shared.storeRequest(requestId, "inventory.unequip", actor, characterId, {
-                itemId = item.id, x = rect.x, y = rect.y, width = rect.w, height = rect.h,
+                itemId = stackedInto and stackedInto.id or item.id,
+                x = rect and rect.x or stackedInto.x,
+                y = rect and rect.y or stackedInto.y,
+                width = rect and rect.w or item.w,
+                height = rect and rect.h or item.h,
             })
         end)
 
         Shared.notifyCharacter(characterId)
-        return U.Ok({ itemId = item.id, x = rect.x, y = rect.y })
+        return U.Ok({
+            itemId = stackedInto and stackedInto.id or item.id,
+            x = rect and rect.x or (stackedInto and stackedInto.x),
+            y = rect and rect.y or (stackedInto and stackedInto.y),
+        })
     end)
 end
 

@@ -31,7 +31,7 @@ function ENT:Use(activator)
     if not self.LifeRPInstanceId then return false end
 
     local inventory = LifeRP.Core.Service("Inventory")
-    inventory.PickupWorld(activator, self.LifeRPInstanceId)
+    inventory.UseWorld(activator, self.LifeRPInstanceId)
     return true
 end
 

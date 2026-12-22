@@ -25,6 +25,7 @@ local LOCATION = Enums.InventoryLocation
 local POCKET_DEFINITION = "pocket"
 local RESPAWN_DELAY = 3
 local WORLD_ITEM_CLASS = "liferp_item"
+local SHIPMENT_CLASS = "liferp_shipment"
 local ENTITY_META_KEY = "entity"
 local NW_ITEM_INSTANCE = "LifeRP.ItemInstance"
 local NW_ITEM_NAME = "LifeRP.ItemName"
@@ -297,6 +298,7 @@ local function spawnWorldEntity(item)
         ent:SetNWString(NW_ITEM_INSTANCE, item.id)
         ent:SetNWString(NW_ITEM_NAME, ent.LifeRPItemName)
     end
+    Shared.configureWorldEntity(ent, item)
     Shared.worldEntities[item.id] = ent
     return ent
 end
@@ -451,6 +453,9 @@ local function dropItem(ply, characterId, instanceId, quantity, requestId)
         return U.Err("operation_pending", "The drop is pending reconciliation.")
     end
 
+    local dropped = Shared.toItem(Shared.itemRow(dropId))
+    if dropped then Shared.mergeNearbyBatches(dropped) end
+
     Shared.notifyCharacter(characterId)
     return Shared.requestResult(requestId, "inventory.drop") or U.Ok({ itemId = dropId })
 end
@@ -474,6 +479,9 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     local characterId = Shared.currentCharacter(ply)
     local item = Shared.toItem(Shared.itemRow(instanceId))
     if not item then return U.Err("item_not_found", "The item was not found.") end
+    if Shared.isShipment(item) then
+        return U.Err("item_unavailable", "Take weapons from the supply crate instead of packing it away.")
+    end
     if item.location ~= LOCATION.WORLD then return U.Err("item_unavailable", "The item is not in the world.") end
     if item.worldMap and item.worldMap ~= game.GetMap() then
         return U.Err("wrong_map", "The item belongs to another map.")
@@ -653,6 +661,9 @@ local function pocketStore(ply)
         if not item or item.location ~= LOCATION.WORLD then
             return U.Err("no_target", "That item cannot be pocketed.")
         end
+        if Shared.isShipment(item) then
+            return U.Err("item_unavailable", "Take weapons from the supply crate instead of packing it away.")
+        end
         local result = U.Try(function()
             return pickupItem(ply, item.id, Shared.Storage.GenerateId("pickup"), pocket.id)
         end)
@@ -718,6 +729,8 @@ local function reconcileOperation(operation)
             finalizeDrop(operation.id, characterId, item.id, {
                 x = payload.x, y = payload.y, z = payload.z, ang = payload.ang,
             }, entity)
+            local dropped = Shared.toItem(Shared.itemRow(item.id))
+            if dropped then Shared.mergeNearbyBatches(dropped) end
             Shared.notifyCharacter(characterId)
             return true
         end
@@ -948,6 +961,7 @@ end
 
 Shared.operationRow = operationRow
 Shared.updateOperation = updateOperation
+Shared.countWorldEntities = countWorldEntities
 Shared.spawnWorldEntity = spawnWorldEntity
 Shared.finalizeDrop = finalizeDrop
 Shared.dropItem = dropItem
@@ -973,7 +987,7 @@ World.Start(function()
         -- EntityRemoved runs after the entity is already invalid, so read the Lua fields directly.
         if not ent or not ent.LifeRPInstanceId or ent._lrpRemoving then return end
         if ent:IsWeapon() then return end
-        if ent:GetClass() == WORLD_ITEM_CLASS then return end
+        if ent:GetClass() == WORLD_ITEM_CLASS or ent:GetClass() == SHIPMENT_CLASS then return end
         onWorldEntityRemoved(ent.LifeRPInstanceId)
     end)
 

@@ -216,14 +216,14 @@ local defaults = {
             id = "pistol", name = "Pistol", category = "Weapons", description = "A licensed sidearm.",
             model = "models/weapons/w_pistol.mdl",
             width = 2, height = 1, stackable = false, max_stack = 1,
-            weapon_class = "weapon_pistol", adapter = "swep",
+            weapon_class = "weapon_pistol", adapter = "swep", weapon_batch = true,
             usable = "none", use_health = 0, sell_price = 400, sellable = true, purchasable = true, enabled = true, sort = 40,
         },
         {
             id = "crowbar", name = "Crowbar", category = "Weapons", description = "A useful tool.",
             model = "models/weapons/w_crowbar.mdl",
             width = 2, height = 1, stackable = false, max_stack = 1,
-            weapon_class = "weapon_crowbar", adapter = "swep",
+            weapon_class = "weapon_crowbar", adapter = "swep", weapon_batch = true,
             usable = "none", use_health = 0, sell_price = 150, sellable = true, purchasable = true, enabled = true, sort = 50,
         },
         {
@@ -231,7 +231,7 @@ local defaults = {
             description = "Slot 2 tool: left-click pockets the aimed item and opens your inventory, right-click takes the last one out, R toggles the inventory. Required to access your inventory.",
             model = "models/props_c17/briefcase001a.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
-            weapon_class = "liferp_pocket", adapter = "swep",
+            weapon_class = "liferp_pocket", adapter = "swep", weapon_batch = false,
             usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = false, enabled = true, sort = 60,
         },
         {
@@ -383,6 +383,17 @@ local function migrateItemShopFlags(payload)
     return payload
 end
 
+-- Older catalogs omit weapon_batch; shop weapons become batches and loadout-only tools do not.
+local function migrateWeaponBatchFlags(payload)
+    for _, item in ipairs(payload.items or {}) do
+        if type(item) == "table" and item.weapon_batch == nil then
+            local isWeapon = type(item.weapon_class) == "string" and item.weapon_class ~= ""
+            item.weapon_batch = isWeapon and (item.purchasable ~= false or item.sellable ~= false)
+        end
+    end
+    return payload
+end
+
 -- Existing servers keep stored catalogs; add the default donation jar when it is absent.
 local function migrateDonationJar(payload)
     payload.items = type(payload.items) == "table" and payload.items or {}
@@ -429,7 +440,7 @@ end
 
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateDonationJar(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))
+    return migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))))
 end
 
 function Schema.GetEntry(key)
