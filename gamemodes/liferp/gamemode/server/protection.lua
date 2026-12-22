@@ -64,16 +64,8 @@ Shared.recentDrops = Shared.recentDrops or {}
 -- Helpers
 -- =========================================================================================================
 
-local function cfg(key, fallback)
-    local value = LifeRP.Config.Get("protection." .. key)
-    if value == nil then return fallback end
-    return value
-end
-
-local function flag(key, fallback)
-    local value = cfg(key, fallback)
-    if value == nil then return fallback == true end
-    return value == true
+local function cfg(key)
+    return LifeRP.Config.Get("protection." .. key)
 end
 
 local function listHas(list, value)
@@ -86,7 +78,7 @@ local function listHas(list, value)
 end
 
 local function configEnabled()
-    return LifeRP.Config.Get("protection.enabled") == true
+    return LifeRP.Config.Get("protection.enabled")
 end
 
 local function steamidOf(ply)
@@ -136,10 +128,10 @@ local function kindOf(ent)
 end
 
 local function kindEnabled(kind)
-    if kind == KIND_PROP then return flag("own_props", true) end
-    if kind == KIND_ENTITY then return flag("own_entities", true) end
-    if kind == KIND_VEHICLE then return flag("own_vehicles", true) end
-    if kind == KIND_CHAIR then return flag("own_chairs", true) end
+    if kind == KIND_PROP then return cfg("own_props") end
+    if kind == KIND_ENTITY then return cfg("own_entities") end
+    if kind == KIND_VEHICLE then return cfg("own_vehicles") end
+    if kind == KIND_CHAIR then return cfg("own_chairs") end
     return true
 end
 
@@ -167,7 +159,7 @@ local function camiAllows(ply, privilege)
     -- CAMI is an optional external backend; missing CAMI must not invent access.
     if type(cami) == "table" and type(cami.PlayerHasAccess) == "function" then
         local ok, hasAccess = pcall(cami.PlayerHasAccess, ply, privilege)
-        if ok and hasAccess == true then return true end
+        if ok and hasAccess then return true end
     end
     if privilege == BYPASS_PRIVILEGE then
         return A.Can(ply, BYPASS_PRIVILEGE)
@@ -181,38 +173,36 @@ local function isSuperAdmin(ply)
 end
 
 local function staffWorld(ply, kind)
-    if flag("superadmin_override", true) and isSuperAdmin(ply) then return true end
-    if flag("cami_bypasses_world", false) and camiAllows(ply, BYPASS_PRIVILEGE) then return true end
-    local privilege = cfg("world_privilege", "")
+    if cfg("superadmin_override") and isSuperAdmin(ply) then return true end
+    if cfg("cami_bypasses_world") and camiAllows(ply, BYPASS_PRIVILEGE) then return true end
+    local privilege = cfg("world_privilege")
     if camiAllows(ply, privilege) then return true end
-    local kindKey = "world_" .. tostring(kind) .. "_groups"
-    local kindGroups = cfg(kindKey, {})
+    local kindGroups = cfg("world_" .. kind .. "_groups")
     if #kindGroups > 0 then
         return inGroupList(ply, kindGroups)
     end
-    return inGroupList(ply, cfg("world_groups", { SUPERADMIN_GROUP }))
+    return inGroupList(ply, cfg("world_groups"))
 end
 
 local function staffOthers(ply, kind)
-    if flag("superadmin_override", true) and isSuperAdmin(ply) then return true end
-    if flag("cami_bypasses_others", true) and camiAllows(ply, BYPASS_PRIVILEGE) then return true end
-    local privilege = cfg("other_privilege", BYPASS_PRIVILEGE)
+    if cfg("superadmin_override") and isSuperAdmin(ply) then return true end
+    if cfg("cami_bypasses_others") and camiAllows(ply, BYPASS_PRIVILEGE) then return true end
+    local privilege = cfg("other_privilege")
     if camiAllows(ply, privilege) then return true end
-    local kindKey = "other_" .. tostring(kind) .. "_groups"
-    local kindGroups = cfg(kindKey, {})
+    local kindGroups = cfg("other_" .. kind .. "_groups")
     if #kindGroups > 0 then
         return inGroupList(ply, kindGroups)
     end
-    return inGroupList(ply, cfg("other_groups", {}))
+    return inGroupList(ply, cfg("other_groups"))
 end
 
 local function shareFlags(ownerSteam, friendSteam, ent)
-    if not flag("sharing_enabled", true) then return nil end
-    if flag("share_objects", true) and ent and Shared.objectShares[ent] then
+    if not cfg("sharing_enabled") then return nil end
+    if cfg("share_objects") and Shared.objectShares[ent] then
         local objectFlags = Shared.objectShares[ent][friendSteam]
         if objectFlags then return objectFlags end
     end
-    if flag("share_friends", true) and Shared.friendShares[ownerSteam] then
+    if cfg("share_friends") and Shared.friendShares[ownerSteam] then
         return Shared.friendShares[ownerSteam][friendSteam]
     end
     return nil
@@ -220,10 +210,10 @@ end
 
 local function shareAllows(flags, action)
     if not flags then return false end
-    if flags.all == true then return true end
-    if action == ACTION_MOVE then return flags.move == true end
-    if action == ACTION_TOOL then return flags.tools == true or flags.tool == true end
-    if action == ACTION_USE then return flags.use == true end
+    if flags.all then return true end
+    if action == ACTION_MOVE then return flags.move end
+    if action == ACTION_TOOL then return flags.tools or flags.tool end
+    if action == ACTION_USE then return flags.use end
     return false
 end
 
@@ -232,9 +222,9 @@ local function useRestricted(ent)
     if ent.LifeRPAllowUse == true then return false end
     if ent.LifeRPAllowUse == false then return true end
     local class = ent:GetClass()
-    if listHas(cfg("open_use_classes", {}), class) then return false end
-    if listHas(cfg("restrict_use_classes", {}), class) then return true end
-    return flag("restrict_use", false)
+    if listHas(cfg("open_use_classes"), class) then return false end
+    if listHas(cfg("restrict_use_classes"), class) then return true end
+    return cfg("restrict_use")
 end
 
 local function sameDimension(ply, ent)
@@ -250,7 +240,6 @@ local function canAct(ply, ent, action)
     if ent:IsWorld() then return true end
     -- Dimensions stay a hard boundary even for staff and when protection is off.
     if not sameDimension(ply, ent) then return false end
-    action = action or ACTION_MOVE
     -- Sitting is owned by third-party addons; never deny use on chairs or vehicles.
     if action == ACTION_USE and isSitTarget(ent) then return true end
     if action == ACTION_USE and not useRestricted(ent) then return true end
@@ -260,7 +249,7 @@ local function canAct(ply, ent, action)
     local record = Shared.owned[ent]
     if not record then
         if action == ACTION_USE then return true end
-        if not flag("protect_world", true) then return true end
+        if not cfg("protect_world") then return true end
         return staffWorld(ply, kind)
     end
     local actorSteam = steamidOf(ply)
@@ -276,7 +265,7 @@ end
 
 local function parseShareFlags(token)
     local flags = defaultShareFlags()
-    if type(token) ~= "string" or token == "" then return flags end
+    if not token or token == "" then return flags end
     local value = string.lower(token)
     if value == "all" then
         return { move = true, tools = true, use = true, all = true }
@@ -320,7 +309,6 @@ Shared.staffOthers = staffOthers
 Shared.defaultShareFlags = defaultShareFlags
 Shared.parseShareFlags = parseShareFlags
 Shared.vehicleInvolved = vehicleInvolved
-Shared.flag = flag
 Shared.cfg = cfg
 Shared.GRACE_MAX_SECONDS = GRACE_MAX_SECONDS
 Shared.ACTION_MOVE = ACTION_MOVE

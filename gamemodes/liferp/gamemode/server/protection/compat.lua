@@ -24,7 +24,7 @@ local previous = {}
 
 local function ownerPlayer(ent)
     local record = Shared.GetOwner(ent)
-    if not record or not record.steamid then return NULL end
+    if not record then return NULL end
     local ply = player.GetBySteamID64(record.steamid)
     if IsValid(ply) then return ply end
     return NULL
@@ -50,7 +50,7 @@ end
 
 local function cppiGetOwner(ent)
     local ply = ownerPlayer(ent)
-    if not IsValid(ply) then return nil end
+    if ply == NULL then return nil end
     return ply
 end
 

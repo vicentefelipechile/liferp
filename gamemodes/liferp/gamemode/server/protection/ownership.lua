@@ -432,17 +432,14 @@ local function pendingCleanup(steamid)
 end
 
 local function shareFriend(ply, target, flags)
-    if not Shared.flag("sharing_enabled", true) or not Shared.flag("share_friends", true) then
+    if not Shared.cfg("sharing_enabled") or not Shared.cfg("share_friends") then
         return U.Err("sharing_disabled", "Friend sharing is disabled.")
-    end
-    if not IsValid(ply) or not IsValid(target) then
-        return U.Err("invalid_target", "Player not found.")
     end
     if ply == target then return U.Err("invalid_target", "You already own your props.") end
     local ownerSteam = Shared.steamidOf(ply)
     local friendSteam = Shared.steamidOf(target)
     Shared.friendShares[ownerSteam] = Shared.friendShares[ownerSteam] or {}
-    Shared.friendShares[ownerSteam][friendSteam] = flags or Shared.defaultShareFlags()
+    Shared.friendShares[ownerSteam][friendSteam] = flags
     return U.Ok({ steamid = friendSteam, flags = Shared.friendShares[ownerSteam][friendSteam] })
 end
 
@@ -456,7 +453,7 @@ local function unshareFriend(ply, target)
 end
 
 local function shareObject(ply, target, ent, flags)
-    if not Shared.flag("sharing_enabled", true) or not Shared.flag("share_objects", true) then
+    if not Shared.cfg("sharing_enabled") or not Shared.cfg("share_objects") then
         return U.Err("sharing_disabled", "Object sharing is disabled.")
     end
     if not IsValid(ent) then return U.Err("invalid_entity", "Look at one of your props.") end
@@ -467,7 +464,7 @@ local function shareObject(ply, target, ent, flags)
     if ply == target then return U.Err("invalid_target", "You already own that object.") end
     local friendSteam = Shared.steamidOf(target)
     Shared.objectShares[ent] = Shared.objectShares[ent] or {}
-    Shared.objectShares[ent][friendSteam] = flags or Shared.defaultShareFlags()
+    Shared.objectShares[ent][friendSteam] = flags
     return U.Ok({ steamid = friendSteam, flags = Shared.objectShares[ent][friendSteam] })
 end
 
@@ -663,7 +660,7 @@ Ownership.Start(function()
 
     Ownership.Hook("GravGunPunt", function(ply, ent)
         if not Shared.configEnabled() then return end
-        if not Shared.flag("anti_grief", true) then return end
+        if not Shared.cfg("anti_grief") then return end
         if not canBuild(ply) and not isBypass(ply) then return false end
         if not canInteract(ply, ent) then
             notify(ply, ownerRecord(ent) and "That prop belongs to another player." or "You cannot move world props.", "warning")

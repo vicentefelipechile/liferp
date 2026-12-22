@@ -287,7 +287,7 @@ config["protection.disconnect_grace_seconds"] = 0
 assert(Shared.graceSeconds() == 0, "zero grace removes immediately")
 config["protection.disconnect_grace_seconds"] = 120
 
-assert(Shared.flag("freeze_on_drop", true) == true, "freeze on drop defaults on")
+assert(Shared.cfg("freeze_on_drop"), "freeze on drop defaults on")
 assert(Shared.vehicleInvolved(lvs) == true, "LVS counts as a vehicle for run-over")
 assert(Shared.vehicleInvolved(prop) == false, "props are not vehicles")
 

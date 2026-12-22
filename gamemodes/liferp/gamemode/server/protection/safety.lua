@@ -79,11 +79,11 @@ end
 local function shouldBlockPlayerDamage(target, damageInfo)
     if not isPlayerVictim(target) then return false end
     -- Vehicle run-over stays lethal when the owner wants that DarkRP-style risk.
-    if Shared.flag("vehicle_runover", true) and damageFromVehicle(damageInfo) then
+    if Shared.cfg("vehicle_runover") and damageFromVehicle(damageInfo) then
         return false
     end
     if not Shared.configEnabled() then return false end
-    if not Shared.flag("anti_propkill", true) then return false end
+    if not Shared.cfg("anti_propkill") then return false end
     if not damageFromProp(damageInfo) then return false end
     local inflictor = damageInfo:GetInflictor()
     if heldByPhysgun(inflictor) or recentlyThrown(inflictor) then return true end
@@ -103,7 +103,7 @@ local function applyHeldCollision(ent, held)
         return
     end
     local previous = Shared.heldProps[ent]
-    if previous and previous.group ~= nil then
+    if previous then
         ent:SetCollisionGroup(previous.group)
     end
     Shared.heldProps[ent] = nil
@@ -118,7 +118,7 @@ local function handleDrop(ply, ent)
     applyHeldCollision(ent, false)
     rememberDrop(ent, ply)
     if not Shared.configEnabled() then return end
-    if not Shared.flag("freeze_on_drop", true) then return end
+    if not Shared.cfg("freeze_on_drop") then return end
     local kind = Shared.kindOf(ent)
     if kind == "vehicle" or kind == "chair" then return end
     freezeEntity(ent)
@@ -129,7 +129,7 @@ local function handlePickup(ply, ent)
     if Shared.configEnabled() and not Shared.canAct(ply, ent, Shared.ACTION_MOVE) then return end
     Shared.heldProps[ent] = { ply = ply, group = ent:GetCollisionGroup() }
     Shared.recentDrops[ent] = nil
-    if Shared.flag("anti_propkill", true) then
+    if Shared.cfg("anti_propkill") then
         applyHeldCollision(ent, true)
     end
 end
@@ -166,7 +166,7 @@ Safety.Start(function()
     end)
 
     Safety.Hook("ShouldCollide", function(a, b)
-        if not Shared.flag("anti_propkill", true) then return end
+        if not Shared.cfg("anti_propkill") then return end
         local prop, other
         if heldByPhysgun(a) then prop, other = a, b end
         if heldByPhysgun(b) then prop, other = b, a end

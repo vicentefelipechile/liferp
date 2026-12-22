@@ -93,6 +93,10 @@ Este es nuestro proyecto. Las APIs, servicios y tipos internos de LifeRP ya est�
 
 Sí hay que validar bordes reales: entrada de red o del cliente, argumentos de comandos de chat, payloads de addons en la API pública de extensiones, y entidades/jugadores de GMod que pueden desaparecer o no ser del tipo esperado en runtime. CAMI u otras dependencias externas opcionales también se comprueban porque no forman parte de este repositorio.
 
+- `== true` solo cuando haga falta distinguir `true` de otro valor truthy. Que esté permitido no autoriza usarlo en cada booleano, flag de config, campo interno ni retorno propio.
+- No envolver `Config.Get` ni flags del schema con fallbacks (`or true`, `or {}`, `== nil then default`) que oculten claves que la configuración ya garantiza.
+- No comprobar si un método de GMod existe en una entidad o jugador (`ent.GetClass`, `ply.GetUserGroup`, `ent.SetNWEntity`, `damageInfo.GetInflictor`). Si el valor es inválido en runtime, `IsValid` basta.
+
 ## 9. Verificación
 
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
