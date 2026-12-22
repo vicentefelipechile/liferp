@@ -1,0 +1,17 @@
+-- =========================================================================================================
+-- LifeRP / entities/liferp_radio_kiosk/shared.lua
+-- Shared ad stand entity definition.
+-- =========================================================================================================
+
+ENT = ENT or {}
+ENT.Type = "anim"
+ENT.Base = "base_anim"
+ENT.PrintName = "Ad Stand"
+ENT.Category = "LifeRP"
+ENT.Spawnable = false
+ENT.AdminOnly = true
+
+function ENT:SetupDataTables()
+    self:NetworkVar("String", 0, "RadioId")
+    self:NetworkVar("String", 1, "OwnerName")
+end

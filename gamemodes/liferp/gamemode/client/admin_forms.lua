@@ -20,6 +20,7 @@ local Shared = AdminForms.Shared
 Shared.CAPABILITIES = {
     { "police.arrest", "Can arrest players" },
     { "players.heal", "Can heal players" },
+    { "radio.host", "Can host the radio station" },
 }
 Shared.JOB_TOOLS = {
     { "spawner", "Spawn props" },

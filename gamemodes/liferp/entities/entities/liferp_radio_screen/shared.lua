@@ -1,0 +1,16 @@
+-- =========================================================================================================
+-- LifeRP / entities/liferp_radio_screen/shared.lua
+-- Shared city screen entity definition.
+-- =========================================================================================================
+
+ENT = ENT or {}
+ENT.Type = "anim"
+ENT.Base = "base_anim"
+ENT.PrintName = "City Screen"
+ENT.Category = "LifeRP"
+ENT.Spawnable = false
+ENT.AdminOnly = true
+
+function ENT:SetupDataTables()
+    self:NetworkVar("String", 0, "RadioId")
+end
