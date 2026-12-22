@@ -257,6 +257,8 @@ end
 
 local function canAct(ply, ent, action)
     if not IsValid(ply) or not IsValid(ent) then return false end
+    -- Sandbox tools and traces often hit worldspawn; that is map geometry, not a world prop.
+    if ent.IsWorld and ent:IsWorld() then return true end
     -- Dimensions stay a hard boundary even for staff and when protection is off.
     if not sameDimension(ply, ent) then return false end
     action = action or ACTION_MOVE

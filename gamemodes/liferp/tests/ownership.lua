@@ -225,6 +225,8 @@ local jeep = fakeEntity({ class = "prop_vehicle_jeep", vehicle = true })
 local lvs = fakeEntity({ class = "lvs_wheeldrive_coupe", lvs = true })
 local simfphys = fakeEntity({ class = "gmod_sent_vehicle_fphysics_base", simfphys = true })
 local worldProp = fakeEntity({ class = "prop_physics" })
+local worldspawn = fakeEntity({ class = "worldspawn" })
+function worldspawn:IsWorld() return true end
 
 assert(Shared.kindOf(prop) == "prop", "physics props are props")
 assert(Shared.kindOf(sent) == "entity", "scripted ents are entities")
@@ -246,6 +248,8 @@ assert(Shared.canAct(admin, prop, "move") == true, "CAMI bypass can move other p
 assert(Shared.canAct(stranger, worldProp, "move") == false, "world props stay protected")
 assert(Shared.canAct(admin, worldProp, "move") == false, "admins cannot move world props by default")
 assert(Shared.canAct(superadmin, worldProp, "move") == true, "superadmins can move world props")
+assert(Shared.canAct(stranger, worldspawn, "tool") == true, "tools can still target worldspawn")
+assert(Shared.canAct(stranger, worldspawn, "move") == true, "worldspawn is not a protected world prop")
 
 assert(Shared.canAct(stranger, sent, "use") == true, "entities stay usable by default")
 assert(Shared.canAct(stranger, chair, "use") == true, "sitting on chairs is not blocked")

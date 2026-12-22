@@ -183,7 +183,10 @@ Safety.Start(function()
 end)
 
 Safety.Stop(function()
-    for ent in pairs(Shared.heldProps) do
+    for ent, held in pairs(Shared.heldProps) do
+        if IsValid(ent) and held and held.group ~= nil and ent.SetCollisionGroup then
+            ent:SetCollisionGroup(held.group)
+        end
         Shared.heldProps[ent] = nil
     end
     for ent in pairs(Shared.recentDrops) do
