@@ -2,6 +2,8 @@
 
 Reglas para cualquier cambio de código en este proyecto. Se aplican a todo el gamemode, sin excepciones por carpeta.
 
+**Lectura obligatoria antes de tocar código:** §8.1. Si un `if`, un `and`, un `or`, un `type(...)` o un `== true` no está permitido ahí, no se escribe. No alcanza con “haber leído” esta regla: hay que aplicarla en cada archivo nuevo o editado y volver a revisar el diff antes del PR.
+
 ## 1. Core manda
 
 - Todo pasa por `LifeRP.Core`. Está prohibido inventar registros, buses o APIs paralelas por módulo (nada de `Modules.Define` propio, nada de singletons locales que hagan de registry).
@@ -79,28 +81,173 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - En respuestas al jugador o en GitHub: ir al grano. **Prohibido** relleno como «tienes razón», repetir el pedido o alargar la disculpa. Decir solo qué cambió.
 - Sin prefijos numéricos en nombres de archivo, sin listas de forwards, sin archivos `context`/`api`, sin variables/funciones globales sueltas, sin imports no usados, sin código muerto comentado.
 - Funciones chicas y de un solo propósito; retornos tempranos en errores; anidación mínima.
+- Checks innecesarios: ver §8.1. No se inventan `if` de existencia, fallbacks de schema ni `== true` de costumbre.
 - Un cambio = una categoría como máximo por paso (migración categoría por categoría). No mezclar refactor de estructura con cambios de comportamiento en el mismo paso salvo que el comportamiento sea el objeto del cambio.
 - Los módulos antiguos de un solo archivo (`LifeRP.Core.Module(id, spec)`) siguen funcionando vía traducción interna de Core; al migrar una categoría se reemplaza ese estilo por handles en todos sus archivos, sin dejar estilos mezclados dentro de la misma categoría.
 
 ## 8.1 Contratos internos: fallar ruidoso, no en silencio
 
-Este es nuestro proyecto. Las APIs, servicios y tipos internos de LifeRP ya están garantizados por el propio código. **Prohibido** revalidarlos como si fueran desconocidos. Esta sección aplica a **todo** cambio, en **todo** PR. Que una comprobación “no haga daño” no la autoriza.
+Este es nuestro proyecto. Las APIs, servicios, config y tipos internos de LifeRP ya están garantizados por el propio código. **Prohibido** revalidarlos como si fueran desconocidos.
 
-- No comprobar si un módulo, servicio o fachada interna existe ni si tiene un método que este repositorio ya declara (`if Core.Service("Players")`, `if players and players.GetCharacter`, `if LifeRP.Admin and LifeRP.Admin.Audit`, `if type(fn) == "function"` sobre funciones internas).
-- No revalidar tipo o identidad de un valor que una función propia ya garantiza (`IsValid` / `IsPlayer` sobre un jugador devuelto por `GetPlayerByCharacterId`, comprobar que un usuario es usuario cuando la función ya devuelve usuarios).
-- No comprobar si un método de GMod existe en una entidad o jugador (`ent.GetClass`, `ply.GetUserGroup`, `ply.IsSuperAdmin`, `ent.SetNWEntity`, `ent.GetPhysicsObject`, `damageInfo.GetInflictor`). Llamar el método. Si el objeto desapareció, `IsValid` basta.
-- No envolver `Config.Get` ni flags del schema con fallbacks (`or true`, `or {}`, `== nil then default`) que oculten claves que la configuración ya garantiza.
-- No tragar un fallo interno con un guard que retorna en silencio (`module_unavailable`, `return` vacío, `pcall` que oculta que faltaba el contrato). Si el contrato interno se rompe, el error debe verse.
-- Preferir siempre un fallo ruidoso a un fallo silencioso.
+Esta sección aplica a **todo** archivo nuevo, **todo** archivo editado y **todo** PR. Da igual si el issue no lo menciona, si un bot de review lo pide, si “es más seguro” o si “no hace daño”. Si no está en la lista de bordes reales de abajo, el check **no se escribe**.
 
-**`== true`:** se permite solo cuando hay que distinguir `true` de otro valor (`nil`, `false` u otro truthy), por ejemplo un campo opcional de addon que puede no estar puesto. **Prohibido** usarlo por costumbre en cada booleano, flag de config, campo interno o retorno propio. Si el valor ya es booleano, se lee directo: `if enabled then`, `return Config.Get("x")`, `if flags.move then`. Que `== true` esté permitido no significa usarlo en todos lados.
+### 8.1.1 Procedimiento obligatorio antes de cada `if`
 
-Sí hay que validar bordes reales: entrada de red o del cliente, argumentos de comandos de chat, payloads de addons en la API pública de extensiones, y entidades/jugadores de GMod que pueden desaparecer o no ser del tipo esperado en runtime. CAMI u otras dependencias externas opcionales también se comprueban porque no forman parte de este repositorio.
+Antes de escribir cualquier comprobación, responder en este orden:
+
+1. ¿El valor lo garantiza este repositorio (Core, Service, Shared, Config schema, fachada, función propia)? → **No se revalida.** Se usa directo.
+2. ¿Es un método de GMod en una entidad, jugador, physobj o `CTakeDamageInfo`? → **Se llama el método.** No se pregunta si el método existe.
+3. ¿Es CAMI u otra dependencia externa opcional? → **Sí se comprueba** que exista.
+4. ¿Es input de red, chat, addon o un objeto de GMod que puede haber desaparecido o no ser del tipo esperado? → **Sí se valida el borde.**
+5. Si no entra en 3 ni en 4 → **el check está prohibido.**
+
+Si el contrato interno se rompe, el error tiene que verse. Un `return` silencioso, un `or {}` o un fallback que tape el fallo es un bug, no una defensa.
+
+### 8.1.2 Prohibido: checks de existencia de APIs internas
+
+No preguntar si existe un módulo, servicio, fachada o método que este repo ya declara.
+
+```lua
+-- PROHIBIDO
+if Core.Service("Players") then ... end
+if players and players.GetCharacter then ... end
+if LifeRP.Admin and LifeRP.Admin.Audit then ... end
+if type(fn) == "function" then fn() end          -- fn interna
+if Shared.GetOwner then record = Shared.GetOwner(ent) end
+
+-- OBLIGATORIO
+local players = Core.Service("Players")
+local character = players.GetCharacter(ply)
+LifeRP.Admin.Audit(actor, action, target, data)
+local record = Shared.GetOwner(ent)
+```
+
+### 8.1.3 Prohibido: revalidar lo que una función propia ya garantiza
+
+```lua
+-- PROHIBIDO
+local ply = players.GetPlayerByCharacterId(id)
+if not IsValid(ply) or not ply:IsPlayer() then return end  -- esa función ya devuelve un jugador
+if type(record) == "table" and record.steamid then ... end -- GetOwner ya devuelve el record o nil
+
+-- OBLIGATORIO
+local ply = players.GetPlayerByCharacterId(id)
+local record = Shared.GetOwner(ent)
+if not record then return NULL end
+```
+
+`IsValid` solo se usa cuando el objeto viene de GMod y puede haber desaparecido **en ese momento**. No se usa para “confirmar” un valor interno.
+
+### 8.1.4 Prohibido: preguntar si un método de GMod existe
+
+En una entidad, jugador, physobj o damage info de GMod los métodos existen. No se escribe `ent.GetClass`, `ply.GetUserGroup`, `ent.SetNWEntity`, `ent.GetPhysicsObject`, `phys.Sleep`, `phys.GetVelocity`, `damageInfo.GetInflictor`.
+
+```lua
+-- PROHIBIDO
+if ent.GetClass then class = ent:GetClass() end
+if ply.GetUserGroup then group = ply:GetUserGroup() end
+if ply.IsSuperAdmin and ply:IsSuperAdmin() then ... end
+if ent.SetNWEntity then ent:SetNWEntity("owning_ent", ply) end
+if not ent.GetPhysicsObject then return nil end
+if damageInfo.GetInflictor then inflictor = damageInfo:GetInflictor() end
+if phys.Sleep then phys:Sleep() end
+
+-- OBLIGATORIO
+local class = ent:GetClass()
+local group = ply:GetUserGroup()
+if ply:IsSuperAdmin() then ... end
+ent:SetNWEntity("owning_ent", ply)
+local phys = ent:GetPhysicsObject()
+local inflictor = damageInfo:GetInflictor()
+phys:Sleep()
+```
+
+Si la entidad o el jugador pudieron desaparecer: `if not IsValid(ent) then return end` y después se llama el método. `IsValid` no se combina con `ent.Method`.
+
+Campos que un **addon de terceros** puede o no poner (`ent.LVS`, `ent.IsSimfphyscar`, `ent.LifeRPAllowUse`) sí se pueden leer. Eso no autoriza a preguntar por métodos de GMod.
+
+### 8.1.5 Prohibido: fallbacks sobre config que el schema ya garantiza
+
+Si la clave existe en `schema/entries.lua` y `schema/defaults.lua`, `Config.Get` ya devuelve el valor. No se tapa con defaults locales.
+
+```lua
+-- PROHIBIDO
+local enabled = LifeRP.Config.Get("protection.enabled") == true
+local tools = LifeRP.Config.Get("protection.allowed_tools") or {}
+local limit = tonumber(LifeRP.Config.Get("protection.max_props")) or 40
+if value == nil then return fallback end
+
+-- OBLIGATORIO
+local enabled = LifeRP.Config.Get("protection.enabled")
+local tools = LifeRP.Config.Get("protection.allowed_tools")
+local limit = LifeRP.Config.Get("protection.max_props")
+```
+
+Un fallback solo vale si el schema **no** garantiza la clave.
+
+### 8.1.6 `== true`: permitido, no default
+
+`== true` **solo** cuando hay que distinguir `true` de otro valor (`nil`, `false` u otro truthy). Ejemplo válido: un campo opcional de addon que puede no estar puesto:
+
+```lua
+-- PERMITIDO: nil significa “no opinó”; false significa “cerrado”
+if ent.LifeRPAllowUse == true then return false end
+if ent.LifeRPAllowUse == false then return true end
+```
+
+**Prohibido** usarlo por costumbre:
+
+```lua
+-- PROHIBIDO
+if enabled == true then ... end
+if flags.move == true then ... end
+if LifeRP.Config.Get("protection.freeze_on_drop") == true then ... end
+if A.Can(ply, privilege) == true then ... end
+return value == true
+
+-- OBLIGATORIO
+if enabled then ... end
+if flags.move then ... end
+if LifeRP.Config.Get("protection.freeze_on_drop") then ... end
+if A.Can(ply, privilege) then ... end
+return value
+```
+
+Que `== true` esté permitido **no** significa usarlo en todos lados. El default es no usarlo. Cada `== true` del diff tiene que poder justificarse con “si no, `nil` y `true` se confunden”. Si no hay esa duda, se borra.
+
+### 8.1.7 Bordes reales: lo único que sí se valida
+
+Solo estos casos autorizan un check:
+
+| Borde | Qué se valida | Ejemplo |
+|---|---|---|
+| Red / cliente | forma, rango, tipos del payload | action del cliente |
+| Chat | argumentos del comando | nombre de jugador, flag `move`/`tools` |
+| Addon en API pública | payload de `LifeRP.Extensions` | extensión de terceros |
+| GMod runtime | el objeto puede haber desaparecido | `IsValid(ent)`, `IsValid(ply)` |
+| GMod runtime | el objeto puede no ser del tipo esperado | `ent:IsPlayer()` sobre un target de daño |
+| Externo opcional | CAMI / ULX / ULib pueden no estar | `type(CAMI) == "table"` |
+
+Todo lo demás es interno y se usa directo.
+
+### 8.1.8 Checklist obligatoria antes de commit y antes de PR
+
+Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si alguna respuesta es sí, se corrige antes de commit / PR:
+
+1. ¿Hay `X and X.method` o `if obj.Method then` sobre Core, Service, Shared, Config o GMod?
+2. ¿Hay `type(...)` sobre un valor interno ya garantizado?
+3. ¿Hay `IsValid` / `IsPlayer` sobre un jugador o entidad que una función propia ya devolvió como válida?
+4. ¿Hay `or {}`, `or true`, `or 40`, `== nil then default` sobre una clave del schema?
+5. ¿Hay `== true` que no distinga `true` de `nil`/`false`?
+6. ¿Hay `pcall` o `return` vacío que oculte un fallo interno?
+7. ¿Se añadió un check solo porque “es más seguro” o porque un bot lo sugirió, sin ser un borde de §8.1.7?
+
+Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
 
 ## 9. Verificación
 
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
-- Antes de dar el cambio por terminado, revisar el diff contra §8.1. Si aparece un check de existencia, un fallback de config garantizada o un `== true` de costumbre, se quita. No se abre ni se actualiza el PR con esos checks.
+- Antes de commit, antes de abrir el PR y antes de cada update del PR: pasar la checklist de §8.1.8 sobre el diff completo. Un test verde no autoriza checks prohibidos.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
 
@@ -110,7 +257,7 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 
 **Dos fases, siempre.** Ningún agente implementa al primer disparo:
 1. **Preguntas (triage)**: el agente lee el issue, el hilo y `AGENTS.md`, y responde corto y simple: una línea de resumen y máximo 5 preguntas claras (sin tecnicismos; categoría y criterios los deriva el agente internamente). No toca código, no abre PR. Quien abrió el issue responde en el hilo, con «no sé» si no sabe.
-2. **Implementar**: solo con el visto bueno explícito de la fase 2 (abajo), tras responder las preguntas. Sin ese gesto, el agente no implementa aunque se lo pida el cuerpo del issue.
+2. **Implementar**: solo con el visto bueno explícito de la fase 2 (abajo), tras responder las preguntas. Sin ese gesto, el agente no implementa aunque se lo pida el cuerpo del issue. En implementación también se aplica §8.1 al pie de la letra: checklist §8.1.8 antes de commit y antes de PR.
 
 **Issues de terceros:** si quien abre el issue no es OWNER/MEMBER/COLLABORATOR, ningún agente se dispara solo ni al abrirse ni al comentar — sus comentarios tampoco disparan nada. Un dueño/colaborador debe entrar al issue y despachar la fase 1 (label o comentario de triage); desde ahí, las respuestas del autor en el hilo cuentan como contexto, pero el visto bueno de fase 2 también lo da un dueño/colaborador.
 
@@ -122,7 +269,7 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 
 - Por qué Codex/Grok sin workflow: `openai/codex-action` solo autentica con API key u OIDC, y meter la sesión de suscripción (`auth.json`) en Actions está **prohibido por la doc oficial de OpenAI en repos públicos** — este repo es público. La CLI de Grok en CI pide API key según su doc oficial. Con suscripción, ambos corren en su nube; en el repo solo quedan este contrato, la plantilla y los labels. Codex: conectar el repo en los ajustes de Codex de ChatGPT (app *ChatGPT Codex Connector*, solo este repo) y crear un Environment con setup `pip install lupa`. Grok: automations en Agents Window → Automations, repo este, herramienta de creación de PR activada solo en la de implementación.
 - Prompts de Grok — triage (`agent:grok`): «Lee el issue completo, el hilo y `AGENTS.md`. NO implementes ni abras PRs, y NO uses Web Search/Web Fetch. Responde corto (máximo 150 palabras): una línea «Entendí: …», máximo 5 preguntas simples sin tecnicismos (con opción por defecto entre paréntesis cuando aplique; si no saben, que respondan «no sé»), y una línea de cierre avisando que falta el visto bueno (`ai-approved`). Sin secciones extra ni plan detallado.»
-- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Cumple §8.1: nada de checks de existencia, fallbacks de config garantizada ni `== true` de costumbre. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
+- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Aplica §8.1 al pie de la letra y pasa la checklist §8.1.8 sobre el diff antes de commit y antes de PR. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
 - Labels: crearlos una vez con `powershell -ExecutionPolicy Bypass -File tools/sync-agent-labels.ps1` (requiere `gh` autenticado); GitHub no los crea desde el repo.
 - Único secret, en Settings → Secrets → Actions: `OPENCODE_API_KEY` (OpenCode Console, opencode.ai/console; modelo `opencode-go/muse-ember-1.1`, proveedor `opencode-go`; la key tipo Go no trae el modelo Zen `opencode/muse-ember-1.1` («Model unavailable»). Codex y Grok van por suscripción en su nube: ninguna otra key vive en este repo. Cambiar modelo y secret juntos si se cambia de proveedor.
 - Un PR creado con `GITHUB_TOKEN` no dispara otros workflows: `ci.yml` no corre solo sobre esos PRs; ejecutar los checks a mano o cambiar el publish a un PAT si se quiere CI automático en PRs de agente.
