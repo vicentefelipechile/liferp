@@ -22,17 +22,16 @@ local JAR_MODEL = "models/props_lab/jar01a.mdl"
 local JAR_HEALTH = 100
 local USE_RANGE = 150
 local MAX_HISTORY = 100
-local SAVE_INTERVAL = 20
 local PLACE_DISTANCE = 48
 local PLACE_HEIGHT = 16
+local STORED_JARS_PREFIX = "donation_jars:"
+
+-- Session-only: a donation jar is a disposable world prop, not durable server state.
+local liveJars = {}
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
-
-local function jarsMetaKey(map)
-    return "donation_jars:" .. tostring(map)
-end
 
 local function jarDisplayName()
     for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
@@ -43,16 +42,9 @@ local function jarDisplayName()
     return JAR_CLASS
 end
 
-local function loadJars(map)
-    local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(jarsMetaKey(map)))
-    local jars = row and Shared.Storage.JsonDecode(row.value, {}) or {}
-    if type(jars) ~= "table" then jars = {} end
-    return jars
-end
-
-local function saveJars(map, jars)
-    Shared.Storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
-        .. Shared.Storage.Escape(jarsMetaKey(map)) .. ", " .. Shared.Storage.Escape(Shared.Storage.JsonEncode(jars)) .. ")")
+local function forgetStoredJars()
+    -- Drop leftover rows from the old persistence so a restart cannot revive disposable jars.
+    Shared.Storage.Query("DELETE FROM liferp_meta WHERE key LIKE " .. Shared.Storage.Escape(STORED_JARS_PREFIX .. "%"))
 end
 
 local function jarRange()
@@ -66,7 +58,7 @@ local function findJarEntity(jarId)
     return nil
 end
 
-local function persistEntity(jar, ent)
+local function rememberEntity(jar, ent)
     if not jar or not IsValid(ent) then return jar end
     local pos = ent:GetPos()
     jar.x, jar.y, jar.z = pos.x, pos.y, pos.z
@@ -100,48 +92,32 @@ local function spawnJarEntity(jar)
     return ent
 end
 
-local function refreshJarEntities()
+local function forgetJar(jarId)
+    if type(jarId) ~= "string" or jarId == "" then return end
+    liveJars[jarId] = nil
+end
+
+local function removeJarEntities()
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
         if IsValid(ent) then ent:Remove() end
     end
-    local map = game.GetMap()
-    for _, jar in pairs(loadJars(map)) do
-        if type(jar) == "table" and type(jar.id) == "string" then
-            spawnJarEntity(jar)
-        end
-    end
-end
-
-local function saveLivePositions()
-    local map = game.GetMap()
-    local jars = loadJars(map)
-    local dirty = false
-    for id, jar in pairs(jars) do
-        local ent = findJarEntity(id)
-        if IsValid(ent) and type(jar) == "table" then
-            persistEntity(jar, ent)
-            dirty = true
-        end
-    end
-    if dirty then saveJars(map, jars) end
 end
 
 local function jarById(jarId)
     if type(jarId) ~= "string" or jarId == "" then return nil end
-    return loadJars(game.GetMap())[jarId]
+    return liveJars[jarId]
 end
 
 local function nearestJar(ply)
     if not IsValid(ply) then return nil, nil end
     local origin = ply:GetPos()
     local best, bestJar, bestDist = nil, nil, jarRange()
-    local jars = loadJars(game.GetMap())
     for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
         if IsValid(ent) and ent.LifeRPDonationJarId then
             local dist = origin:Distance(ent:GetPos())
             if dist <= bestDist then
                 best, bestDist = ent, dist
-                bestJar = jars[ent.LifeRPDonationJarId]
+                bestJar = liveJars[ent.LifeRPDonationJarId]
             end
         end
     end
@@ -205,7 +181,7 @@ end
 local function countOwned(characterId, item)
     local className = type(item) == "table" and item.place_class or JAR_CLASS
     local total = 0
-    for _, jar in pairs(loadJars(game.GetMap())) do
+    for _, jar in pairs(liveJars) do
         if type(jar) == "table" and jar.characterId == characterId then
             if not className or className == "" or className == JAR_CLASS then
                 total = total + 1
@@ -261,10 +237,9 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
         health = JAR_HEALTH,
         donations = {},
     }
-    local map = game.GetMap()
     local newBalance
     local result
-    -- Keep the debit, jar record and idempotent request in one commit so a crash cannot charge twice.
+    -- Keep the debit and idempotent request in one commit so a crash cannot charge twice.
     Shared.Storage.Transaction(function()
         local balance = Shared.balanceOf(characterId)
         if balance == nil then Shared.throw("account_not_found", "Your character has no account.") end
@@ -272,9 +247,6 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
         Shared.setBalance(characterId, balance - price)
         Shared.ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
         newBalance = balance - price
-        local jars = loadJars(map)
-        jars[jar.id] = jar
-        saveJars(map, jars)
         result = {
             offerId = offer.id,
             itemId = item.id,
@@ -288,12 +260,11 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
         Shared.storeRequest(requestId, "economy.purchase", actor, characterId, result)
     end)
 
+    liveJars[jar.id] = jar
     local ent = spawnJarEntity(jar)
     if not IsValid(ent) then
+        liveJars[jar.id] = nil
         Shared.Storage.Transaction(function()
-            local jars = loadJars(map)
-            jars[jar.id] = nil
-            saveJars(map, jars)
             local balance = Shared.balanceOf(characterId) or 0
             Shared.setBalance(characterId, balance + price)
             Shared.ledger(actor, "system:commerce", characterId, price, "Refund:" .. offer.id, Shared.Storage.GenerateId("refund"))
@@ -361,13 +332,10 @@ local function donate(actor, jarId, amount, requestId)
             Shared.storeRequest(requestId, "economy.donationJarDonate", actor, donorId, receipt)
         end)
 
-        local map = game.GetMap()
-        local jars = loadJars(map)
-        local live = jars[jar.id]
+        local live = liveJars[jar.id]
         if live then
-            persistEntity(live, ent)
+            rememberEntity(live, ent)
             appendDonation(live, donorName, amount)
-            saveJars(map, jars)
         end
 
         Shared.notifyCharacter(donorId)
@@ -400,11 +368,8 @@ local function clearHistory(actor, jarId, requestId)
         if jar.characterId ~= characterId then
             Shared.throw("not_owner", "Only the owner can clear this history.")
         end
-        local map = game.GetMap()
-        local jars = loadJars(map)
-        if jars[jar.id] then
-            jars[jar.id].donations = {}
-            saveJars(map, jars)
+        if liveJars[jar.id] then
+            liveJars[jar.id].donations = {}
         end
         Shared.storeRequest(requestId, "economy.donationJarClear", actor, characterId, { jarId = jar.id, cleared = true })
         return U.Ok({ jarId = jar.id, cleared = true })
@@ -436,22 +401,16 @@ local function applyDamage(ent, damageInfo)
     ent._liferpJarDamageAt = CurTime()
     ent.LifeRPDonationJarHealth = (tonumber(ent.LifeRPDonationJarHealth) or JAR_HEALTH) - amount
     if IsValid(ent) then ent:SetHealth(math.max(0, ent.LifeRPDonationJarHealth)) end
-    local map = game.GetMap()
-    local jars = loadJars(map)
-    local jar = jars[ent.LifeRPDonationJarId]
+    local jar = liveJars[ent.LifeRPDonationJarId]
     if jar then
-        persistEntity(jar, ent)
-        jars[jar.id] = jar
+        rememberEntity(jar, ent)
     end
     if (tonumber(ent.LifeRPDonationJarHealth) or 0) <= 0 then
         if jar then
-            jars[jar.id] = nil
+            forgetJar(jar.id)
         end
-        saveJars(map, jars)
         ent:Remove()
-        return
     end
-    saveJars(map, jars)
 end
 
 local function ensureSpawned(jarId)
@@ -475,6 +434,8 @@ DonationJar.Api("DonationJarDonate", donate)
 DonationJar.Api("DonationJarClear", clearHistory)
 
 DonationJar.Start(function()
+    forgetStoredJars()
+
     DonationJar.Action("economy.donationJarState", function(ply, data)
         return jarState(ply, data and data.jarId)
     end, { rate = { max = 8, window = 10 } })
@@ -510,19 +471,15 @@ DonationJar.Start(function()
 
     DonationJar.Hook("PhysgunDrop", function(_, ent)
         if not IsValid(ent) or not ent.LifeRPDonationJarId then return end
-        saveLivePositions()
+        local jar = liveJars[ent.LifeRPDonationJarId]
+        if jar then rememberEntity(jar, ent) end
     end)
 
-    DonationJar.Hook("InitPostEntity", function()
-        DonationJar.TimerSimple(1, refreshJarEntities)
+    DonationJar.Hook("EntityRemoved", function(ent)
+        -- The entity is already gone; only drop the session record.
+        if not ent then return end
+        forgetJar(ent.LifeRPDonationJarId)
     end)
-
-    DonationJar.Hook("PostCleanupMap", function()
-        DonationJar.TimerSimple(1, refreshJarEntities)
-    end)
-
-    DonationJar.Timer(SAVE_INTERVAL, 0, saveLivePositions)
-    DonationJar.TimerSimple(1, refreshJarEntities)
 
     local configService = Core.Service("Config")
     configService.OnChange("economy.donation_jar", function()
@@ -538,8 +495,5 @@ DonationJar.Start(function()
 end)
 
 DonationJar.Stop(function()
-    saveLivePositions()
-    for _, ent in ipairs(ents.FindByClass(JAR_CLASS)) do
-        if IsValid(ent) then ent:Remove() end
-    end
+    removeJarEntities()
 end)

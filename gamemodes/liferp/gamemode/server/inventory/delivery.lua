@@ -132,6 +132,10 @@ end
 local function deliverPurchase(characterId, definitionId, quantity)
     local def = Shared.definition(definitionId)
     if not def or def.enabled == false then Shared.throw("item_unavailable", "That item is not available.") end
+    -- Weapons arrive as a world supply crate so the buyer takes each weapon from it.
+    if Shared.isWeaponBatch(def) then
+        return { Shared.SpawnWeaponShipment(characterId, def, quantity) }
+    end
     local ids = deliverItemTx(characterId, def, quantity)
     return ids
 end
@@ -160,6 +164,12 @@ end
 local function canDeliver(characterId, definitionId, quantity)
     local def = Shared.definition(definitionId)
     if not def or def.enabled == false then return false, "item_unavailable" end
+    if Shared.isWeaponBatch(def) then
+        if Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
+            return false, "world_limit"
+        end
+        return true
+    end
     if not Shared.bagContainer(characterId) then return false, "no_bag" end
     local resultOk, probeError = pcall(function()
         Shared.Storage.Transaction(function()

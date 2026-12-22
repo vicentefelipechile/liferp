@@ -139,7 +139,7 @@ local function stackItems(actor, itemId, requestId)
             Shared.throw("item_unavailable", "The item is not in a carried container.")
         end
         local def = Shared.definition(item.definitionId)
-        if not def or not def.stackable then Shared.throw("not_stackable", "That item cannot be stacked.") end
+        if not Shared.isStackable(def) then Shared.throw("not_stackable", "That item cannot be stacked.") end
 
         local max = Shared.maxStack(def)
         local remaining = item.quantity

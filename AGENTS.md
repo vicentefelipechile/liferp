@@ -58,6 +58,10 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - **El servidor es autoridad** de dinero, inventario, permisos, posiciones y estado. El cliente nunca decide; su input se valida forma, rango, distancia, propiedad y privilegio.
 - Dinero: todo movimiento pasa por ledger con `requestId` idempotente; operaciones mutantes multi-paso dentro de `Storage.Transaction`; auditoría admin en acciones sensibles.
 - Persistencia solo vía Storage (`liferp_meta`/tablas `liferp_*`); nada de estado importante solo en memoria que deba sobrevivir reinicio.
+- **Criterio de persistencia:** se guarda solo lo que el servidor debe recuperar tras un reinicio o un cambio de sesión.
+  - **Sí persisten:** identidad y datos del personaje (dinero, banco, inventario, trabajo, permisos), ledger, configuración, propiedades y su almacén, y entidades o puntos duraderos del mundo puestos para el servidor (terminales de banco, compradores, nodos de recolección, estaciones de crafteo, puertas, dimensiones y similares).
+  - **No persisten:** ítems y entidades desechables o de un solo uso, props de sesión y objetos temporales del mundo. La jarra de donaciones se coloca, se usa y desaparece al reiniciar, al limpiar el mapa o al destruirla; el dinero donado sí queda en la cartera porque es saldo del personaje.
+  - Si un objeto se puede tirar, romper o gastar y no representa un bien del jugador ni un punto fijo del servidor, no se escribe en Storage ni se vuelve a crear al arrancar.
 - UI: **ninguna característica de juego nueva en F4**. F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Todo lo demás se abre desde entidades/objetos del mundo (terminales, estaciones, puntos) con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica.
 - **Categorías de juego (estructura del modo):** ver §11.
 
@@ -122,6 +126,9 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 Esto no es un detalle de UI. Es la forma en que LifeRP agrupa el contenido.
 
 - En Garry's Mod lo que el jugador **empuña** es un **Weapon**. Lo que **no es arma** es un **Entity**. En las categorías no existe el tipo de membresía `Item`.
+- **Arma (Weapon):** el arma que el jugador lleva en las manos y puede usar para disparar o golpear. No se apila en el inventario.
+- **Lote de armas:** las armas como ítems que se pueden soltar, acumular con otros lotes de la misma arma y guardar en el inventario. Lo que se guarda y se apila es el lote, no el arma equipada. Si un jugador pulsa E sobre un lote en el suelo, recibe un arma y su munición; si ya tiene esa arma, recibe solo la munición.
+- Las armas de la tienda se entregan en una **caja de suministros** pequeña, con el modelo del arma flotando encima. Desde la caja se pueden ir sacando armas. Si la caja se rompe, desaparece y las armas que quedaban caen al suelo como un lote.
 - El catálogo interno `items` sigue existiendo para inventario y ofertas. Al meter una entrada en una categoría se clasifica sola: si tiene `weapon_class`, es weapon; si no, es entity.
 - Una categoría puede contener jobs, weapons y entities a la vez. En un panel **nunca** se mezclan: Jobs solo lista jobs; la tienda solo lista weapons y entities a la venta; un arma no aparece en la lista de jobs; un job no aparece en la lista de entities.
 - El mismo weapon o entity puede estar en varias categorías. Cada categoría aplica su color, criterios y precio.
