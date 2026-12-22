@@ -103,7 +103,7 @@ local function buildStation(scroll)
             savePrices:SetSize(120, 32)
             y = y + 44
 
-            local shopHint = UI.Label(content, "Buy radios from the F4 shop, then place them with /placeradio.",
+            local shopHint = UI.Label(content, "Buy radios from the F4 shop, then use them from your inventory.",
                 "DermaDefault", UI.Theme.muted)
             shopHint:SetPos(8, y)
             shopHint:SetSize(width - 16, 22)
@@ -141,7 +141,7 @@ local function buildStation(scroll)
             start:SetSize(140, 32)
             y = y + 44
         else
-            local shopHint = UI.Label(content, "Buy a radio from the F4 shop, then place it with /placeradio.",
+            local shopHint = UI.Label(content, "Buy a radio from the F4 shop, then use it from your inventory.",
                 "DermaDefault", UI.Theme.muted)
             shopHint:SetPos(8, y)
             shopHint:SetSize(width - 16, 22)

@@ -291,7 +291,7 @@ local defaults = {
             model = "models/props_lab/citizenradio.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",
-            usable = "none", use_health = 0, sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
+            usable = "place", use_health = 0, sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
         },
     },
     offers = {
@@ -507,6 +507,7 @@ local function migrateRadioHost(payload)
             if type(item) == "table" and item.id == "portable_radio" then
                 item.purchasable = true
                 item.sellable = true
+                item.usable = "place"
                 item.sell_price = item.sell_price and item.sell_price > 0 and item.sell_price or 35
             end
         end

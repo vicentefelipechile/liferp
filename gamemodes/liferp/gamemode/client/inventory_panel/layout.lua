@@ -113,7 +113,7 @@ local function buildInspector(content, x, y, width)
         local inCarried = chosen.location == "grid"
             and Shared.containerById(Shared.Inv.snapshot, chosen.containerId) ~= nil
         local bx, by = 12, 168
-        if inCarried and chosen.usable == "heal" then
+        if inCarried and (chosen.usable == "heal" or chosen.usable == "place") then
             local use = UI.Button(panel, "Use", function()
                 Core.Request("inventory.use", { itemId = itemId, requestId = UI.RequestId() }, function(result)
                     Shared.afterOperation(result, "Item used.")

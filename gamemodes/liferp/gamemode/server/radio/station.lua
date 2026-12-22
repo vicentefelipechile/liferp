@@ -155,19 +155,20 @@ local function toggleMic(actor, requestId)
     end)
 end
 
-local function placeOwnedRadio(actor, requestId)
+local function placeFromInventory(actor, item, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return U.Try(function()
-        local existing = Shared.requestResult(requestId, "radio.placeOwned")
+        local existing = Shared.requestResult(requestId, "inventory.use")
         if existing then return existing end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         local character = Shared.characterOf(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if character.arrested then Shared.throw("arrested", "You cannot place a radio while arrested.") end
         local inventory = Core.Service("Inventory")
-        if inventory.CountItem(character.id, Shared.RADIO_ITEM) < 1 then
-            Shared.throw("no_radio", "You do not have a portable radio.")
+        local def = item and inventory.GetDefinition(item.definitionId)
+        if not def or def.usable ~= "place" then
+            Shared.throw("not_usable", "That item cannot be used.")
         end
         local world = Shared.loadWorld()
         if countMap(world.radios) >= Shared.MAX_RADIOS then
@@ -175,15 +176,17 @@ local function placeOwnedRadio(actor, requestId)
         end
         local record = Shared.newRecord(Shared.RADIO_CLASS, actor, character)
         Shared.Storage.Transaction(function()
-            inventory.ConsumeItem(character.id, Shared.RADIO_ITEM, 1)
+            inventory.TakeFromBag(character.id, item.id, 1)
             world.radios[record.id] = record
             Shared.saveWorld(game.GetMap(), world)
-            Shared.storeRequest(requestId, "radio.placeOwned", actor, character.id, { radioId = record.id })
+            Shared.storeRequest(requestId, "inventory.use", actor, character.id, {
+                itemId = item.id, radioId = record.id, definitionId = item.definitionId,
+            })
         end)
         Shared.spawnRecord(record, actor)
         inventory.NotifyCharacter(character.id)
         Core.Notify(actor, "Radio placed.", "success")
-        return U.Ok({ radioId = record.id })
+        return U.Ok({ itemId = item.id, radioId = record.id })
     end)
 end
 
@@ -261,6 +264,7 @@ Station.Service.OpenStation = openStation
 Station.Service.OpenRadio = openRadio
 Station.Service.EnsureStation = ensureStation
 Station.Service.EnsureCamera = ensureCamera
+Station.Service.PlaceFromInventory = placeFromInventory
 
 -- =========================================================================================================
 -- Registration
@@ -282,10 +286,6 @@ Station.Start(function()
     Station.Action("radio.toggleMic", function(ply, data)
         return toggleMic(ply, data and data.requestId)
     end, { rate = { max = 6, window = 10 } })
-
-    Station.Action("radio.placeOwned", function(ply, data)
-        return placeOwnedRadio(ply, data and data.requestId)
-    end, { rate = { max = 4, window = 10 } })
 
     Station.Action("radio.radioState", function(ply, data)
         return radioSnapshot(ply, data and data.radioId)
@@ -337,11 +337,6 @@ Station.Start(function()
             return
         end
         openStation(ply, Shared.nearestOf(ply, Shared.STATION_CLASS))
-    end)
-
-    Station.Command("placeradio", "Place a portable radio from your bag.", function(ply)
-        local result = placeOwnedRadio(ply, "cmd_place_" .. tostring(ply:SteamID64()) .. "_" .. tostring(math.floor(CurTime())))
-        if not result.ok then Core.Notify(ply, result.error.message, "error") end
     end)
 
     Station.Command("radiomic", "Turn the radio microphone on or off.", function(ply)
