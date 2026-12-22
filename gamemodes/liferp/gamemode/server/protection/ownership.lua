@@ -503,6 +503,7 @@ Shared.shouldBlockTool = shouldBlockTool
 Shared.CanInteract = canInteract
 Shared.CanUse = canUse
 Shared.GetOwner = getOwner
+-- Alias only: forwards to Shared.kindOf on the category root. KindOf and kindOf are different keys.
 Shared.KindOf = function(ent) return Shared.kindOf(ent) end
 Shared.Cleanup = cleanup
 Shared.SendState = sendState
@@ -527,6 +528,7 @@ Shared.UnshareObject = unshareObject
 Ownership.Api("CanInteract", canInteract)
 Ownership.Api("CanUse", canUse)
 Ownership.Api("GetOwner", getOwner)
+-- Public alias: forwards to Shared.kindOf. This wrapper does not call itself.
 Ownership.Api("KindOf", function(ent) return Shared.kindOf(ent) end)
 Ownership.Api("Cleanup", cleanup)
 Ownership.Api("SendState", sendState)
