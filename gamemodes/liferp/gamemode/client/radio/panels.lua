@@ -85,53 +85,37 @@ local function buildStation(scroll)
             live:SetSize(200, 32)
             y = y + 44
 
-            local radioPrice = UI.TextEntry(content)
-            radioPrice:SetPos(8, y)
-            radioPrice:SetSize(120, 32)
-            radioPrice:SetPlaceholderText("Radio price")
-            radioPrice:SetText(tostring(data.radioPrice or 0))
             local adFee = UI.TextEntry(content)
-            adFee:SetPos(136, y)
+            adFee:SetPos(8, y)
             adFee:SetSize(120, 32)
             adFee:SetPlaceholderText("Ad fee")
             adFee:SetText(tostring(data.adFee or 0))
-            local savePrices = UI.Button(content, "Save prices", function()
+            local savePrices = UI.Button(content, "Save ad fee", function()
                 Core.Request("radio.setPrices", {
-                    radioPrice = tonumber(radioPrice:GetValue()),
                     adFee = tonumber(adFee:GetValue()),
                     requestId = UI.RequestId(),
                 }, function(saved)
-                    if not saved.ok then return notifyFail(saved, "Could not save prices.") end
-                    UI.Notify("Prices saved.", "success")
+                    if not saved.ok then return notifyFail(saved, "Could not save the ad fee.") end
+                    UI.Notify("Ad fee saved.", "success")
                 end)
             end)
-            savePrices:SetPos(264, y)
+            savePrices:SetPos(136, y)
             savePrices:SetSize(120, 32)
             y = y + 44
 
-            local sellPlace = UI.Button(content, "Sell radio here", function()
-                Core.Request("radio.sellRadio", { placeNow = true, requestId = UI.RequestId() }, function(sold)
-                    if not sold.ok then return notifyFail(sold, "Could not sell the radio.") end
-                    UI.Notify("Radio placed for the buyer.", "success")
-                end)
-            end)
-            sellPlace:SetPos(8, y)
-            sellPlace:SetSize(160, 32)
-            local sellBag = UI.Button(content, "Sell radio to bag", function()
-                Core.Request("radio.sellRadio", { placeNow = false, requestId = UI.RequestId() }, function(sold)
-                    if not sold.ok then return notifyFail(sold, "Could not sell the radio.") end
-                    UI.Notify("Radio added to the bag.", "success")
-                end)
-            end)
-            sellBag:SetPos(176, y)
-            sellBag:SetSize(160, 32)
+            local shopHint = UI.Label(content, "Buy radios from the F4 shop, then place them with /placeradio.",
+                "DermaDefault", UI.Theme.muted)
+            shopHint:SetPos(8, y)
+            shopHint:SetSize(width - 16, 22)
+            y = y + 28
+
             local kiosk = UI.Button(content, "Place ad stand", function()
                 Core.Request("radio.placeKiosk", { requestId = UI.RequestId() }, function(placed)
                     if not placed.ok then return notifyFail(placed, "Could not place the ad stand.") end
                     UI.Notify("Ad stand placed.", "success")
                 end)
             end)
-            kiosk:SetPos(344, y)
+            kiosk:SetPos(8, y)
             kiosk:SetSize(160, 32)
             y = y + 48
 
@@ -157,15 +141,11 @@ local function buildStation(scroll)
             start:SetSize(140, 32)
             y = y + 44
         else
-            local buy = UI.Button(content, "Buy a radio (" .. UI.Money(data.radioPrice or 0) .. ")", function()
-                Core.Request("radio.sellRadio", { placeNow = false, requestId = UI.RequestId() }, function(sold)
-                    if not sold.ok then return notifyFail(sold, "Could not buy the radio.") end
-                    UI.Notify("Radio bought.", "success")
-                end)
-            end, "primary")
-            buy:SetPos(8, y)
-            buy:SetSize(220, 32)
-            y = y + 44
+            local shopHint = UI.Label(content, "Buy a radio from the F4 shop, then place it with /placeradio.",
+                "DermaDefault", UI.Theme.muted)
+            shopHint:SetPos(8, y)
+            shopHint:SetSize(width - 16, 22)
+            y = y + 28
         end
 
         local contest = data.contest

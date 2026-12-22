@@ -287,11 +287,11 @@ local defaults = {
         },
         {
             id = "portable_radio", name = "Portable Radio", category = "Gear",
-            description = "Place it in the world to hear the radio host. Sold by the radio host, not the shop.",
+            description = "Place it in the world to hear the radio host.",
             model = "models/props_lab/citizenradio.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",
-            usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = false, enabled = true, sort = 100,
+            usable = "none", use_health = 0, sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
         },
     },
     offers = {
@@ -302,6 +302,7 @@ local defaults = {
         { id = "offer_crowbar", item_id = "crowbar", price = 200, quantity = 1, enabled = true, sort = 50 },
         { id = "offer_backpack", item_id = "backpack", price = 1500, quantity = 1, enabled = true, sort = 60 },
         { id = "offer_donation_jar", item_id = "donation_jar", price = 50, quantity = 1, enabled = true, sort = 70 },
+        { id = "offer_portable_radio", item_id = "portable_radio", price = 75, quantity = 1, enabled = true, sort = 80 },
     },
     categories = {
         {
@@ -332,7 +333,7 @@ local defaults = {
         {
             id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "donation_jar" },
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "donation_jar", "portable_radio" },
         },
     },
     doors = { overrides = {} },
@@ -477,6 +478,7 @@ local function migrateRadioHost(payload)
     payload.items = type(payload.items) == "table" and payload.items or {}
     payload.categories = type(payload.categories) == "table" and payload.categories or {}
     payload.radio = type(payload.radio) == "table" and payload.radio or U.Copy(defaults.radio)
+    payload.offers = type(payload.offers) == "table" and payload.offers or {}
     local hasJob = false
     for _, job in ipairs(payload.jobs) do
         if type(job) == "table" and job.id == "radio_host" then hasJob = true break end
@@ -499,6 +501,36 @@ local function migrateRadioHost(payload)
                 payload.items[#payload.items + 1] = U.Copy(item)
                 break
             end
+        end
+    else
+        for _, item in ipairs(payload.items) do
+            if type(item) == "table" and item.id == "portable_radio" then
+                item.purchasable = true
+                item.sellable = true
+                item.sell_price = item.sell_price and item.sell_price > 0 and item.sell_price or 35
+            end
+        end
+    end
+    local hasOffer = false
+    for _, offer in ipairs(payload.offers) do
+        if type(offer) == "table" and offer.id == "offer_portable_radio" then hasOffer = true break end
+    end
+    if not hasOffer then
+        for _, offer in ipairs(defaults.offers) do
+            if offer.id == "offer_portable_radio" then
+                payload.offers[#payload.offers + 1] = U.Copy(offer)
+                break
+            end
+        end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" and category.id == "items" then
+            category.entities = type(category.entities) == "table" and category.entities or {}
+            local listed = false
+            for _, entityId in ipairs(category.entities) do
+                if entityId == "portable_radio" then listed = true break end
+            end
+            if not listed then category.entities[#category.entities + 1] = "portable_radio" end
         end
     end
     for _, category in ipairs(payload.categories) do

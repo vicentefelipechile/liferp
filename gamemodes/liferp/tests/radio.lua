@@ -18,7 +18,12 @@ local radioItem
 for _, item in ipairs(defaults.items) do
     if item.id == "portable_radio" then radioItem = item end
 end
-assert(radioItem and radioItem.purchasable == false, "portable radios must stay out of the shop")
+assert(radioItem and radioItem.purchasable == true, "portable radios must be sold in the F4 shop")
+local listedRadioOffer = false
+for _, offer in ipairs(defaults.offers) do
+    if offer.item_id == "portable_radio" then listedRadioOffer = true end
+end
+assert(listedRadioOffer, "portable radios must have a shop offer")
 
 local payload = Schema.Defaults()
 payload.jobs = { payload.jobs[1] }

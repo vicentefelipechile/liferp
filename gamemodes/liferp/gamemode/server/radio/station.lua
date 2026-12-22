@@ -120,23 +120,21 @@ local function placeStation(actor, requestId)
     end)
 end
 
-local function setPrices(actor, radioPrice, adFee, requestId)
+local function setPrices(actor, adFee, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return U.Try(function()
         local existing = Shared.requestResult(requestId, "radio.setPrices")
         if existing then return existing end
         local character = Shared.requireHost(actor)
-        radioPrice = U.ToInt(radioPrice, 0, 1000000)
         adFee = U.ToInt(adFee, 0, 1000000)
-        if not radioPrice or not adFee then Shared.throw("invalid_amount", "Enter valid prices.") end
-        Shared.radioPrice = radioPrice
+        if not adFee then Shared.throw("invalid_amount", "Enter a valid ad fee.") end
         Shared.adFee = adFee
         Shared.saveState()
-        Shared.storeRequest(requestId, "radio.setPrices", actor, character.id, { radioPrice = radioPrice, adFee = adFee })
+        Shared.storeRequest(requestId, "radio.setPrices", actor, character.id, { adFee = adFee })
         Shared.pushState()
-        Core.Notify(actor, "Station prices updated.", "success")
-        return U.Ok({ radioPrice = radioPrice, adFee = adFee })
+        Core.Notify(actor, "Ad fee updated.", "success")
+        return U.Ok({ adFee = adFee })
     end)
 end
 
@@ -154,69 +152,6 @@ local function toggleMic(actor, requestId)
         Shared.pushState()
         Core.Notify(actor, Shared.micOn and "Microphone is on. Nearby radios can hear you." or "Microphone is off.", "success")
         return U.Ok({ micOn = Shared.micOn })
-    end)
-end
-
-local function sellRadio(actor, targetId, placeNow, requestId)
-    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
-    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
-    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
-    return U.Try(function()
-        local existing = Shared.requestResult(requestId, "radio.sellRadio")
-        if existing then return existing end
-        if not Shared.enabled() then Shared.throw("radio_disabled", "The radio station is closed.") end
-        local hostPly = Shared.hostPlayer()
-        if not hostPly then Shared.throw("no_host", "There is no radio host online.") end
-        local host = Shared.characterOf(hostPly)
-        if not host then Shared.throw("no_host", "There is no radio host online.") end
-        local price = Shared.radioPrice
-        local buyerPly, buyer
-        if Shared.isHost(actor) and type(targetId) == "string" and targetId ~= "" then
-            buyerPly = Core.Service("Players").GetPlayerByCharacterId(targetId)
-            buyer = buyerPly and Shared.characterOf(buyerPly)
-        else
-            buyerPly = actor
-            buyer = Shared.characterOf(actor)
-        end
-        if not buyer then Shared.throw("target_not_found", "That buyer is not nearby.") end
-        if buyer.arrested then Shared.throw("arrested", "You cannot buy a radio while arrested.") end
-        if buyerPly ~= hostPly and hostPly:GetPos():Distance(buyerPly:GetPos()) > Shared.USE_RANGE
-            and not Shared.nearestOf(buyerPly, Shared.STATION_CLASS) then
-            Shared.throw("too_far", "Stand next to the host or the radio station.")
-        end
-        local world = Shared.loadWorld()
-        if countMap(world.radios) >= Shared.MAX_RADIOS then
-            Shared.throw("radio_limit", "The city already has too many radios.")
-        end
-
-        local economy = Core.Service("Economy")
-        local inventory = Core.Service("Inventory")
-        local receipt
-        Shared.Storage.Transaction(function()
-            if buyer.id ~= host.id and price > 0 then
-                local cash = economy.GetBalance(buyer.id)
-                if cash == nil or cash < price then Shared.throw("insufficient_funds", "The buyer does not have enough money.") end
-                economy.Debit(buyer.id, price, "Radio purchase", requestId, actor)
-                economy.Credit(host.id, price, "Radio sale", requestId .. "_sale", actor)
-            end
-            if placeNow then
-                local record = Shared.newRecord(Shared.RADIO_CLASS, buyerPly, buyer)
-                world.radios[record.id] = record
-                Shared.saveWorld(game.GetMap(), world)
-                Shared.spawnRecord(record, buyerPly)
-                receipt = { radioId = record.id, placed = true, price = price, itemIds = {} }
-            else
-                local itemIds = inventory.DeliverPurchase(buyer.id, Shared.RADIO_ITEM, 1)
-                receipt = { placed = false, price = price, itemIds = itemIds }
-            end
-            Shared.storeRequest(requestId, "radio.sellRadio", actor, buyer.id, receipt)
-        end)
-        economy.SendState(buyerPly)
-        if hostPly ~= buyerPly then economy.SendState(hostPly) end
-        inventory.NotifyCharacter(buyer.id)
-        Core.Notify(buyerPly, "You bought a radio.", "success")
-        if hostPly ~= buyerPly then Core.Notify(hostPly, buyer.name .. " bought a radio.", "success") end
-        return U.Ok(receipt)
     end)
 end
 
@@ -341,16 +276,12 @@ Station.Start(function()
     end, { rate = { max = 4, window = 10 } })
 
     Station.Action("radio.setPrices", function(ply, data)
-        return setPrices(ply, data and data.radioPrice, data and data.adFee, data and data.requestId)
+        return setPrices(ply, data and data.adFee, data and data.requestId)
     end, { rate = { max = 4, window = 10 } })
 
     Station.Action("radio.toggleMic", function(ply, data)
         return toggleMic(ply, data and data.requestId)
     end, { rate = { max = 6, window = 10 } })
-
-    Station.Action("radio.sellRadio", function(ply, data)
-        return sellRadio(ply, data and data.targetId, data and data.placeNow == true, data and data.requestId)
-    end, { rate = { max = 4, window = 10 } })
 
     Station.Action("radio.placeOwned", function(ply, data)
         return placeOwnedRadio(ply, data and data.requestId)
