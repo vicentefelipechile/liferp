@@ -71,7 +71,7 @@ end
 
 local function renderLive()
     local state = Shared.state or {}
-    if state.live ~= true then return end
+    if state.enabled == false or state.live ~= true then return end
     local camera = cameraEntity()
     if not IsValid(camera) then return end
     local target = liveTarget()
@@ -104,7 +104,7 @@ function Shared.DrawScreen(ent)
         local width, height = 420, 260
         surface.SetDrawColor(0, 0, 0, 255)
         surface.DrawRect(-width / 2, -height / 2, width, height)
-        if state.live == true then
+        if state.enabled ~= false and state.live == true then
             local inset = state.currentAd and 110 or 0
             if not LIVE_MAT then
                 LIVE_MAT = CreateMaterial("liferp_radio_live_mat", "UnlitGeneric", {
@@ -118,7 +118,7 @@ function Shared.DrawScreen(ent)
             if state.currentAd then
                 drawAd(state.currentAd, width / 2 - inset, -height / 2, inset, height)
             end
-        elseif state.currentAd then
+        elseif state.enabled ~= false and state.currentAd then
             drawAd(state.currentAd, -width / 2, -height / 2, width, height)
         else
             draw.SimpleText("OFF AIR", "DermaLarge", 0, 0, Color(180, 180, 180), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)

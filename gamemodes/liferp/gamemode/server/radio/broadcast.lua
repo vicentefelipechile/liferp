@@ -78,7 +78,7 @@ local function placeScreen(actor, requestId)
         local record = Shared.newRecord(Shared.SCREEN_CLASS, actor, character)
         world.screens[record.id] = record
         Shared.saveWorld(game.GetMap(), world)
-        Shared.spawnRecord(record)
+        Shared.spawnRecord(record, actor)
         Shared.storeRequest(requestId, "radio.placeScreen", actor, character.id, { screenId = record.id })
         LifeRP.Admin.Audit(actor, "radio.placeScreen", record.id, { map = game.GetMap() })
         Shared.pushState()

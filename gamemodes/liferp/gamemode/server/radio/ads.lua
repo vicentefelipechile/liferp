@@ -78,7 +78,7 @@ local function placeKiosk(actor, requestId)
         local record = Shared.newRecord(Shared.KIOSK_CLASS, actor, character)
         world.kiosks[record.id] = record
         Shared.saveWorld(game.GetMap(), world)
-        Shared.spawnRecord(record)
+        Shared.spawnRecord(record, actor)
         Shared.storeRequest(requestId, "radio.placeKiosk", actor, character.id, { kioskId = record.id })
         Core.Notify(actor, "Ad stand placed.", "success")
         return U.Ok({ kioskId = record.id })

@@ -17,7 +17,7 @@ local U = LifeRP.Internal.Util
 local Radio = LifeRP.Core.Extend("radio")
 local Shared = Radio.Shared
 
-Radio.Requires("Storage", "Config", "Players", "Economy", "Inventory", "Jobs", "Admin", "Protection")
+Radio.Requires("Storage", "Config", "Players", "Economy", "Inventory", "Jobs", "Admin", "Protection", "Dimensions")
 
 local HOST_CAPABILITY = "radio.host"
 local HOST_JOB = "radio_host"
@@ -230,7 +230,11 @@ local function applyRecordPose(record, ent)
     return record
 end
 
-local function spawnRecord(record)
+local function sameDimension(ply, ent)
+    return Core.Service("Dimensions").SameDimension(ply, ent) == true
+end
+
+local function spawnRecord(record, ply)
     if type(record) ~= "table" or type(record.id) ~= "string" or type(record.className) ~= "string" then
         return nil
     end
@@ -255,6 +259,10 @@ local function spawnRecord(record)
     if ent.SetRadioId then ent:SetRadioId(record.id) end
     if ent.SetOwnerName then ent:SetOwnerName(record.ownerName or "") end
     if ent.SetPowered then ent:SetPowered(record.powered ~= false) end
+    if IsValid(ply) then
+        local dimensions = Core.Service("Dimensions")
+        dimensions.SetEntity(ent, dimensions.GetPlayer(ply))
+    end
     return ent
 end
 
@@ -336,7 +344,7 @@ local function nearestOf(ply, className)
     local origin = ply:GetPos()
     local best, bestDist = nil, USE_RANGE
     for _, ent in ipairs(ents.FindByClass(className)) do
-        if IsValid(ent) then
+        if IsValid(ent) and sameDimension(ply, ent) then
             local dist = origin:Distance(ent:GetPos())
             if dist <= bestDist then
                 best, bestDist = ent, dist
@@ -348,6 +356,7 @@ end
 
 local function requireNear(ply, ent)
     if not IsValid(ent) then throw("not_found", "That radio object is gone.") end
+    if not sameDimension(ply, ent) then throw("too_far", "Move closer.") end
     if ply:GetPos():Distance(ent:GetPos()) > USE_RANGE then
         throw("too_far", "Move closer.")
     end
@@ -363,7 +372,8 @@ local function nearPoweredRadio(ply)
     local range = listenRange()
     local origin = ply:GetPos()
     for _, ent in ipairs(ents.FindByClass(RADIO_CLASS)) do
-        if IsValid(ent) and ent:GetPowered() and origin:Distance(ent:GetPos()) <= range then
+        if IsValid(ent) and ent:GetPowered() and sameDimension(ply, ent)
+            and origin:Distance(ent:GetPos()) <= range then
             return true
         end
     end
@@ -406,16 +416,17 @@ local function pushState()
         if IsValid(ent) then camera = ent:EntIndex() end
     end
     local ad = currentAd()
+    local radioOn = enabled()
     Core.PushAll("radio.state", {
-        enabled = enabled(),
-        micOn = Shared.micOn == true,
-        live = Shared.live == true,
+        enabled = radioOn,
+        micOn = radioOn and Shared.micOn == true,
+        live = radioOn and Shared.live == true,
         cameraIndex = camera,
         radioPrice = Shared.radioPrice,
         adFee = Shared.adFee,
         listenRange = listenRange(),
         rotateSeconds = tonumber(cfg("ad_rotate_seconds", AD_ROTATE_SECONDS)) or AD_ROTATE_SECONDS,
-        currentAd = ad and { id = ad.id, url = ad.url, title = ad.title } or nil,
+        currentAd = radioOn and ad and { id = ad.id, url = ad.url, title = ad.title } or nil,
         approvedCount = #(Shared.ads.approved or {}),
         contest = publicContest(),
         hostName = (function()
@@ -482,6 +493,7 @@ Shared.hostCharacterId = hostCharacterId
 Shared.requestResult = requestResult
 Shared.storeRequest = storeRequest
 Shared.findById = findById
+Shared.sameDimension = sameDimension
 Shared.spawnRecord = spawnRecord
 Shared.refreshWorld = refreshWorld
 Shared.saveLivePositions = saveLivePositions

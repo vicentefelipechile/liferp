@@ -10,7 +10,8 @@ local DRAW_RANGE = 400
 function ENT:Draw()
     self:DrawModel()
     local radio = LifeRP.Core.Extend("radio")
-    local live = radio.Shared.live == true
+    local state = radio.Shared.state or {}
+    local live = state.enabled ~= false and radio.Shared.live == true
     local player = LocalPlayer()
     if not IsValid(player) then return end
     if player:GetPos():Distance(self:GetPos()) > DRAW_RANGE then return end

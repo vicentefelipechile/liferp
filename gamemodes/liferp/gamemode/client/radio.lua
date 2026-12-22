@@ -64,7 +64,7 @@ Radio.Start(function()
     end)
     Radio.Hook("HUDPaint", function()
         local state = Shared.state or {}
-        if not state.micOn and not state.live then return end
+        if state.enabled == false or (not state.micOn and not state.live) then return end
         local text = state.live and "LIVE ON AIR" or "RADIO MIC ON"
         draw.SimpleText(text, "LifeRP.Small", ScrW() / 2, 28, Color(220, 70, 70), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end)

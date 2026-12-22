@@ -51,12 +51,12 @@ local function ensureStation(ply, character)
     if world.station then
         local ent = Shared.findById(Shared.STATION_CLASS, world.station.id)
         if IsValid(ent) then return world.station, ent end
-        return world.station, Shared.spawnRecord(world.station)
+        return world.station, Shared.spawnRecord(world.station, ply)
     end
     local record = Shared.newRecord(Shared.STATION_CLASS, ply, character)
     world.station = record
     Shared.saveWorld(game.GetMap(), world)
-    return record, Shared.spawnRecord(record)
+    return record, Shared.spawnRecord(record, ply)
 end
 
 local function ensureCamera(ply, character)
@@ -64,12 +64,12 @@ local function ensureCamera(ply, character)
     if world.camera then
         local ent = Shared.findById(Shared.CAMERA_CLASS, world.camera.id)
         if IsValid(ent) then return world.camera, ent end
-        return world.camera, Shared.spawnRecord(world.camera)
+        return world.camera, Shared.spawnRecord(world.camera, ply)
     end
     local record = Shared.newRecord(Shared.CAMERA_CLASS, ply, character)
     world.camera = record
     Shared.saveWorld(game.GetMap(), world)
-    return record, Shared.spawnRecord(record)
+    return record, Shared.spawnRecord(record, ply)
 end
 
 local function openStation(ply, ent)
@@ -203,7 +203,7 @@ local function sellRadio(actor, targetId, placeNow, requestId)
                 local record = Shared.newRecord(Shared.RADIO_CLASS, buyerPly, buyer)
                 world.radios[record.id] = record
                 Shared.saveWorld(game.GetMap(), world)
-                Shared.spawnRecord(record)
+                Shared.spawnRecord(record, buyerPly)
                 receipt = { radioId = record.id, placed = true, price = price, itemIds = {} }
             else
                 local itemIds = inventory.DeliverPurchase(buyer.id, Shared.RADIO_ITEM, 1)
@@ -245,7 +245,7 @@ local function placeOwnedRadio(actor, requestId)
             Shared.saveWorld(game.GetMap(), world)
             Shared.storeRequest(requestId, "radio.placeOwned", actor, character.id, { radioId = record.id })
         end)
-        Shared.spawnRecord(record)
+        Shared.spawnRecord(record, actor)
         inventory.NotifyCharacter(character.id)
         Core.Notify(actor, "Radio placed.", "success")
         return U.Ok({ radioId = record.id })
