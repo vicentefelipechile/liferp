@@ -129,8 +129,8 @@ end
 
 local function pushCraftState(characterId)
     local players = Core.Service("Players")
-    local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
-    if IsValid(ply) then
+    local ply = players.GetPlayerByCharacterId(characterId)
+    if ply then
         local sessions = loadCraftSessions()
         Core.Push(ply, "economy.craft", craftPublicSession(sessions[characterId]))
     end
@@ -188,7 +188,7 @@ local function recipeList(actor)
     end
     table.sort(stations, function(a, b) return tostring(a.name):lower() < tostring(b.name):lower() end)
     local players = Core.Service("Players")
-    local characterId = players and players.GetCharacterId and players.GetCharacterId(actor) or nil
+    local characterId = players.GetCharacterId(actor)
     local session = characterId and loadCraftSessions()[characterId] or nil
     return U.Ok({
         map = map, recipes = recipes, stations = stations, craft = craftPublicSession(session),
@@ -250,12 +250,10 @@ local function saveRecipe(actor, data)
         current[id] = recipe
         saveJsonMeta(recipesMetaKey(map), current)
     end)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.recipeSave", id, {
-            map = map, name = name, station = recipe.stationName, duration = duration,
-            ingredients = ingredients, results = results, requirements = requirements,
-        })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.recipeSave", id, {
+        map = map, name = name, station = recipe.stationName, duration = duration,
+        ingredients = ingredients, results = results, requirements = requirements,
+    })
     return U.Ok(publicRecipe(recipe))
 end
 
@@ -276,9 +274,7 @@ local function removeRecipe(actor, recipeId)
         end
     end)
     if not removed then return U.Err("recipe_not_found", "That recipe does not exist on this map.") end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.recipeRemove", recipeId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.recipeRemove", recipeId, { map = map })
     return U.Ok({ removed = recipeId })
 end
 
@@ -322,9 +318,7 @@ local function placeCraftStation(actor, data)
         saveJsonMeta(stationsMetaKey(map), current)
     end)
     spawnCraftStationEntity(station)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.craftStationPlace", id, { map = map, name = name, x = x, y = y, z = z })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.craftStationPlace", id, { map = map, name = name, x = x, y = y, z = z })
     return U.Ok(station)
 end
 
@@ -348,9 +342,7 @@ local function removeCraftStation(actor, stationId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPCraftStationId == stationId then ent:Remove() end
     end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.craftStationRemove", stationId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.craftStationRemove", stationId, { map = map })
     return U.Ok({ removed = stationId })
 end
 

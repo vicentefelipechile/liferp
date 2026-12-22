@@ -34,27 +34,19 @@ end
 function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
     if not self.LifeRPInstanceId then return false end
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.TakeFromCrate then
-        inventory.TakeFromCrate(activator, self.LifeRPInstanceId)
-    end
+    LifeRP.Core.Service("Inventory").TakeFromCrate(activator, self.LifeRPInstanceId)
     return true
 end
 
 function ENT:OnTakeDamage(damageInfo)
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.ApplyCrateDamage then
-        inventory.ApplyCrateDamage(self, damageInfo)
-    end
+    LifeRP.Core.Service("Inventory").ApplyCrateDamage(self, damageInfo)
 end
 
 function ENT:OnRemove()
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.PersistCrate then
-        inventory.PersistCrate(self)
-    end
+    local inventory = LifeRP.Core.Service("Inventory")
+    inventory.PersistCrate(self)
     if self._lrpRemoving then return end
-    if inventory and inventory.OnWorldEntityRemoved and self.LifeRPInstanceId then
+    if self.LifeRPInstanceId then
         inventory.OnWorldEntityRemoved(self.LifeRPInstanceId)
     end
 end

@@ -53,13 +53,13 @@ end
 
 local function characterName(ply)
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(ply)
+    local character = players.GetCharacter(ply)
     return character and character.name or nil
 end
 
 local function sentBy(ply)
     local players = Core.Service("Players")
-    if players and players.GetCharacter then players.Touch(ply) end
+    players.Touch(ply)
 end
 
 local function splitArgs(raw)
@@ -83,7 +83,7 @@ local function displayName(channel, ply)
 end
 
 local function logAnonymous(ply, text)
-    local steamId = ply.SteamID and ply:SteamID() or "unknown"
+    local steamId = ply:SteamID() or "unknown"
     Core.Log("Chat", "Anonymous chat from %s (%s): %s", ply:Nick(), steamId, text)
 end
 
@@ -94,7 +94,7 @@ local function broadcast(channel, ply, text)
         local radius = LifeRP.Config.Get("chat.local_radius") or 500
         local dimensions = Core.Service("Dimensions")
         recipients = function(other)
-            if dimensions and dimensions.SameDimension and not dimensions.SameDimension(ply, other) then return false end
+            if not dimensions.SameDimension(ply, other) then return false end
             return other == ply or origin:DistToSqr(other:GetPos()) <= radius * radius
         end
     end

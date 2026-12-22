@@ -84,9 +84,9 @@ local function playerContext(ply)
     local context = { jobId = nil, rank = DEFAULT_RANK, playtimeMinutes = 0 }
     if not IsValid(ply) then return context end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(ply) or nil
+    local character = players.GetCharacter(ply)
     context.jobId = character and character.jobId or nil
-    context.rank = ply.GetUserGroup and ply:GetUserGroup() or DEFAULT_RANK
+    context.rank = ply:GetUserGroup() or DEFAULT_RANK
     context.playtimeMinutes = math.floor(playtimeSeconds(ply) / 60)
     return context
 end
@@ -263,11 +263,8 @@ local function purgeOrphan(actor, definitionId)
         return U.Err("still_categorized", "That item still belongs to a category.")
     end
     local inventory = Core.Service("Inventory")
-    if not inventory or not inventory.PurgeDefinition then
-        return U.Err("module_unavailable", "Inventory is unavailable.")
-    end
     local result = inventory.PurgeDefinition(actor, definitionId)
-    if result and result.ok and LifeRP.Admin and LifeRP.Admin.Audit then
+    if result and result.ok then
         local audited, auditError = pcall(LifeRP.Admin.Audit, actor, "categories.purge", definitionId, result.data or {})
         if not audited then Core.Diagnostics.Report("Categories", "audit_failed", tostring(auditError)) end
     end

@@ -382,8 +382,7 @@ entry("positions.maps", "Map", "Map positions", "positions", {
     description = "Jail, release and spawn positions per map.",
 })
 
-if Schema.ApplyEditorOptions then Schema.ApplyEditorOptions() end
-
+Schema.ApplyEditorOptions()
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================

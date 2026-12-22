@@ -75,6 +75,17 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - Un cambio = una categoría como máximo por paso (migración categoría por categoría). No mezclar refactor de estructura con cambios de comportamiento en el mismo paso salvo que el comportamiento sea el objeto del cambio.
 - Los módulos antiguos de un solo archivo (`LifeRP.Core.Module(id, spec)`) siguen funcionando vía traducción interna de Core; al migrar una categoría se reemplaza ese estilo por handles en todos sus archivos, sin dejar estilos mezclados dentro de la misma categoría.
 
+## 8.1 Contratos internos: fallar ruidoso, no en silencio
+
+Este es nuestro proyecto. Las APIs, servicios y tipos internos de LifeRP ya están garantizados por el propio código. **Prohibido** revalidarlos como si fueran desconocidos.
+
+- No comprobar si un módulo, servicio o fachada interna existe ni si tiene un método que este repositorio ya declara (`if Core.Service("Players")`, `if players and players.GetCharacter`, `if LifeRP.Admin and LifeRP.Admin.Audit`, `if type(fn) == "function"` sobre funciones internas).
+- No revalidar tipo o identidad de un valor que una función propia ya garantiza (`IsValid` / `IsPlayer` sobre un jugador devuelto por `GetPlayerByCharacterId`, comprobar que un usuario es usuario cuando la función ya devuelve usuarios).
+- No tragar un fallo interno con un guard que retorna en silencio (`module_unavailable`, `return` vacío, `pcall` que oculta que faltaba el contrato). Si el contrato interno se rompe, el error debe verse.
+- Preferir siempre un fallo ruidoso a un fallo silencioso.
+
+Sí hay que validar bordes reales: entrada de red o del cliente, argumentos de comandos de chat, payloads de addons en la API pública de extensiones, y entidades/jugadores de GMod que pueden desaparecer o no ser del tipo esperado en runtime. CAMI u otras dependencias externas opcionales también se comprueban porque no forman parte de este repositorio.
+
 ## 9. Verificación
 
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.

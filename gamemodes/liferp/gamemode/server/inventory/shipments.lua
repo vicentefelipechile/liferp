@@ -56,7 +56,6 @@ end
 
 local function playerByCharacter(characterId)
     local players = Core.Service("Players")
-    if not players or not players.GetPlayerByCharacterId then return nil end
     return players.GetPlayerByCharacterId(characterId)
 end
 
@@ -73,8 +72,7 @@ end
 local function worldEntityOf(item)
     local existing = Shared.worldEntities[item.id]
     if IsValid(existing) then return existing end
-    if Shared.spawnWorldEntity then return Shared.spawnWorldEntity(item) end
-    return nil
+    return Shared.spawnWorldEntity(item)
 end
 
 local function persistWorldPose(itemId, entity)
@@ -181,9 +179,7 @@ local function consumeWorldUnit(item, entity)
         .. " WHERE id = " .. Shared.Storage.Escape(item.id))
     if IsValid(entity) then
         persistWorldPose(item.id, entity)
-        if Shared.configureWorldEntity then
-            Shared.configureWorldEntity(entity, Shared.toItem(Shared.itemRow(item.id)))
-        end
+        Shared.configureWorldEntity(entity, Shared.toItem(Shared.itemRow(item.id)))
     end
     return remaining
 end
@@ -283,12 +279,12 @@ local function spawnWeaponShipment(characterId, def, quantity)
     quantity = U.ToInt(quantity, 1, 999)
     if not quantity then Shared.throw("invalid_quantity", "Invalid quantity.") end
     if not isWeaponBatch(def) then Shared.throw("not_weapon", "Only weapons are delivered in a supply crate.") end
-    if Shared.countWorldEntities and Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
+    if Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
         Shared.throw("world_limit", "The world item limit is reached. Try again later.")
     end
 
     local ply = playerByCharacter(characterId)
-    if not IsValid(ply) then Shared.throw("invalid_actor", "The buyer is not available.") end
+    if not ply then Shared.throw("invalid_actor", "The buyer is not available.") end
     local position, heading = spawnPosition(ply)
     local metadata = Shared.metadataForDefinition(def)
     metadata[SHIPMENT_META_KEY] = true
@@ -310,7 +306,7 @@ local function spawnWeaponShipment(characterId, def, quantity)
         metadata = metadata,
     })
     local item = Shared.toItem(Shared.itemRow(instanceId))
-    local entity = Shared.spawnWorldEntity and Shared.spawnWorldEntity(item)
+    local entity = Shared.spawnWorldEntity(item)
     if not IsValid(entity) then
         Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(instanceId))
         Shared.throw("world_spawn_failed", "The supply crate could not be created.")
@@ -374,7 +370,7 @@ end
 local function spawnSplitBatches(item)
     local def = Shared.definition(item.definitionId)
     if not def then
-        if Shared.spawnWorldEntity then Shared.spawnWorldEntity(item) end
+        Shared.spawnWorldEntity(item)
         return
     end
     local max = Shared.maxStack(def)
@@ -400,7 +396,7 @@ local function spawnSplitBatches(item)
     end
     for _, id in ipairs(ids) do
         local row = Shared.toItem(Shared.itemRow(id))
-        if row and Shared.spawnWorldEntity then
+        if row then
             Shared.spawnWorldEntity(row)
             mergeNearbyBatches(row)
         end
@@ -472,8 +468,7 @@ local function useWorld(ply, instanceId)
     if isShipment(item) then return takeFromCrate(ply, instanceId) end
     local def = Shared.definition(item.definitionId)
     if isWeaponBatch(def) then return takeFromBatch(ply, instanceId) end
-    if Shared.PickupWorld then return Shared.PickupWorld(ply, instanceId) end
-    return U.Err("module_unavailable", "Inventory pickup is unavailable.")
+    return Shared.PickupWorld(ply, instanceId)
 end
 
 Shared.isShipment = isShipment

@@ -134,7 +134,6 @@ local function deliverPurchase(characterId, definitionId, quantity)
     if not def or def.enabled == false then Shared.throw("item_unavailable", "That item is not available.") end
     -- Weapons arrive as a world supply crate so the buyer takes each weapon from it.
     if Shared.isWeaponBatch(def) then
-        if not Shared.SpawnWeaponShipment then Shared.throw("module_unavailable", "Supply crates are unavailable.") end
         return { Shared.SpawnWeaponShipment(characterId, def, quantity) }
     end
     local ids = deliverItemTx(characterId, def, quantity)
@@ -166,7 +165,7 @@ local function canDeliver(characterId, definitionId, quantity)
     local def = Shared.definition(definitionId)
     if not def or def.enabled == false then return false, "item_unavailable" end
     if Shared.isWeaponBatch(def) then
-        if Shared.countWorldEntities and Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
+        if Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
             return false, "world_limit"
         end
         return true
@@ -336,8 +335,7 @@ end
 local function confiscateAll(actor, characterId)
     local targetPlayer = nil
     local players = Core.Service("Players")
-    if players and players.GetPlayerByCharacterId then targetPlayer = players.GetPlayerByCharacterId(characterId) end
-
+    targetPlayer = players.GetPlayerByCharacterId(characterId)
     local equipment = Shared.rowsToItems(Shared.equipmentItems(characterId))
     for _, item in ipairs(equipment) do
         if IsValid(targetPlayer) and item.definitionId ~= POCKET_DEFINITION then

@@ -74,11 +74,11 @@ local function buildFrame()
             return
         elseif key == KEY_F4 then
             closeFrame()
-            if UI.OpenMain then UI.OpenMain(UI.CurrentMainTab or "jobs") end
+            UI.OpenMain(UI.CurrentMainTab or "jobs")
             return
         elseif key == KEY_F1 then
             closeFrame()
-            if UI.OpenMain then UI.OpenMain("help") end
+            UI.OpenMain("help")
             return
         end
     end

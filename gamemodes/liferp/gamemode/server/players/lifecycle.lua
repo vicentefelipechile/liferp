@@ -40,17 +40,15 @@ local function dropOnDeath(ply)
     if not LifeRP.Config.Get("general.death_drop") then return end
 
     local inventory = Core.Service("Inventory")
-    if inventory and inventory.DropAll then
-        local ok, result = pcall(inventory.DropAll, ply, "death")
-        if not ok or (type(result) == "table" and result.ok == false) then
-            Core.Diagnostics.Report("Players", "death_drop_failed", tostring(ok and result.error and result.error.message or result))
-            Core.Notify(ply, "Your inventory could not be dropped; it remains stored.", "error")
-        elseif type(result) == "table" and result.data and (result.data.failed or 0) > 0 then
-            Core.Notify(ply, "Some items could not be dropped. They remain stored or pending reconciliation.", "warning")
-        end
-        if ok and type(result) == "table" and result.data and (result.data.recovered or 0) > 0 then
-            Core.Notify(ply, "World item capacity was reached. Some items were moved to recovery; contact an administrator.", "warning")
-        end
+    local ok, result = pcall(inventory.DropAll, ply, "death")
+    if not ok or (type(result) == "table" and result.ok == false) then
+        Core.Diagnostics.Report("Players", "death_drop_failed", tostring(ok and result.error and result.error.message or result))
+        Core.Notify(ply, "Your inventory could not be dropped; it remains stored.", "error")
+    elseif type(result) == "table" and result.data and (result.data.failed or 0) > 0 then
+        Core.Notify(ply, "Some items could not be dropped. They remain stored or pending reconciliation.", "warning")
+    end
+    if ok and type(result) == "table" and result.data and (result.data.recovered or 0) > 0 then
+        Core.Notify(ply, "World item capacity was reached. Some items were moved to recovery; contact an administrator.", "warning")
     end
 end
 
@@ -166,10 +164,8 @@ Lifecycle.Start(function()
         if not session then return end
         updateLastSeen(session.characterId)
         local inventory = Core.Service("Inventory")
-        if inventory and inventory.SessionCleanup then
-            local ok, err = pcall(inventory.SessionCleanup, ply)
-            if not ok then Core.Diagnostics.Report("Players", "session_cleanup_failed", tostring(err)) end
-        end
+        local ok, err = pcall(inventory.SessionCleanup, ply)
+        if not ok then Core.Diagnostics.Report("Players", "session_cleanup_failed", tostring(err)) end
         Shared.sessions[ply] = nil
     end)
 

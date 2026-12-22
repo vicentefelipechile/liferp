@@ -133,9 +133,7 @@ local function placeServiceTerminal(actor, data)
         saveServiceTerminals(map, current)
     end)
     spawnServiceTerminalEntity(terminal)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.serviceTerminalPlace", id, { map = map, kind = kind, label = label, x = x, y = y, z = z })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.serviceTerminalPlace", id, { map = map, kind = kind, label = label, x = x, y = y, z = z })
     return U.Ok(terminal)
 end
 
@@ -159,9 +157,7 @@ local function removeServiceTerminal(actor, terminalId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPServiceTerminalId == terminalId then ent:Remove() end
     end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.serviceTerminalRemove", terminalId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.serviceTerminalRemove", terminalId, { map = map })
     return U.Ok({ removed = terminalId })
 end
 

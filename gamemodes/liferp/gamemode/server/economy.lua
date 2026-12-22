@@ -46,7 +46,6 @@ end
 
 local function currentCharacter(actor)
     local players = Core.Service("Players")
-    if not players then throw("module_unavailable", "Player state is unavailable.") end
     local characterId = players.GetCharacterId(actor)
     if not characterId then throw("no_character", "Select a character first.") end
     return characterId
@@ -54,7 +53,7 @@ end
 
 local function ensureTradingAllowed(actor)
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter and players.GetCharacter(actor) or nil
+    local character = players.GetCharacter(actor)
     if character and character.arrested then throw("arrested", "You cannot trade while arrested.") end
 end
 
@@ -148,7 +147,7 @@ end
 local function sendState(ply)
     if not IsValid(ply) then return false end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(ply)
+    local character = players.GetCharacter(ply)
     if not character then
         Core.Push(ply, "economy.state", { balance = nil, cash = nil, bank = nil, currency = currency() })
         return true
@@ -167,8 +166,8 @@ end
 
 local function notifyCharacter(characterId)
     local players = Core.Service("Players")
-    local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
-    if IsValid(ply) then sendState(ply) end
+    local ply = players.GetPlayerByCharacterId(characterId)
+    if ply then sendState(ply) end
     return ply
 end
 
@@ -292,9 +291,7 @@ local function adminAdjustService(actor, characterId, delta, reason, requestId)
         if U.IsThrown(result) then return U.FromThrown(result) end
         return U.Err("internal_error", tostring(result))
     end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.adjust", characterId, { delta = delta, reason = safeReason })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.adjust", characterId, { delta = delta, reason = safeReason })
     return result
 end
 
@@ -393,7 +390,7 @@ end
 
 local function isRestricted(itemId)
     local restricted = Core.Service("economy.restricted")
-    return restricted and restricted.IsRestrictedItem and restricted.IsRestrictedItem(itemId) or false
+    return restricted.IsRestrictedItem(itemId)
 end
 
 local function purchase(actor, offerId, requestId, categoryId)
@@ -405,7 +402,7 @@ local function purchase(actor, offerId, requestId, categoryId)
         local existing = requestResult(requestId, kind)
         if existing then
             local jars = Core.Service("economy.donation_jar")
-            if existing.ok and existing.data and existing.data.jarId and jars and jars.EnsureSpawned then
+            if existing.ok and existing.data and existing.data.jarId then
                 jars.EnsureSpawned(existing.data.jarId)
             end
             return existing
@@ -428,52 +425,44 @@ local function purchase(actor, offerId, requestId, categoryId)
         local quantity = U.ToInt(offer.quantity, 1, 100) or 1
         if not price then throw("invalid_price", "The offer has an invalid price.") end
         local categories = Core.Service("categories")
-        if categories and categories.ResolvePurchase then
-            local resolved, code, message = categories.ResolvePurchase(actor, item.id, categoryId, price)
-            if not resolved then throw(code or "category_hidden", message or "That category is not available.") end
-            price = resolved.price
-            categoryId = resolved.categoryId
-        end
+        local resolved, code, message = categories.ResolvePurchase(actor, item.id, categoryId, price)
+        if not resolved then throw(code or "category_hidden", message or "That category is not available.") end
+        price = resolved.price
+        categoryId = resolved.categoryId
 
         -- Placeable catalog entries spawn in the world instead of entering the bag.
         if type(item.place_class) == "string" and item.place_class ~= "" then
             local jars = Core.Service("economy.donation_jar")
-            if not jars or not jars.PlacePurchased then
-                throw("module_unavailable", "Placement is unavailable.")
-            end
             return jars.PlacePurchased(actor, characterId, item, offer, price, categoryId, requestId)
         end
 
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.DeliverPurchase then
-            throw("module_unavailable", "Inventory is unavailable.")
-        end
 
         local newBalance
         local itemIds = {}
         Shared.Storage.Transaction(function()
-            local balance = balanceOf(characterId)
-            if balance == nil then throw("account_not_found", "Your character has no account.") end
-            if balance < price then throw("insufficient_funds", "You do not have enough money.") end
+        local balance = balanceOf(characterId)
+        if balance == nil then throw("account_not_found", "Your character has no account.") end
+        if balance < price then throw("insufficient_funds", "You do not have enough money.") end
 
-            setBalance(characterId, balance - price)
-            itemIds = inventory.DeliverPurchase(characterId, item.id, quantity)
-            ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
-            newBalance = balance - price
-            storeRequest(requestId, kind, actor, characterId, {
-                offerId = offer.id,
-                itemId = item.id,
-                categoryId = categoryId,
-                quantity = quantity,
-                price = price,
-                balance = newBalance,
-                itemIds = itemIds,
-            })
+        setBalance(characterId, balance - price)
+        itemIds = inventory.DeliverPurchase(characterId, item.id, quantity)
+        ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
+        newBalance = balance - price
+        storeRequest(requestId, kind, actor, characterId, {
+            offerId = offer.id,
+            itemId = item.id,
+            categoryId = categoryId,
+            quantity = quantity,
+            price = price,
+            balance = newBalance,
+            itemIds = itemIds,
+        })
         end)
 
         notifyCharacter(characterId)
         local inventoryNotify = Core.Service("Inventory")
-        if inventoryNotify and inventoryNotify.NotifyCharacter then pcall(inventoryNotify.NotifyCharacter, characterId) end
+        pcall(inventoryNotify.NotifyCharacter, characterId)
         return U.Ok({
             offerId = offer.id,
             itemId = item.id,
@@ -498,9 +487,6 @@ local function sell(actor, itemId, quantity, requestId)
         ensureTradingAllowed(actor)
         local characterId = currentCharacter(actor)
         local inventory = Core.Service("Inventory")
-        if not inventory or not inventory.GetItem or not inventory.TakeFromBag then
-            throw("module_unavailable", "Inventory is unavailable.")
-        end
 
         local item = inventory.GetItem(itemId)
         if not item or item.characterId ~= characterId then throw("item_not_found", "The item was not found.") end
@@ -538,14 +524,14 @@ local function sell(actor, itemId, quantity, requestId)
                 minutesToFirstIncome = firstIncome.minutes,
             })
         end)
-        if firstIncomeFlag and LifeRP.Admin and LifeRP.Admin.Audit then
+        if firstIncomeFlag then
             pcall(LifeRP.Admin.Audit, actor, "economy.firstIncome", characterId, {
                 minutes = firstIncome.minutes, amount = amount, itemId = def.id, kind = "shop",
             })
         end
 
         notifyCharacter(characterId)
-        if inventory.NotifyCharacter then pcall(inventory.NotifyCharacter, characterId) end
+        pcall(inventory.NotifyCharacter, characterId)
         return U.Ok({ itemId = item.id, quantity = quantity, amount = amount, balance = newBalance,
             minutesToFirstIncome = firstIncome and firstIncome.minutes or nil })
     end)

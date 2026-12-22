@@ -157,11 +157,9 @@ local function placeBankTerminal(actor, data)
         saveBankTerminals(map, current)
     end)
     spawnBankTerminalEntity(terminal)
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.bankTerminalPlace", id, {
-            map = map, label = label, x = x, y = y, z = z,
-        })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.bankTerminalPlace", id, {
+        map = map, label = label, x = x, y = y, z = z,
+    })
     return U.Ok(terminal)
 end
 
@@ -185,9 +183,7 @@ local function removeBankTerminal(actor, terminalId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPBankTerminalId == terminalId then ent:Remove() end
     end
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        pcall(LifeRP.Admin.Audit, actor, "economy.bankTerminalRemove", terminalId, { map = map })
-    end
+    pcall(LifeRP.Admin.Audit, actor, "economy.bankTerminalRemove", terminalId, { map = map })
     return U.Ok({ removed = terminalId })
 end
 

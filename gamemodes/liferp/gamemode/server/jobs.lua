@@ -54,10 +54,6 @@ end
 local function sendState(ply)
     if not IsValid(ply) then return false end
     local players = Core.Service("Players")
-    if not players or not players.GetCharacter then
-        Core.Push(ply, "jobs.state", { job = nil })
-        return false
-    end
     local character = players.GetCharacter(ply)
     if not character then
         Core.Push(ply, "jobs.state", { job = nil })
@@ -77,7 +73,7 @@ local function sendState(ply)
             accesses = job.accesses,
         } or nil,
         occupants = job and job.max and job.max > 0 and countInJob(job.id) or nil,
-        idle = players and players.IsIdle and players.IsIdle(ply) or false,
+        idle = players.IsIdle(ply),
     })
     return true
 end
@@ -184,15 +180,13 @@ end)
 
 Jobs.Start(function()
     local configService = Core.Service("Config")
-    if configService and configService.OnChange then
-        configService.OnChange("Jobs", function()
-            for _, ply in ipairs(player.GetAll()) do
-                if IsValid(ply) then sendState(ply) end
-            end
-        end)
-        Jobs.OnCleanup(function()
-            local live = Core.Service("Config")
-            if live and live.OnChange then live.OnChange("Jobs", nil) end
-        end)
-    end
+    configService.OnChange("Jobs", function()
+        for _, ply in ipairs(player.GetAll()) do
+            if IsValid(ply) then sendState(ply) end
+        end
+    end)
+    Jobs.OnCleanup(function()
+        local live = Core.Service("Config")
+        live.OnChange("Jobs", nil)
+    end)
 end)

@@ -50,15 +50,13 @@ local function registerJob()
     end
     if not result.data.registered then return end
 
-    if LifeRP.Admin and LifeRP.Admin.Audit then
-        LifeRP.Admin.Audit(Core.Console, "saltado.job_registered", "job:" .. JOB_ID, { revision = result.data.revision })
-    end
+    LifeRP.Admin.Audit(Core.Console, "saltado.job_registered", "job:" .. JOB_ID, { revision = result.data.revision })
     Core.Log("Saltado", "Registered job %s at configuration revision %s.", JOB_ID, tostring(result.data.revision))
 end
 
 local function desiredJumpPower(ply)
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(ply)
+    local character = players.GetCharacter(ply)
     if character and character.jobId == JOB_ID then return HIGH_JUMP_POWER end
     return DEFAULT_JUMP_POWER
 end

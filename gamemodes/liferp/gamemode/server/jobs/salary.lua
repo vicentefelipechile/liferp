@@ -35,7 +35,6 @@ local function runSalaryCycle()
 
     local economy = Core.Service("Economy")
     local players = Core.Service("Players")
-    if not economy or not economy.PaySalary or not players then return end
 
     local interval = LifeRP.Config.Get("economy.salary_interval") or 600
     local cycle = math.floor(Shared.now() / interval)

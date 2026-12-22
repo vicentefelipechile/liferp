@@ -30,20 +30,15 @@ function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
     if not self.LifeRPInstanceId then return false end
 
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.UseWorld then
-        inventory.UseWorld(activator, self.LifeRPInstanceId)
-    elseif inventory and inventory.PickupWorld then
-        inventory.PickupWorld(activator, self.LifeRPInstanceId)
-    end
+    local inventory = LifeRP.Core.Service("Inventory")
+    inventory.UseWorld(activator, self.LifeRPInstanceId)
     return true
 end
 
 function ENT:OnRemove()
     if self._lrpRemoving then return end
-    local inventory = LifeRP and LifeRP.Core and LifeRP.Core.Service("Inventory")
-    if inventory and inventory.OnWorldEntityRemoved and self.LifeRPInstanceId then
-        inventory.OnWorldEntityRemoved(self.LifeRPInstanceId)
+    if self.LifeRPInstanceId then
+        LifeRP.Core.Service("Inventory").OnWorldEntityRemoved(self.LifeRPInstanceId)
     end
 end
 

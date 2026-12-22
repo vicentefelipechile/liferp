@@ -55,7 +55,7 @@ end
 local function hasPolicePower(actor)
     if not IsValid(actor) then return false end
     local players = Core.Service("Players")
-    if players and players.HasCapability and players.HasCapability(actor, "police.arrest") then return true end
+    if players.HasCapability(actor, "police.arrest") then return true end
     return A.Can(actor, Enums.Privilege.POLICE_MANAGE)
 end
 
@@ -101,7 +101,7 @@ end
 local function sendState(ply)
     if not IsValid(ply) then return false end
     local players = Core.Service("Players")
-    local character = players and players.GetCharacter(ply)
+    local character = players.GetCharacter(ply)
     if not character then
         Core.Push(ply, "police.state", { arrested = false })
         return true
@@ -120,15 +120,12 @@ local function stripArrestedTools(ply)
     if not IsValid(ply) then return end
     ply:StripWeapons()
     local inventory = Core.Service("Inventory")
-    if inventory and inventory.SyncEquipment then
-        local ok, err = pcall(inventory.SyncEquipment, ply)
-        if not ok then Core.Diagnostics.Report("Police", "sync_equipment_failed", tostring(err)) end
-    end
+    local ok, err = pcall(inventory.SyncEquipment, ply)
+    if not ok then Core.Diagnostics.Report("Police", "sync_equipment_failed", tostring(err)) end
 end
 
 local function releasePosition(ply)
     local players = Core.Service("Players")
-    if not players or not players.ApplyPosition then return false end
     if players.ApplyPosition(ply, "release") then return true end
     return players.ApplyPosition(ply, Enums.PositionKind.SPAWN)
 end
@@ -143,7 +140,7 @@ local function releaseRecord(record, actor, requestId, status, reason)
 
     local characterId = record.character_id
     local players = Core.Service("Players")
-    local ply = players and players.GetPlayerByCharacterId and players.GetPlayerByCharacterId(characterId) or nil
+    local ply = players.GetPlayerByCharacterId(characterId)
     local inventory = Core.Service("Inventory")
     local restored = nil
 
@@ -158,7 +155,7 @@ local function releaseRecord(record, actor, requestId, status, reason)
                 .. ", release_actor = " .. Shared.Storage.Escape(actorLabel(actor))
                 .. " WHERE id = " .. tonumber(record.id))
 
-            if LifeRP.Config.Get("general.arrest_confiscate") and inventory and inventory.RestoreConfiscated then
+            if LifeRP.Config.Get("general.arrest_confiscate") then
                 restored = inventory.RestoreConfiscated(characterId)
             end
 
@@ -181,7 +178,7 @@ local function releaseRecord(record, actor, requestId, status, reason)
         if not releasePosition(ply) then
             Core.Notify(ply, "You were released, but no release position is configured.", "warning")
         end
-        if players.RefreshLoadout then players.RefreshLoadout(ply) end
+        players.RefreshLoadout(ply)
         sendState(ply)
         Core.Notify(ply, status == Enums.PoliceStatus.EXPIRED and "Your sentence expired." or "You were released.", "success")
         if restored and restored.data and restored.data.remaining and restored.data.remaining > 0 then
@@ -209,7 +206,6 @@ local function arrest(actor, targetPly, reason, requestId)
         if not hasPolicePower(actor) then throw("not_authorized", "You are not on police duty.") end
 
         local players = Core.Service("Players")
-        if not players then throw("module_unavailable", "Player state is unavailable.") end
         local actorCharacter = players.GetCharacter(actor)
         local targetCharacter = players.GetCharacter(targetPly)
         if not actorCharacter then throw("no_character", "Select a character first.") end
@@ -224,7 +220,7 @@ local function arrest(actor, targetPly, reason, requestId)
             throw("too_far", "The target is too far away.")
         end
 
-        local jail = players.GetMapPosition and players.GetMapPosition("jail") or nil
+        local jail = players.GetMapPosition("jail")
         if not jail then throw("jail_not_configured", "No jail position is configured for this map.") end
 
         local safeReason = U.SanitizeChat(reason or "Arrested by police", 120) or "Arrested by police"
@@ -246,9 +242,6 @@ local function arrest(actor, targetPly, reason, requestId)
 
                 if LifeRP.Config.Get("general.arrest_confiscate") then
                     local inventory = Core.Service("Inventory")
-                    if not inventory or not inventory.ConfiscateAll then
-                        throw("module_unavailable", "Inventory is unavailable.")
-                    end
                     local result = inventory.ConfiscateAll(actor, targetCharacter.id)
                     if type(result) == "table" and result.ok then
                         confiscated = result.data
@@ -279,10 +272,8 @@ local function arrest(actor, targetPly, reason, requestId)
         sendState(targetPly)
         Core.Notify(actor, "Arrested " .. targetPly:Nick() .. ".", "success")
         Core.Notify(targetPly, "You were arrested: " .. safeReason, "warning")
-        if LifeRP.Admin and LifeRP.Admin.Audit then
-            local auditOk, auditErr = pcall(LifeRP.Admin.Audit, actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
-            if not auditOk then Core.Diagnostics.Report("Police", "audit_failed", tostring(auditErr)) end
-        end
+        local auditOk, auditErr = pcall(LifeRP.Admin.Audit, actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
+        if not auditOk then Core.Diagnostics.Report("Police", "audit_failed", tostring(auditErr)) end
         return U.Ok({ recordId = recordId, expiresAt = expiresAt, confiscated = confiscated })
     end)
 end
@@ -293,7 +284,7 @@ local function release(actor, targetPly, reason, requestId)
     if not hasPolicePower(actor) then return U.Err("not_authorized", "You are not on police duty.") end
 
     local players = Core.Service("Players")
-    local targetCharacter = players and players.GetCharacter(targetPly)
+    local targetCharacter = players.GetCharacter(targetPly)
     if not targetCharacter then return U.Err("target_no_character", "The target has no active character.") end
     local record = activeRecord(targetCharacter.id)
     if not record then return U.Err("not_arrested", "That character is not arrested.") end
@@ -394,13 +385,12 @@ Police.Start(function()
         expireAll()
 
         local players = Core.Service("Players")
-        if not players then return end
         for _, ply in ipairs(player.GetAll()) do
             if IsValid(ply) and ply:Alive() then
                 local character = players.GetCharacter(ply)
                 local record = character and activeRecord(character.id)
                 if record then
-                    local jail = players.GetMapPosition and players.GetMapPosition("jail") or nil
+                    local jail = players.GetMapPosition("jail")
                     if jail and ply:GetPos():Distance(jail) > JAIL_RADIUS then
                         players.TeleportTo(ply, "jail")
                         Core.Notify(ply, "You cannot leave the jail area while arrested.", "warning")
@@ -434,7 +424,7 @@ Police.Start(function()
 
     Police.Command("police", "Show your arrest status.", function(ply)
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(ply)
+        local character = players.GetCharacter(ply)
         local record = character and activeRecord(character.id)
         if record then
             Core.Notify(ply, string.format("Arrested: %s. Release in %d seconds.", record.reason,
@@ -446,7 +436,7 @@ Police.Start(function()
 
     Police.Action("police.state", function(ply)
         local players = Core.Service("Players")
-        local character = players and players.GetCharacter(ply)
+        local character = players.GetCharacter(ply)
         local record = character and activeRecord(character.id)
         return U.Ok({
             arrested = record ~= nil,

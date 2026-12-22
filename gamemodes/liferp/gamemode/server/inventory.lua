@@ -2,7 +2,7 @@
 -- LifeRP / server/inventory.lua
 -- Inventory category root: shared item/container helpers, definitions, config application and service surface.
 -- Children (inventory.grid, inventory.equipment, inventory.delivery, inventory.world, inventory.repair,
--- inventory.item_use) implement operations via their own handles and publish onto Shared.
+-- inventory.item_use, inventory.shipments) implement operations via their own handles and publish onto Shared.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -63,7 +63,6 @@ end
 
 local function currentCharacter(actor)
     local players = Core.Service("Players")
-    if not players then throw("module_unavailable", "Player state is unavailable.") end
     local characterId = players.GetCharacterId(actor)
     if not characterId then throw("no_character", "Select a character first.") end
     return characterId
@@ -405,17 +404,11 @@ end
 
 local function notifyCharacter(characterId)
     local players = Core.Service("Players")
-    if not players or not players.GetPlayerByCharacterId then return end
     local ply = players.GetPlayerByCharacterId(characterId)
-    if IsValid(ply) then
+    if ply then
         -- Snapshot lives in inventory.equipment; resolve it at call time so
         -- load order and per-file reloads cannot leave a stale or nil alias.
         local snapshot = Shared.snapshot
-        if type(snapshot) ~= "function" then
-            Core.Diagnostics.Report("Inventory", "snapshot_push_failed", "snapshot is unavailable")
-            Core.Push(ply, "inventory.changed", {})
-            return
-        end
         local ok, state = pcall(snapshot, characterId)
         if not ok then
             Core.Diagnostics.Report("Inventory", "snapshot_push_failed", tostring(state))
@@ -675,26 +668,24 @@ Inventory.Start(function(ctx)
     refreshDefinitions(LifeRP.Config.GetAll())
 
     local configService = Core.Service("Config")
-    if configService and configService.OnChange then
-        configService.OnChange("Inventory", applyConfig)
-        ctx.OnCleanup(function()
-            local live = Core.Service("Config")
-            if live and live.OnChange then live.OnChange("Inventory", nil) end
-        end)
-    end
+    configService.OnChange("Inventory", applyConfig)
+    ctx.OnCleanup(function()
+        local live = Core.Service("Config")
+        live.OnChange("Inventory", nil)
+    end)
 
     Inventory.Hook("InitPostEntity", function()
         Inventory.TimerSimple(1, function()
-            if Shared.Reconcile then Shared.Reconcile() end
+            Shared.Reconcile()
         end)
     end)
     Inventory.Hook("PostCleanupMap", function()
         Inventory.TimerSimple(2, function()
-            if Shared.Reconcile then Shared.Reconcile() end
+            Shared.Reconcile()
         end)
     end)
     Inventory.TimerSimple(1, function()
-        if Shared.Reconcile then Shared.Reconcile() end
+        Shared.Reconcile()
     end)
     Inventory.Hook("ShutDown", function() Shared.shuttingDown = true end)
     Inventory.Hook("PlayerDroppedWeapon", function(ply, weapon)
@@ -708,7 +699,7 @@ Inventory.Start(function(ctx)
     end)
 
     Inventory.Timer(RECONCILE_INTERVAL, 0, function()
-        if Shared.Reconcile then Shared.Reconcile() end
+        Shared.Reconcile()
     end)
 
     Inventory.Command("inventory", "Open the inventory.", function(ply)
