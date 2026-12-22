@@ -76,6 +76,7 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 
 - Primero se usa lo que el proyecto ya tiene: F4 (Jobs/Shop/Properties/Character/Help/Admin), categorías, catálogo `items`, ofertas, inventario, Economy, Jobs y el resto de fachadas. **Prohibido** montar un sistema paralelo encima (otra tienda, otra compra, otro inventario, otro cobro, otro comando para colocar lo que ya está en la bolsa) cuando el flujo ya existe.
 - Nada de sobreingeniería. El cambio más simple que cumpla el pedido, usando las piezas actuales. No se inventa un framework dentro del framework.
+- En respuestas al jugador o en GitHub: ir al grano. **Prohibido** relleno como «tienes razón», repetir el pedido o alargar la disculpa. Decir solo qué cambió.
 - Sin prefijos numéricos en nombres de archivo, sin listas de forwards, sin archivos `context`/`api`, sin variables/funciones globales sueltas, sin imports no usados, sin código muerto comentado.
 - Funciones chicas y de un solo propósito; retornos tempranos en errores; anidación mínima.
 - Un cambio = una categoría como máximo por paso (migración categoría por categoría). No mezclar refactor de estructura con cambios de comportamiento en el mismo paso salvo que el comportamiento sea el objeto del cambio.
