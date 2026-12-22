@@ -87,7 +87,7 @@ Enums.Define("InventoryLocation", { "grid", "equipment", "world", "recovery", "t
 
 Enums.Define("ContainerKind", { "bag", "pocket", "attached", "confiscated" })
 
-Enums.Define("ItemUse", { "none", "heal" })
+Enums.Define("ItemUse", { "none", "heal", "place" })
 
 
 Enums.Define("OperationStatus", { "pending", "done", "failed" })

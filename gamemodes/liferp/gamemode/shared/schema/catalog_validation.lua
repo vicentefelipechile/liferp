@@ -23,6 +23,7 @@ local knownCapabilities = {
     ["police.arrest"] = true,
     ["players.heal"] = true,
     ["heists.rob"] = true,
+    ["radio.host"] = true,
 }
 
 local knownJobTools = {

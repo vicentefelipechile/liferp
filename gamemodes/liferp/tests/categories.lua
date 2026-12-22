@@ -25,12 +25,26 @@ for _, entityId in ipairs(items.entities or {}) do
     if entityId == "donation_jar" then listedJar = true end
 end
 assert(listedJar, "the donation jar must be listed in the shop items category")
+local listedRadio = false
+for _, entityId in ipairs(items.entities or {}) do
+    if entityId == "portable_radio" then listedRadio = true end
+end
+assert(listedRadio, "portable radios must be listed in the shop items category")
 local defaults = Schema.Defaults()
 for _, item in ipairs(defaults.items) do
     if item.id == "dirty_money_bag" or item.id == "pocket" then
         assert(item.purchasable == false, item.id .. " must not be purchasable")
     end
+    if item.id == "portable_radio" then
+        assert(item.purchasable == true, "portable radios must be purchasable in the shop")
+    end
 end
+local others = Shared.Get("others")
+local listedHost = false
+for _, jobId in ipairs(others.member_jobs or {}) do
+    if jobId == "radio_host" then listedHost = true end
+end
+assert(listedHost, "the radio host job must be listed in Others")
 
 local vip = {
     id = "vip_weapons", name = "VIP Weapons", enabled = true,

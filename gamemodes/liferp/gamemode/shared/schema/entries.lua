@@ -283,6 +283,51 @@ entry("heists.washer_model", "Heists", "Washer model", "string", {
     description = "World model used for money washers.",
 })
 
+entry("radio.enabled", "Radio", "Radio station enabled", "bool", {
+    default = true, public = true,
+    description = "Enable the radio host job tools, radios and city screens.",
+})
+entry("radio.listen_range", "Radio", "Radio listen range", "int", {
+    default = 180, min = 64, max = 600, public = true,
+    description = "How close a player must stand to a powered radio to hear the host.",
+})
+entry("radio.ad_rotate_seconds", "Radio", "Ad rotation seconds", "int", {
+    default = 12, min = 4, max = 120, public = true,
+    description = "Seconds each approved ad stays on the city screens.",
+})
+entry("radio.contest_host_percent", "Radio", "Contest host cut", "int", {
+    default = 30, min = 0, max = 90,
+    description = "Percent of a call-in contest pot kept by the radio host.",
+})
+entry("radio.station_model", "Radio", "Station model", "string", {
+    default = "models/props_lab/reciever01b.mdl", min = 5, max = 256, public = true,
+    description = "World model used for the radio station and microphone.",
+})
+entry("radio.radio_model", "Radio", "Radio model", "string", {
+    default = "models/props_lab/citizenradio.mdl", min = 5, max = 256, public = true,
+    description = "World model used for portable radios.",
+})
+entry("radio.camera_model", "Radio", "Camera model", "string", {
+    default = "models/dav0r/camera.mdl", min = 5, max = 256, public = true,
+    description = "World model used for the live broadcast camera.",
+})
+entry("radio.screen_model", "Radio", "Screen model", "string", {
+    default = "models/props_lab/monitor02.mdl", min = 5, max = 256, public = true,
+    description = "World model used for city screens.",
+})
+entry("radio.kiosk_model", "Radio", "Ad stand model", "string", {
+    default = "models/props_lab/monitor01b.mdl", min = 5, max = 256, public = true,
+    description = "World model used for ad stands.",
+})
+entry("radio.image_hosts", "Radio", "Allowed image hosts", "stringlist", {
+    default = {
+        "i.imgur.com", "imgur.com", "i.ibb.co", "ibb.co",
+        "cdn.discordapp.com", "media.discordapp.net", "i.postimg.cc", "postimg.cc",
+    },
+    minItems = 1, maxItems = 32, itemMin = 3, itemMax = 64, public = true,
+    description = "Image hosting sites allowed for radio ads. Other websites are rejected.",
+})
+
 entry("police.enabled", "Police", "Police enabled", "bool", {
     default = true, public = true,
     description = "Enable arrests, releases and confiscation.",

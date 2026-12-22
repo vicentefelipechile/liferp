@@ -49,6 +49,12 @@ do
         end
     end
     assert(not ids.builder and ids.citizen, "default catalog must keep citizen and drop builder")
+    assert(ids.radio_host, "default catalog must include the radio host")
+    for _, job in ipairs(defaults.jobs) do
+        if job.id == "radio_host" then
+            assert(job.max == 1, "radio host must be limited to one slot")
+        end
+    end
     local builderPayload = basePayload()
     local builderIndex = addJob(builderPayload, {
         id = "h051_builder", name = "Legacy Builder", description = "Should be rejected.",

@@ -168,6 +168,27 @@ local defaults = {
         vault_model = "models/props/cs_assault/MoneyPallet.mdl",
         washer_model = "models/Humans/Group03/male_04.mdl",
     },
+    radio = {
+        enabled = true,
+        listen_range = 180,
+        ad_rotate_seconds = 12,
+        contest_host_percent = 30,
+        station_model = "models/props_lab/reciever01b.mdl",
+        radio_model = "models/props_lab/citizenradio.mdl",
+        camera_model = "models/dav0r/camera.mdl",
+        screen_model = "models/props_lab/monitor02.mdl",
+        kiosk_model = "models/props_lab/monitor01b.mdl",
+        image_hosts = {
+            "i.imgur.com",
+            "imgur.com",
+            "i.ibb.co",
+            "ibb.co",
+            "cdn.discordapp.com",
+            "media.discordapp.net",
+            "i.postimg.cc",
+            "postimg.cc",
+        },
+    },
     jobs = {
         {
             id = "citizen", name = "Citizen", description = "A regular resident.",
@@ -188,6 +209,10 @@ local defaults = {
         {
             id = "criminal", name = "Criminal", description = "Takes part in bank heists.",
             salary = 35, max = 6, color = { 90, 90, 90 }, capabilities = { "heists.rob" }, sort = 40,
+        },
+        {
+            id = "radio_host", name = "Radio Host", description = "Broadcasts to nearby radios and runs the city screens.",
+            salary = 55, max = 1, color = { 220, 160, 60 }, capabilities = { "radio.host" }, tools = { "physgun" }, sort = 45,
         },
     },
     items = {
@@ -260,6 +285,14 @@ local defaults = {
             usable = "none", use_health = 0, sell_price = 0, sellable = false, purchasable = true, enabled = true, sort = 90,
             place_class = "liferp_donation_jar", max_owned = 1,
         },
+        {
+            id = "portable_radio", name = "Portable Radio", category = "Gear",
+            description = "Place it in the world to hear the radio host.",
+            model = "models/props_lab/citizenradio.mdl",
+            width = 1, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "",
+            usable = "place", use_health = 0, sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
+        },
     },
     offers = {
         { id = "offer_bread", item_id = "bread", price = 25, quantity = 1, enabled = true, sort = 10 },
@@ -269,6 +302,7 @@ local defaults = {
         { id = "offer_crowbar", item_id = "crowbar", price = 200, quantity = 1, enabled = true, sort = 50 },
         { id = "offer_backpack", item_id = "backpack", price = 1500, quantity = 1, enabled = true, sort = 60 },
         { id = "offer_donation_jar", item_id = "donation_jar", price = 50, quantity = 1, enabled = true, sort = 70 },
+        { id = "offer_portable_radio", item_id = "portable_radio", price = 75, quantity = 1, enabled = true, sort = 80 },
     },
     categories = {
         {
@@ -289,7 +323,7 @@ local defaults = {
         {
             id = "others", name = "Others", color = { 160, 160, 160 }, enabled = true, sort = 40,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = { "paramedic", "trader" }, entities = {},
+            weapons = {}, member_jobs = { "paramedic", "trader", "radio_host" }, entities = {},
         },
         {
             id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 50,
@@ -299,7 +333,7 @@ local defaults = {
         {
             id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "donation_jar" },
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "donation_jar", "portable_radio" },
         },
     },
     doors = { overrides = {} },
@@ -438,9 +472,84 @@ local function migrateDonationJar(payload)
     return payload
 end
 
+-- Existing servers keep stored catalogs; add the radio host job and portable radio when absent.
+local function migrateRadioHost(payload)
+    payload.jobs = type(payload.jobs) == "table" and payload.jobs or {}
+    payload.items = type(payload.items) == "table" and payload.items or {}
+    payload.categories = type(payload.categories) == "table" and payload.categories or {}
+    payload.radio = type(payload.radio) == "table" and payload.radio or U.Copy(defaults.radio)
+    payload.offers = type(payload.offers) == "table" and payload.offers or {}
+    local hasJob = false
+    for _, job in ipairs(payload.jobs) do
+        if type(job) == "table" and job.id == "radio_host" then hasJob = true break end
+    end
+    if not hasJob then
+        for _, job in ipairs(defaults.jobs) do
+            if job.id == "radio_host" then
+                payload.jobs[#payload.jobs + 1] = U.Copy(job)
+                break
+            end
+        end
+    end
+    local hasItem = false
+    for _, item in ipairs(payload.items) do
+        if type(item) == "table" and item.id == "portable_radio" then hasItem = true break end
+    end
+    if not hasItem then
+        for _, item in ipairs(defaults.items) do
+            if item.id == "portable_radio" then
+                payload.items[#payload.items + 1] = U.Copy(item)
+                break
+            end
+        end
+    else
+        for _, item in ipairs(payload.items) do
+            if type(item) == "table" and item.id == "portable_radio" then
+                item.purchasable = true
+                item.sellable = true
+                item.usable = "place"
+                item.sell_price = item.sell_price and item.sell_price > 0 and item.sell_price or 35
+            end
+        end
+    end
+    local hasOffer = false
+    for _, offer in ipairs(payload.offers) do
+        if type(offer) == "table" and offer.id == "offer_portable_radio" then hasOffer = true break end
+    end
+    if not hasOffer then
+        for _, offer in ipairs(defaults.offers) do
+            if offer.id == "offer_portable_radio" then
+                payload.offers[#payload.offers + 1] = U.Copy(offer)
+                break
+            end
+        end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" and category.id == "items" then
+            category.entities = type(category.entities) == "table" and category.entities or {}
+            local listed = false
+            for _, entityId in ipairs(category.entities) do
+                if entityId == "portable_radio" then listed = true break end
+            end
+            if not listed then category.entities[#category.entities + 1] = "portable_radio" end
+        end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" and category.id == "others" then
+            category.member_jobs = type(category.member_jobs) == "table" and category.member_jobs or {}
+            local listed = false
+            for _, jobId in ipairs(category.member_jobs) do
+                if jobId == "radio_host" then listed = true break end
+            end
+            if not listed then category.member_jobs[#category.member_jobs + 1] = "radio_host" end
+        end
+    end
+    return payload
+end
+
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))))
+    return migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))
 end
 
 function Schema.GetEntry(key)

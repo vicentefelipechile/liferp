@@ -20,6 +20,7 @@ local Shared = AdminForms.Shared
 Shared.CAPABILITIES = {
     { "police.arrest", "Can arrest players" },
     { "players.heal", "Can heal players" },
+    { "radio.host", "Can host the radio station" },
 }
 Shared.JOB_TOOLS = {
     { "spawner", "Spawn props" },
@@ -60,7 +61,7 @@ Shared.ITEM_FIELDS = {
     { "weapon_class", "Installed weapon class (optional)", "string" },
     { "weapon_batch", "Deliver and store as a weapon batch", "bool" },
     { "adapter", "Weapon adapter", "choice", { { "", "None" }, { "swep", "Native / scripted weapon" } } },
-    { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" } } },
+    { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" }, { "place", "Place in the world" } } },
     { "use_health", "Health restored", "number" },
     { "sellable", "Allow selling", "bool" },
     { "purchasable", "Allow buying in the shop", "bool" },

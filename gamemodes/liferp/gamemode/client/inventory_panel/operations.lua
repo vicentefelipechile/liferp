@@ -117,7 +117,7 @@ local function showItemMenu(item, x, y)
     local isHolder = (item.containerCols or 0) > 0
     local menu = DermaMenu()
 
-    if inCarried and item.usable == "heal" then
+    if inCarried and (item.usable == "heal" or item.usable == "place") then
         menu:AddOption("Use", function()
             Core.Request("inventory.use", { itemId = item.id, requestId = UI.RequestId() }, function(result)
                 Shared.afterOperation(result, "Item used.")

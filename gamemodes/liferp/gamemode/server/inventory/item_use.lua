@@ -7,6 +7,7 @@
 -- Imports
 -- =========================================================================================================
 
+local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 
@@ -43,6 +44,9 @@ local function useItem(actor, itemId, requestId)
             Shared.throw("item_unavailable", "The item is not in a carried container.")
         end
         local def = Shared.definition(item.definitionId)
+        if def and def.usable == ITEM_USE.PLACE then
+            return Core.Service("radio.station").PlaceFromInventory(actor, item, requestId)
+        end
         if not def or def.usable ~= ITEM_USE.HEAL then Shared.throw("not_usable", "That item cannot be used.") end
         if Shared.isRestrictedDefinition(item.definitionId) then
             Shared.throw("restricted_item", "Restricted merchandise cannot be consumed or used through common commerce.")

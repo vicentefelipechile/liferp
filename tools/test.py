@@ -106,9 +106,10 @@ schema_order = ("catalog_validation.lua", "defaults.lua", "entries.lua", "public
 for name in schema_order:
     schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "schema" / name).read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "job_templates.lua").read_text(encoding="utf-8"))
+schema_lua.execute((GAMEMODE / "tests" / "radio.lua").read_text(encoding="utf-8"))
 schema_lua.execute("""
     LifeRP.Config = LifeRP.Config or {}
 """)
 schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "categories.lua").read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "categories.lua").read_text(encoding="utf-8"))
-print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, job template and category checks.")
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, job template, radio host and category checks.")
