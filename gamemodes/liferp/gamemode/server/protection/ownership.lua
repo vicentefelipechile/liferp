@@ -19,6 +19,10 @@ local A = LifeRP.Internal.Admin
 local Ownership = LifeRP.Core.Extend("protection").To("ownership")
 local Shared = Ownership.Category().Shared
 
+local SHARE_FLAG_TOKENS = {
+    move = true, tools = true, tool = true, use = true, all = true, physgun = true,
+}
+
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
@@ -202,11 +206,34 @@ local function notify(ply, message, kind)
     Core.Notify(ply, message, kind or "warning")
 end
 
-local function sameDimension(ply, ent)
-    local dimensions = Core.Service("Dimensions")
-    local entDim = dimensions.GetEntity(ent)
-    if entDim == nil then return false end
-    return dimensions.GetPlayer(ply) == entDim
+local function findPlayer(query)
+    query = string.lower(U.Trim(query or ""))
+    if query == "" then return nil, "Write a player name." end
+    local exact, partial = {}, {}
+    for _, ply in ipairs(player.GetAll()) do
+        if IsValid(ply) then
+            local nick = string.lower(ply:Nick())
+            local character = string.lower(ply:GetNWString("LifeRP.Character", ""))
+            if nick == query or character == query then
+                exact[#exact + 1] = ply
+            elseif nick:find(query, 1, true) or character:find(query, 1, true) then
+                partial[#partial + 1] = ply
+            end
+        end
+    end
+    if #exact == 1 then return exact[1] end
+    if #exact > 1 then return nil, "That name is ambiguous." end
+    if #partial == 1 then return partial[1] end
+    if #partial > 1 then return nil, "That name is ambiguous." end
+    return nil, "Player not found."
+end
+
+local function lookedEntity(ply)
+    if not IsValid(ply) then return nil end
+    local trace = ply:GetEyeTrace()
+    local ent = trace and trace.Entity
+    if not IsValid(ent) or ent:IsWorld() then return nil end
+    return ent
 end
 
 local function claim(ply, ent)
@@ -253,14 +280,15 @@ local function claim(ply, ent)
 end
 
 local function canInteract(ply, ent)
-    if not IsValid(ply) or not IsValid(ent) then return false end
-    -- Dimensions stay a hard boundary even for bypass holders and when protection is off.
-    if not sameDimension(ply, ent) then return false end
-    if not Shared.configEnabled() then return true end
-    local record = ownerRecord(ent)
-    if not record then return true end
-    if isBypass(ply) then return true end
-    return record.steamid == Shared.steamidOf(ply)
+    return Shared.canAct(ply, ent, Shared.ACTION_MOVE)
+end
+
+local function canTool(ply, ent)
+    return Shared.canAct(ply, ent, Shared.ACTION_TOOL)
+end
+
+local function canUse(ply, ent)
+    return Shared.canAct(ply, ent, Shared.ACTION_USE)
 end
 
 local function jobFor(ply)
@@ -295,11 +323,11 @@ end
 
 local function shouldBlockTool(ply, tr, tool)
     if not Shared.configEnabled() then return false end
+    if tr and IsValid(tr.Entity) then
+        if not canTool(ply, tr.Entity) then return true end
+    end
     if isBypass(ply) then return false end
     if not canUseTool(ply, tool) then return true end
-    if tr and IsValid(tr.Entity) then
-        if not canInteract(ply, tr.Entity) then return true end
-    end
     local targetPos = tr and tr.HitPos or (tr and IsValid(tr.Entity) and tr.Entity:GetPos()) or ply:GetPos()
     local allowed = constructionCheck(ply, targetPos)
     if not allowed then return true end
@@ -403,6 +431,59 @@ local function pendingCleanup(steamid)
     return Shared.pendingCleanup[steamid]
 end
 
+local function shareFriend(ply, target, flags)
+    if not Shared.flag("sharing_enabled", true) or not Shared.flag("share_friends", true) then
+        return U.Err("sharing_disabled", "Friend sharing is disabled.")
+    end
+    if not IsValid(ply) or not IsValid(target) then
+        return U.Err("invalid_target", "Player not found.")
+    end
+    if ply == target then return U.Err("invalid_target", "You already own your props.") end
+    local ownerSteam = Shared.steamidOf(ply)
+    local friendSteam = Shared.steamidOf(target)
+    Shared.friendShares[ownerSteam] = Shared.friendShares[ownerSteam] or {}
+    Shared.friendShares[ownerSteam][friendSteam] = flags or Shared.defaultShareFlags()
+    return U.Ok({ steamid = friendSteam, flags = Shared.friendShares[ownerSteam][friendSteam] })
+end
+
+local function unshareFriend(ply, target)
+    local ownerSteam = Shared.steamidOf(ply)
+    local friendSteam = Shared.steamidOf(target)
+    if Shared.friendShares[ownerSteam] then
+        Shared.friendShares[ownerSteam][friendSteam] = nil
+    end
+    return U.Ok({ steamid = friendSteam })
+end
+
+local function shareObject(ply, target, ent, flags)
+    if not Shared.flag("sharing_enabled", true) or not Shared.flag("share_objects", true) then
+        return U.Err("sharing_disabled", "Object sharing is disabled.")
+    end
+    if not IsValid(ent) then return U.Err("invalid_entity", "Look at one of your props.") end
+    local record = ownerRecord(ent)
+    if not record or record.steamid ~= Shared.steamidOf(ply) then
+        return U.Err("not_owner", "You can only share objects you own.")
+    end
+    if ply == target then return U.Err("invalid_target", "You already own that object.") end
+    local friendSteam = Shared.steamidOf(target)
+    Shared.objectShares[ent] = Shared.objectShares[ent] or {}
+    Shared.objectShares[ent][friendSteam] = flags or Shared.defaultShareFlags()
+    return U.Ok({ steamid = friendSteam, flags = Shared.objectShares[ent][friendSteam] })
+end
+
+local function unshareObject(ply, target, ent)
+    if not IsValid(ent) then return U.Err("invalid_entity", "Look at one of your props.") end
+    local record = ownerRecord(ent)
+    if not record or record.steamid ~= Shared.steamidOf(ply) then
+        return U.Err("not_owner", "You can only unshare objects you own.")
+    end
+    local friendSteam = Shared.steamidOf(target)
+    if Shared.objectShares[ent] then
+        Shared.objectShares[ent][friendSteam] = nil
+    end
+    return U.Ok({ steamid = friendSteam })
+end
+
 Shared.isBypass = isBypass
 Shared.canBuild = canBuild
 Shared.zoneAt = zoneAt
@@ -418,11 +499,14 @@ Shared.schedulePendingCleanup = schedulePendingCleanup
 Shared.notify = notify
 Shared.claim = claim
 Shared.canInteract = canInteract
+Shared.canUse = canUse
 Shared.canUseTool = canUseTool
 Shared.canUsePhysgun = canUsePhysgun
 Shared.shouldBlockTool = shouldBlockTool
 Shared.CanInteract = canInteract
+Shared.CanUse = canUse
 Shared.GetOwner = getOwner
+Shared.KindOf = function(ent) return Shared.kindOf(ent) end
 Shared.Cleanup = cleanup
 Shared.SendState = sendState
 Shared.Inspect = inspect
@@ -434,13 +518,19 @@ Shared.ScheduleCleanup = schedulePendingCleanup
 Shared.CancelPendingCleanup = cancelPendingCleanup
 Shared.PendingCleanup = pendingCleanup
 Shared.GlobalCount = globalOwnedCount
+Shared.ShareFriend = shareFriend
+Shared.UnshareFriend = unshareFriend
+Shared.ShareObject = shareObject
+Shared.UnshareObject = unshareObject
 
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================
 
 Ownership.Api("CanInteract", canInteract)
+Ownership.Api("CanUse", canUse)
 Ownership.Api("GetOwner", getOwner)
+Ownership.Api("KindOf", function(ent) return Shared.kindOf(ent) end)
 Ownership.Api("Cleanup", cleanup)
 Ownership.Api("SendState", sendState)
 
@@ -491,9 +581,22 @@ Ownership.Start(function()
     Ownership.Hook("PlayerSpawnedVehicle", function(ply, ent) register(ply, ent) end)
     Ownership.Hook("PlayerSpawnedSENT", function(ply, ent) register(ply, ent) end)
 
+    Ownership.Hook("OnEntityCreated", function(ent)
+        Ownership.TimerSimple(0, function()
+            if not IsValid(ent) or Shared.owned[ent] then return end
+            local kind = Shared.kindOf(ent)
+            if kind ~= "vehicle" and kind ~= "chair" then return end
+            local creator = ent.GetCreator and ent:GetCreator() or nil
+            if IsValid(creator) and creator:IsPlayer() then
+                register(creator, ent)
+            end
+        end)
+    end)
+
     Ownership.Hook("EntityRemoved", function(ent)
         Shared.owned[ent] = nil
         Shared.pickupOrigins[ent] = nil
+        Shared.objectShares[ent] = nil
     end)
 
     Ownership.Hook("CanTool", function(ply, tr, tool)
@@ -505,12 +608,15 @@ Ownership.Start(function()
 
     Ownership.Hook("PhysgunPickup", function(ply, ent)
         if not Shared.configEnabled() then return end
-        if isBypass(ply) then return end
-        if not canUsePhysgun(ply) then return false end
-        if not LifeRP.Config.Get("protection.allow_physgun") then return false end
+        if not canUsePhysgun(ply) and not isBypass(ply) then return false end
+        if not LifeRP.Config.Get("protection.allow_physgun") and not isBypass(ply) then return false end
         if not canInteract(ply, ent) then
-            notify(ply, "That prop belongs to another player.", "warning")
+            notify(ply, ownerRecord(ent) and "That prop belongs to another player." or "You cannot move world props.", "warning")
             return false
+        end
+        if isBypass(ply) then
+            Shared.pickupOrigins[ent] = { pos = ent:GetPos(), ply = ply }
+            return
         end
         local allowed, reason = constructionCheck(ply, ent:GetPos())
         if not allowed then
@@ -538,11 +644,14 @@ Ownership.Start(function()
 
     Ownership.Hook("GravGunPickupAllowed", function(ply, ent)
         if not Shared.configEnabled() then return end
-        if isBypass(ply) then return end
-        if not canBuild(ply) then return false end
+        if not canBuild(ply) and not isBypass(ply) then return false end
         if not canInteract(ply, ent) then
-            notify(ply, "That prop belongs to another player.", "warning")
+            notify(ply, ownerRecord(ent) and "That prop belongs to another player." or "You cannot move world props.", "warning")
             return false
+        end
+        if isBypass(ply) then
+            Shared.pickupOrigins[ent] = { pos = ent:GetPos(), ply = ply }
+            return
         end
         local allowed, reason = constructionCheck(ply, ent:GetPos())
         if not allowed then
@@ -554,30 +663,29 @@ Ownership.Start(function()
 
     Ownership.Hook("GravGunPunt", function(ply, ent)
         if not Shared.configEnabled() then return end
-        if isBypass(ply) then return end
-        if not canBuild(ply) then return false end
+        if not Shared.flag("anti_grief", true) then return end
+        if not canBuild(ply) and not isBypass(ply) then return false end
         if not canInteract(ply, ent) then
-            notify(ply, "That prop belongs to another player.", "warning")
+            notify(ply, ownerRecord(ent) and "That prop belongs to another player." or "You cannot move world props.", "warning")
             return false
         end
     end)
 
     Ownership.Hook("AllowPlayerPickup", function(ply, ent)
         if not Shared.configEnabled() then return end
-        if isBypass(ply) then return end
-        if ownerRecord(ent) and not canInteract(ply, ent) then
-            notify(ply, "That prop belongs to another player.", "warning")
+        if not canInteract(ply, ent) then
+            notify(ply, ownerRecord(ent) and "That prop belongs to another player." or "You cannot move world props.", "warning")
             return false
         end
     end)
 
     Ownership.Hook("PlayerUse", function(ply, ent)
+        -- DarkRP default: anyone may press use, including on owned entities.
+        if Shared.isSitTarget(ent) then return end
         if not Shared.configEnabled() then return end
-        if isBypass(ply) then return end
-        if ownerRecord(ent) and not canInteract(ply, ent) then
-            notify(ply, "That prop belongs to another player.", "warning")
-            return false
-        end
+        if canUse(ply, ent) then return end
+        notify(ply, "You cannot use that entity.", "warning")
+        return false
     end)
 
     Ownership.Hook("EntityTakeDamage", function(target, damageInfo)
@@ -600,10 +708,82 @@ Ownership.Start(function()
         end
         if LifeRP.Config.Get("protection.allow_prop_damage") then return end
         if IsValid(attacker) and attacker:IsPlayer() then
-            if isBypass(attacker) then return end
-            if ownerRecord(target).steamid == Shared.steamidOf(attacker) then return end
+            if Shared.canAct(attacker, target, Shared.ACTION_TOOL) then return end
         end
         return true
+    end)
+
+    local function shareTarget(ply, args)
+        local target, message = findPlayer(table.concat(args or {}, " "))
+        if not target then
+            local name = args and args[1]
+            target, message = findPlayer(name or "")
+        end
+        return target, message
+    end
+
+    Ownership.Command("shareprops", "Share your props with a friend: /shareprops <player> [move|tools|use|all].", function(ply, args)
+        args = args or {}
+        local flags = Shared.parseShareFlags(args[#args])
+        local nameArgs = args
+        if args[#args] and SHARE_FLAG_TOKENS[string.lower(args[#args])] then
+            nameArgs = {}
+            for i = 1, #args - 1 do nameArgs[i] = args[i] end
+        end
+        local target, message = shareTarget(ply, nameArgs)
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local result = shareFriend(ply, target, flags)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") return end
+        Core.Notify(ply, "You shared your props with " .. target:Nick() .. ".", "success")
+    end)
+
+    Ownership.Command("unshareprops", "Stop sharing your props with a friend: /unshareprops <player>.", function(ply, args)
+        local target, message = shareTarget(ply, args)
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        unshareFriend(ply, target)
+        Core.Notify(ply, "You stopped sharing props with " .. target:Nick() .. ".", "success")
+    end)
+
+    Ownership.Command("propfriends", "List friends who can use your props.", function(ply)
+        local ownerSteam = Shared.steamidOf(ply)
+        local friends = Shared.friendShares[ownerSteam] or {}
+        local count = 0
+        for steamid, flags in pairs(friends) do
+            count = count + 1
+            Core.Notify(ply, steamid .. " move=" .. tostring(flags.move) .. " tools=" .. tostring(flags.tools) .. " use=" .. tostring(flags.use), "info")
+        end
+        if count == 0 then Core.Notify(ply, "You are not sharing props with anyone.", "info") end
+    end)
+
+    Ownership.Command("shareprop", "Share the object you are looking at: /shareprop <player> [move|tools|use|all].", function(ply, args)
+        args = args or {}
+        local flags = Shared.parseShareFlags(args[#args])
+        local nameArgs = args
+        if args[#args] and SHARE_FLAG_TOKENS[string.lower(args[#args])] then
+            nameArgs = {}
+            for i = 1, #args - 1 do nameArgs[i] = args[i] end
+        end
+        local target, message = shareTarget(ply, nameArgs)
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local result = shareObject(ply, target, lookedEntity(ply), flags)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") return end
+        Core.Notify(ply, "You shared that object with " .. target:Nick() .. ".", "success")
+    end)
+
+    Ownership.Command("unshareprop", "Stop sharing the object you are looking at: /unshareprop <player>.", function(ply, args)
+        local target, message = shareTarget(ply, args)
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local result = unshareObject(ply, target, lookedEntity(ply))
+        if not result.ok then Core.Notify(ply, result.error.message, "error") return end
+        Core.Notify(ply, "You stopped sharing that object with " .. target:Nick() .. ".", "success")
+    end)
+
+    Ownership.Command("propowner", "Show who owns the object you are looking at.", function(ply)
+        local ent = lookedEntity(ply)
+        if not ent then Core.Notify(ply, "Look at an object first.", "error") return end
+        local record = ownerRecord(ent)
+        if not record then Core.Notify(ply, "That object belongs to the world.", "info") return end
+        Core.Notify(ply, "Owner: " .. tostring(record.steamid), "info")
     end)
 
     Ownership.Command("cleanupprops", "Remove your protected props.", function(ply)

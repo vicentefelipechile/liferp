@@ -350,8 +350,10 @@ door groups; exclusion zones (`spawn`, `jail`) deny construction.
 
 | Function | Notes |
 | --- | --- |
-| `CanInteract(actor, ent)` | Raw. Runtime ownership check. |
+| `CanInteract(actor, ent)` | Raw. Runtime move/physgun ownership check. |
+| `CanUse(actor, ent)` | Raw. Use (`+use`) check. Open by default; chairs and vehicles are never blocked. |
 | `GetOwner(ent)` | Raw. Runtime owner record. |
+| `KindOf(ent)` | Raw. `prop`, `entity`, `vehicle` or `chair`. |
 | `Cleanup(actor, targetSteamID)` | Requires `liferp.protection.bypass`; removes tracked props. |
 | `SendState(actor)` | Raw. Props and limit for the HUD. |
 
@@ -365,6 +367,14 @@ Construction is a common rule, not a job capability: any active, living,
 non-arrested character may build in the exterior and in properties they own
 or are authorized for; protected exclusions deny everyone. Staff bypass is
 the separate `liferp.protection.bypass` privilege.
+
+Ownership covers props, entities, vehicles (including LVS, simfphys and
+similar) and chairs. Each kind, sharing mode, freeze-on-drop, prop-kill
+guard and vehicle run-over rule is a separate `protection.*` config flag.
+World objects default to superadmin groups; other-owner access can use
+CAMI privileges and ULX/ULib groups. Players share with `/shareprops` and
+`/shareprop`. Disconnect cleanup grace is capped at 300 seconds.
+DarkRP addons can call `ent:Getowning_ent()` and the CPPI owner helpers.
 
 ## LifeRP.Dimensions
 
@@ -506,6 +516,8 @@ complete list; payloads and rejections are defined by the owning module.
 Chat commands (27): `/help`, `/ooc`, `/me`, `/ano`, `/character`, `/inventory`,
 `/job`, `/police`, `/buy`, `/door`, `/access`, `/revokeaccess`,
 `/properties`, `/doorinfo`, `/arrest`, `/release`, `/heal`, `/cleanupprops`,
+`/shareprops`, `/unshareprops`, `/propfriends`, `/shareprop`, `/unshareprop`,
+`/propowner`,
 plus the proximity work-panel commands `/bank`, `/pay`, `/trade`,
 `/contracts`, `/market`, `/craft`, `/clandestine`, `/collect`, `/sell`.
 Console commands: `liferp_health`, `liferp_modules`, `liferp_reload`,

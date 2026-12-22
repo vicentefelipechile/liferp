@@ -354,8 +354,8 @@ entry("protection.max_props_global", "Protection", "Global props limit", "int", 
     description = "Maximum tracked props across the whole server. Zero disables the global limit.",
 })
 entry("protection.disconnect_grace_seconds", "Protection", "Disconnect cleanup grace", "int", {
-    default = 120, min = 0, max = 3600, public = true,
-    description = "Seconds after disconnect before the player's props are removed. Reconnecting cancels cleanup; zero removes immediately.",
+    default = 120, min = 0, max = 300, public = true,
+    description = "Seconds after disconnect before the player's props, entities, vehicles and chairs are removed. Reconnecting cancels cleanup; zero removes immediately. Maximum 300 seconds.",
 })
 entry("protection.allow_prop_damage", "Protection", "Allow prop damage", "bool", {
     default = false,
@@ -369,6 +369,138 @@ entry("protection.allowed_tools", "Protection", "Allowed tools", "stringlist", {
     default = { "spawner", "paint", "colour", "material", "remover" },
     minItems = 0, maxItems = 50, itemMin = 1, itemMax = 48, public = true,
     description = "Sandbox tools permitted for basic construction by all characters.",
+})
+entry("protection.own_props", "Protection", "Protect props", "bool", {
+    default = true, public = true,
+    description = "Track and protect player-spawned props.",
+})
+entry("protection.own_entities", "Protection", "Protect entities", "bool", {
+    default = true, public = true,
+    description = "Track and protect player-spawned entities.",
+})
+entry("protection.own_vehicles", "Protection", "Protect vehicles", "bool", {
+    default = true, public = true,
+    description = "Track and protect spawned vehicles, including LVS, simfphys and similar addons.",
+})
+entry("protection.own_chairs", "Protection", "Protect chairs", "bool", {
+    default = true, public = true,
+    description = "Track and protect spawned chairs. Sitting is left to other addons.",
+})
+entry("protection.protect_world", "Protection", "Protect world objects", "bool", {
+    default = true, public = true,
+    description = "Stop ordinary players from moving unowned world props and entities.",
+})
+entry("protection.superadmin_override", "Protection", "Superadmin override", "bool", {
+    default = true,
+    description = "Superadmins can move world and player-owned objects.",
+})
+entry("protection.cami_bypasses_others", "Protection", "CAMI bypass for others' objects", "bool", {
+    default = true,
+    description = "Players with liferp.protection.bypass can move objects owned by other players.",
+})
+entry("protection.cami_bypasses_world", "Protection", "CAMI bypass for world objects", "bool", {
+    default = false,
+    description = "Players with liferp.protection.bypass can move unowned world objects.",
+})
+entry("protection.world_privilege", "Protection", "World CAMI privilege", "string", {
+    default = "", min = 0, max = 64,
+    description = "Optional CAMI privilege that can move world objects. Empty uses groups only.",
+})
+entry("protection.other_privilege", "Protection", "Others CAMI privilege", "string", {
+    default = "liferp.protection.bypass", min = 0, max = 64,
+    description = "CAMI privilege that can move objects owned by other players.",
+})
+entry("protection.world_groups", "Protection", "World groups", "stringlist", {
+    default = { "superadmin" },
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "ULX/ULib or CAMI groups that can move unowned world objects.",
+})
+entry("protection.other_groups", "Protection", "Other-owner groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "ULX/ULib or CAMI groups that can move objects owned by other players.",
+})
+entry("protection.world_prop_groups", "Protection", "World prop groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move world props. Empty uses the world groups list.",
+})
+entry("protection.world_entity_groups", "Protection", "World entity groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move world entities. Empty uses the world groups list.",
+})
+entry("protection.world_vehicle_groups", "Protection", "World vehicle groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move world vehicles. Empty uses the world groups list.",
+})
+entry("protection.world_chair_groups", "Protection", "World chair groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move world chairs. Empty uses the world groups list.",
+})
+entry("protection.other_prop_groups", "Protection", "Other players' prop groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move other players' props. Empty uses the other-owner groups list.",
+})
+entry("protection.other_entity_groups", "Protection", "Other players' entity groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move other players' entities. Empty uses the other-owner groups list.",
+})
+entry("protection.other_vehicle_groups", "Protection", "Other players' vehicle groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move other players' vehicles. Empty uses the other-owner groups list.",
+})
+entry("protection.other_chair_groups", "Protection", "Other players' chair groups", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 48,
+    description = "Groups that can move other players' chairs. Empty uses the other-owner groups list.",
+})
+entry("protection.sharing_enabled", "Protection", "Sharing enabled", "bool", {
+    default = true, public = true,
+    description = "Allow players to share props with friends or share a single object.",
+})
+entry("protection.share_friends", "Protection", "Share with friends", "bool", {
+    default = true, public = true,
+    description = "Allow a general share with a friend for moving, tools and restricted use.",
+})
+entry("protection.share_objects", "Protection", "Share single objects", "bool", {
+    default = true, public = true,
+    description = "Allow sharing one looked-at object with another player.",
+})
+entry("protection.restrict_use", "Protection", "Restrict entity use", "bool", {
+    default = false, public = true,
+    description = "When off, anyone can press use on entities. When on, only the owner, shares and staff can use them unless a class is listed as open.",
+})
+entry("protection.restrict_use_classes", "Protection", "Restricted use classes", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 64, itemMin = 1, itemMax = 64, public = true,
+    description = "Entity classes that require owner, share or staff permission to use.",
+})
+entry("protection.open_use_classes", "Protection", "Open use classes", "stringlist", {
+    default = {},
+    minItems = 0, maxItems = 64, itemMin = 1, itemMax = 64, public = true,
+    description = "Entity classes that anyone can use even when restricted use is on.",
+})
+entry("protection.freeze_on_drop", "Protection", "Freeze props on drop", "bool", {
+    default = true, public = true,
+    description = "Freeze props when they are dropped with the physics gun.",
+})
+entry("protection.anti_propkill", "Protection", "Anti prop-kill", "bool", {
+    default = true, public = true,
+    description = "Block player damage from carried or thrown props.",
+})
+entry("protection.anti_grief", "Protection", "Anti griefing", "bool", {
+    default = true, public = true,
+    description = "Keep ownership checks on gravity-gun punting and similar grief actions.",
+})
+entry("protection.vehicle_runover", "Protection", "Vehicle run-over damage", "bool", {
+    default = true, public = true,
+    description = "Allow vehicles to damage players they hit. Prop-kill protection never blocks this.",
 })
 
 entry("dimensions.enabled", "Dimensions", "Dimensions enabled", "bool", {

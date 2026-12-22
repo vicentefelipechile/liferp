@@ -139,6 +139,36 @@ local defaults = {
         allow_prop_damage = false,
         allow_physgun = true,
         allowed_tools = { "spawner", "paint", "colour", "material", "remover" },
+        own_props = true,
+        own_entities = true,
+        own_vehicles = true,
+        own_chairs = true,
+        protect_world = true,
+        superadmin_override = true,
+        cami_bypasses_others = true,
+        cami_bypasses_world = false,
+        world_privilege = "",
+        other_privilege = "liferp.protection.bypass",
+        world_groups = { "superadmin" },
+        other_groups = {},
+        world_prop_groups = {},
+        world_entity_groups = {},
+        world_vehicle_groups = {},
+        world_chair_groups = {},
+        other_prop_groups = {},
+        other_entity_groups = {},
+        other_vehicle_groups = {},
+        other_chair_groups = {},
+        sharing_enabled = true,
+        share_friends = true,
+        share_objects = true,
+        restrict_use = false,
+        restrict_use_classes = {},
+        open_use_classes = {},
+        freeze_on_drop = true,
+        anti_propkill = true,
+        anti_grief = true,
+        vehicle_runover = true,
     },
     dimensions = {
         enabled = true,
@@ -547,9 +577,17 @@ local function migrateRadioHost(payload)
     return payload
 end
 
+-- Older revisions allowed a disconnect grace longer than five minutes.
+local function migrateProtectionGrace(payload)
+    if type(payload.protection) ~= "table" then return payload end
+    local grace = tonumber(payload.protection.disconnect_grace_seconds)
+    if grace and grace > 300 then payload.protection.disconnect_grace_seconds = 300 end
+    return payload
+end
+
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))
+    return migrateProtectionGrace(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))))))
 end
 
 function Schema.GetEntry(key)
