@@ -58,6 +58,10 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 - **El servidor es autoridad** de dinero, inventario, permisos, posiciones y estado. El cliente nunca decide; su input se valida forma, rango, distancia, propiedad y privilegio.
 - Dinero: todo movimiento pasa por ledger con `requestId` idempotente; operaciones mutantes multi-paso dentro de `Storage.Transaction`; auditoría admin en acciones sensibles.
 - Persistencia solo vía Storage (`liferp_meta`/tablas `liferp_*`); nada de estado importante solo en memoria que deba sobrevivir reinicio.
+- **Criterio de persistencia:** se guarda solo lo que el servidor debe recuperar tras un reinicio o un cambio de sesión.
+  - **Sí persisten:** identidad y datos del personaje (dinero, banco, inventario, trabajo, permisos), ledger, configuración, propiedades y su almacén, y entidades o puntos duraderos del mundo puestos para el servidor (terminales de banco, compradores, nodos de recolección, estaciones de crafteo, puertas, dimensiones y similares).
+  - **No persisten:** ítems y entidades desechables o de un solo uso, props de sesión y objetos temporales del mundo. La jarra de donaciones se coloca, se usa y desaparece al reiniciar, al limpiar el mapa o al destruirla; el dinero donado sí queda en la cartera porque es saldo del personaje.
+  - Si un objeto se puede tirar, romper o gastar y no representa un bien del jugador ni un punto fijo del servidor, no se escribe en Storage ni se vuelve a crear al arrancar.
 - UI: **ninguna característica de juego nueva en F4**. F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Todo lo demás se abre desde entidades/objetos del mundo (terminales, estaciones, puntos) con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica.
 - **Categorías de juego (estructura del modo):** ver §11.
 
