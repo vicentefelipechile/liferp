@@ -84,22 +84,23 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
 
 ## 8.1 Contratos internos: fallar ruidoso, no en silencio
 
-Este es nuestro proyecto. Las APIs, servicios y tipos internos de LifeRP ya están garantizados por el propio código. **Prohibido** revalidarlos como si fueran desconocidos.
+Este es nuestro proyecto. Las APIs, servicios y tipos internos de LifeRP ya están garantizados por el propio código. **Prohibido** revalidarlos como si fueran desconocidos. Esta sección aplica a **todo** cambio, en **todo** PR. Que una comprobación “no haga daño” no la autoriza.
 
 - No comprobar si un módulo, servicio o fachada interna existe ni si tiene un método que este repositorio ya declara (`if Core.Service("Players")`, `if players and players.GetCharacter`, `if LifeRP.Admin and LifeRP.Admin.Audit`, `if type(fn) == "function"` sobre funciones internas).
 - No revalidar tipo o identidad de un valor que una función propia ya garantiza (`IsValid` / `IsPlayer` sobre un jugador devuelto por `GetPlayerByCharacterId`, comprobar que un usuario es usuario cuando la función ya devuelve usuarios).
+- No comprobar si un método de GMod existe en una entidad o jugador (`ent.GetClass`, `ply.GetUserGroup`, `ply.IsSuperAdmin`, `ent.SetNWEntity`, `ent.GetPhysicsObject`, `damageInfo.GetInflictor`). Llamar el método. Si el objeto desapareció, `IsValid` basta.
+- No envolver `Config.Get` ni flags del schema con fallbacks (`or true`, `or {}`, `== nil then default`) que oculten claves que la configuración ya garantiza.
 - No tragar un fallo interno con un guard que retorna en silencio (`module_unavailable`, `return` vacío, `pcall` que oculta que faltaba el contrato). Si el contrato interno se rompe, el error debe verse.
 - Preferir siempre un fallo ruidoso a un fallo silencioso.
 
-Sí hay que validar bordes reales: entrada de red o del cliente, argumentos de comandos de chat, payloads de addons en la API pública de extensiones, y entidades/jugadores de GMod que pueden desaparecer o no ser del tipo esperado en runtime. CAMI u otras dependencias externas opcionales también se comprueban porque no forman parte de este repositorio.
+**`== true`:** se permite solo cuando hay que distinguir `true` de otro valor (`nil`, `false` u otro truthy), por ejemplo un campo opcional de addon que puede no estar puesto. **Prohibido** usarlo por costumbre en cada booleano, flag de config, campo interno o retorno propio. Si el valor ya es booleano, se lee directo: `if enabled then`, `return Config.Get("x")`, `if flags.move then`. Que `== true` esté permitido no significa usarlo en todos lados.
 
-- `== true` solo cuando haga falta distinguir `true` de otro valor truthy. Que esté permitido no autoriza usarlo en cada booleano, flag de config, campo interno ni retorno propio.
-- No envolver `Config.Get` ni flags del schema con fallbacks (`or true`, `or {}`, `== nil then default`) que oculten claves que la configuración ya garantiza.
-- No comprobar si un método de GMod existe en una entidad o jugador (`ent.GetClass`, `ply.GetUserGroup`, `ent.SetNWEntity`, `damageInfo.GetInflictor`). Si el valor es inválido en runtime, `IsValid` basta.
+Sí hay que validar bordes reales: entrada de red o del cliente, argumentos de comandos de chat, payloads de addons en la API pública de extensiones, y entidades/jugadores de GMod que pueden desaparecer o no ser del tipo esperado en runtime. CAMI u otras dependencias externas opcionales también se comprueban porque no forman parte de este repositorio.
 
 ## 9. Verificación
 
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
+- Antes de dar el cambio por terminado, revisar el diff contra §8.1. Si aparece un check de existencia, un fallback de config garantizada o un `== true` de costumbre, se quita. No se abre ni se actualiza el PR con esos checks.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
 
@@ -121,7 +122,7 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 
 - Por qué Codex/Grok sin workflow: `openai/codex-action` solo autentica con API key u OIDC, y meter la sesión de suscripción (`auth.json`) en Actions está **prohibido por la doc oficial de OpenAI en repos públicos** — este repo es público. La CLI de Grok en CI pide API key según su doc oficial. Con suscripción, ambos corren en su nube; en el repo solo quedan este contrato, la plantilla y los labels. Codex: conectar el repo en los ajustes de Codex de ChatGPT (app *ChatGPT Codex Connector*, solo este repo) y crear un Environment con setup `pip install lupa`. Grok: automations en Agents Window → Automations, repo este, herramienta de creación de PR activada solo en la de implementación.
 - Prompts de Grok — triage (`agent:grok`): «Lee el issue completo, el hilo y `AGENTS.md`. NO implementes ni abras PRs, y NO uses Web Search/Web Fetch. Responde corto (máximo 150 palabras): una línea «Entendí: …», máximo 5 preguntas simples sin tecnicismos (con opción por defecto entre paréntesis cuando aplique; si no saben, que respondan «no sé»), y una línea de cierre avisando que falta el visto bueno (`ai-approved`). Sin secciones extra ni plan detallado.»
-- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
+- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Cumple §8.1: nada de checks de existencia, fallbacks de config garantizada ni `== true` de costumbre. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
 - Labels: crearlos una vez con `powershell -ExecutionPolicy Bypass -File tools/sync-agent-labels.ps1` (requiere `gh` autenticado); GitHub no los crea desde el repo.
 - Único secret, en Settings → Secrets → Actions: `OPENCODE_API_KEY` (OpenCode Console, opencode.ai/console; modelo `opencode-go/muse-ember-1.1`, proveedor `opencode-go`; la key tipo Go no trae el modelo Zen `opencode/muse-ember-1.1` («Model unavailable»). Codex y Grok van por suscripción en su nube: ninguna otra key vive en este repo. Cambiar modelo y secret juntos si se cambia de proveedor.
 - Un PR creado con `GITHUB_TOKEN` no dispara otros workflows: `ci.yml` no corre solo sobre esos PRs; ejecutar los checks a mano o cambiar el publish a un PAT si se quiere CI automático en PRs de agente.
