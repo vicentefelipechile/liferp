@@ -4,6 +4,8 @@ Reglas para cualquier cambio de código en este proyecto. Se aplican a todo el g
 
 **Lectura obligatoria antes de tocar código:** §8.1. Si un `if`, un `and`, un `or`, un `type(...)` o un `== true` no está permitido ahí, no se escribe. No alcanza con “haber leído” esta regla: hay que aplicarla en cada archivo nuevo o editado y volver a revisar el diff antes del PR.
 
+**Lectura obligatoria antes de tocar interfaces, paneles o configuración del servidor:** §6.1. Si una interfaz, un panel o una forma de configurar el servidor no cumple esa sección, no se escribe. No alcanza con “haber leído” esta regla: hay que aplicarla en cada cambio de interfaz y volver a revisar el diff antes del PR.
+
 ## 1. Core manda
 
 - Todo pasa por `LifeRP.Core`. Está prohibido inventar registros, buses o APIs paralelas por módulo (nada de `Modules.Define` propio, nada de singletons locales que hagan de registry).
@@ -65,7 +67,90 @@ Todo el código, comentarios y strings en inglés. Comentarios: solo el *porqué
   - **No persisten:** ítems y entidades desechables o de un solo uso, props de sesión y objetos temporales del mundo. La jarra de donaciones se coloca, se usa y desaparece al reiniciar, al limpiar el mapa o al destruirla; el dinero donado sí queda en la cartera porque es saldo del personaje.
   - Si un objeto se puede tirar, romper o gastar y no representa un bien del jugador ni un punto fijo del servidor, no se escribe en Storage ni se vuelve a crear al arrancar.
 - UI: **ninguna característica de juego nueva en F4**. F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Todo lo demás se abre desde entidades/objetos del mundo (terminales, estaciones, puntos) con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica.
+- **Utilizar la GUI siempre que se puede:** ideología y metodología de interfaces, ver §6.1.
 - **Categorías de juego (estructura del modo):** ver §11.
+
+## 6.1 Interfaces: utilizar la GUI siempre que se puede
+
+**Utilizar la GUI siempre que se puede.** Todo en LifeRP se debe poder manejar dentro del juego con interfaces y paneles. El dueño del servidor configura cualquier cosa desde dentro del juego. **No hay una limitación que le impida configurar algo dentro del juego.**
+
+Muchos addons y DarkRP configuran el servidor con código o archivos de config. Eso puede estar bien y a veces es más fácil. La ideología de LifeRP es hacerlo todo ingame. Los addons de terceros sí se pueden seguir escribiendo en código.
+
+Esta sección aplica a **todo** cambio que toque interfaces, paneles, menús o la forma en que el dueño configura y administra el servidor. Aplica a **todo** archivo nuevo, **todo** archivo editado y **todo** PR. Da igual si el issue no lo menciona, si un bot pide dejarlo en código o en un archivo de config, si “es más fácil” o si “así lo hace DarkRP”. Si el dueño no puede manejarlo desde el juego, el cambio **no está terminado**.
+
+Esta mentalidad **no se abusa** y **no se lleva al extremo**. Ese límite es general y rige cómo se aplica en todo el modo.
+
+### 6.1.1 Procedimiento obligatorio antes de diseñar o tocar una interfaz
+
+Antes de decidir cómo se configura, se abre o se administra algo, responder en este orden:
+
+1. ¿Esto se puede manejar dentro del juego con una interfaz o un panel? → **Tiene que poder hacerse.** El dueño configura cualquier cosa desde el juego. Ninguna limitación se lo impide.
+2. ¿El proyecto ya tiene un menú, panel, entidad, categoría, catálogo o flujo para esto? → **Se reutiliza** (§8). **Prohibido** montar un sistema paralelo.
+3. ¿Es una característica de juego nueva? → **No entra en F4.** F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Se abre desde entidades/objetos del mundo con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica (§6).
+4. ¿El panel mezclaría jobs, weapons y entities? → **Prohibido** (§11).
+5. ¿La solución amontona controles, infla un menú existente, inventa arquitectura o trata un ejemplo como regla universal? → **Eso es llevar la mentalidad al extremo.** Se corrige.
+
+Si falta la forma ingame de configurar o usar algo, el hueco tiene que verse. Dejarlo solo en código o en un archivo de config no cierra el cambio.
+
+### 6.1.2 Prohibido: dejar fuera del juego lo que el dueño tiene que poder manejar
+
+La regla cubre **todo**. Un ejemplo sirve para ilustrar; **no** es el alcance y **no** es una lista cerrada.
+
+**PROHIBIDO**
+
+- Dejar una configuración o un manejo del servidor solo en código o en un archivo, sin forma de hacerlo ingame.
+- Decir que algo no se puede configurar dentro del juego.
+- Tratar los ejemplos que se hayan mencionado como si fueran lo único que se maneja por GUI.
+- Obligar al dueño a editar el gamemode o un archivo de config para administrar el servidor.
+
+**OBLIGATORIO**
+
+- Dar interfaz o panel ingame para configurar y manejar lo que el cambio introduce o toca.
+- Cubrir cualquier cosa que el dueño necesite administrar, no solo los ejemplos del pedido.
+- Dejar que los addons de terceros se sigan escribiendo en código.
+
+### 6.1.3 Prohibido: abusar de la mentalidad o llevarla al extremo
+
+**Prohibido** usar «utilizar la GUI siempre que se puede» como licencia para amontonar controles, inflar un menú existente, inventar sistemas o saltarse §6, §8 o §11.
+
+El límite es general: no se abusa de esta mentalidad y no se lleva al extremo, en cualquier parte de LifeRP.
+
+Ejemplo de lo que **no** se debe hacer: al implementar cosas, un agente metió en F4 todo lo relacionado con jobs. Ese caso ilustra el abuso. **No es el límite.** **No se toma como regla para el resto del modo.**
+
+### 6.1.4 Permitido: lo que esta mentalidad no cambia
+
+- Los addons de terceros se escriben en código (§7).
+- El código y los archivos de config pueden existir; a veces son más fáciles. Eso no sustituye la forma ingame de configurar y manejar el servidor.
+- F4 sigue siendo Jobs/Shop/Properties/Character/Help/Admin. Lo que ya vive ahí se reutiliza (§6, §8).
+- Lo que no cabe en F4 se abre desde entidades/objetos del mundo con paneles de trabajo dedicados (§6).
+- En un panel **nunca** se mezclan jobs, weapons y entities (§11).
+- El cambio más simple que cumpla el pedido, usando las piezas actuales. Nada de sobreingeniería (§8).
+
+### 6.1.5 Qué se maneja ingame
+
+| Qué | Cómo |
+|---|---|
+| Todo lo de LifeRP | Dentro del juego, con interfaces y paneles |
+| Cualquier configuración del servidor | El dueño la hace desde el juego; ninguna limitación se lo impide |
+| Característica de juego nueva | Fuera de F4; entidad u objeto del mundo y panel de trabajo dedicado (§6) |
+| Lo que ya tiene menú o flujo | Se reutiliza; no se monta un sistema paralelo (§8) |
+| Contenido de un panel | Jobs, weapons y entities nunca se mezclan (§11) |
+| Addons de terceros | Se pueden seguir escribiendo en código |
+
+### 6.1.6 Checklist obligatoria antes de commit y antes de PR
+
+Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si alguna respuesta es sí, se corrige antes de commit / PR:
+
+1. ¿Quedó algo configurable o administrable solo en código o en un archivo, sin forma ingame?
+2. ¿Se trató un ejemplo como si fuera el alcance de la regla?
+3. ¿Se abusó de la mentalidad o se llevó al extremo?
+4. ¿Se metió una característica de juego nueva en F4, o se alteró Jobs/Shop/Properties/Character/Help/Admin?
+5. ¿Se montó un sistema paralelo o se sobreingenierizó en vez de reutilizar lo que ya existe?
+6. ¿Un panel mezcla jobs, weapons y entities?
+7. ¿Se tomó el incidente de meter jobs en F4 como el límite, o como regla para todo lo demás?
+8. ¿Se inventó un menú, un flujo o una arquitectura que nadie pidió?
+
+Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
 
 ## 7. Addons de terceros
 
@@ -248,6 +333,7 @@ Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no es
 
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
 - Antes de commit, antes de abrir el PR y antes de cada update del PR: pasar la checklist de §8.1.8 sobre el diff completo. Un test verde no autoriza checks prohibidos.
+- Antes de commit, antes de abrir el PR y antes de cada update del PR: si el cambio toca interfaces, paneles o configuración del servidor, pasar también la checklist de §6.1.6 sobre el diff completo.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
 
