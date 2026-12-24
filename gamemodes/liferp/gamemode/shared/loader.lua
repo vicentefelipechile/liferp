@@ -115,7 +115,9 @@ end
 
 local function compileSource(source, label)
     local chunk, err = CompileString(source, "@" .. tostring(label), false)
-    if type(chunk) ~= "function" then error(tostring(err or ("Could not compile " .. tostring(label))), 0) end
+    if type(chunk) ~= "function" then
+        error(tostring((type(chunk) == "string" and chunk) or err or ("Could not compile " .. tostring(label))), 0)
+    end
     return chunk
 end
 
@@ -293,23 +295,44 @@ end
 
 -- Gamemode discovery -----------------------------------------------------------------------------------
 
+local function loadSharedFile(relPath)
+    if SERVER then AddCSLuaFile(relPath) end
+    execGamemodeFile(relPath)
+end
+
 function Loader.LoadShared(realm)
+    -- Extend lives in modules.lua; base libraries and category roots call it at load.
+    loadSharedFile("shared/core/modules.lua")
+    loadSharedFile("shared/base.lua")
+    if SERVER then
+        for _, item in ipairs(collectFolderFiles("shared/base")) do
+            AddCSLuaFile("shared/base/" .. item.rel)
+        end
+    end
+    Loader.LoadModuleFolder("shared/base")
+
+    for _, item in ipairs(collectFolderFiles("shared/core")) do
+        if item.rel ~= "modules.lua" then
+            loadSharedFile("shared/core/" .. item.rel)
+        end
+    end
+
     local files, dirs = listDir("shared")
     for _, name in ipairs(files) do
-        if name:match("%.lua$") and name ~= "loader.lua" then
-            local relPath = "shared/" .. name
-            if SERVER then AddCSLuaFile(relPath) end
-            execGamemodeFile(relPath)
+        if name:match("%.lua$") and name ~= "loader.lua" and name ~= "base.lua" then
+            loadSharedFile("shared/" .. name)
         end
     end
     for _, dir in ipairs(dirs) do
-        local relDir = "shared/" .. dir
-        if SERVER then
-            for _, item in ipairs(collectFolderFiles(relDir)) do
-                AddCSLuaFile(relDir .. "/" .. item.rel)
+        if dir ~= "core" and dir ~= "base" then
+            local relDir = "shared/" .. dir
+            if SERVER then
+                for _, item in ipairs(collectFolderFiles(relDir)) do
+                    AddCSLuaFile(relDir .. "/" .. item.rel)
+                end
             end
+            Loader.LoadModuleFolder(relDir)
         end
-        Loader.LoadModuleFolder(relDir)
     end
     if SERVER then Loader.PrepareAddonNetwork() end
     Loader.LoadAddonScripts("shared")

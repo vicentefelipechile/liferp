@@ -561,8 +561,6 @@ Shared.DEFAULT_AD_FEE = DEFAULT_AD_FEE
 Radio.Init(function(ctx)
     Shared.Storage = ctx.Service("Storage")
     ctx.SetService(Shared)
-    loadState()
-    loadAds()
 end)
 
 Radio.Health(function()
@@ -585,6 +583,8 @@ Radio.Health(function()
 end)
 
 Radio.Start(function()
+    loadState()
+    loadAds()
     Radio.Hook("InitPostEntity", function()
         Radio.TimerSimple(1, function()
             refreshWorld()

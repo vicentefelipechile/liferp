@@ -4,11 +4,29 @@
 -- =========================================================================================================
 
 local Core = LifeRP.Core
-local U = LifeRP.Internal.Util
+
+-- Core loads before base libraries, so this file publishes the enums it needs.
+LifeRP.Enums = LifeRP.Enums or {}
 local Enums = LifeRP.Enums
-Enums.Define("ModuleStatus", { "shell", "registered", "initialized", "running", "reloading", "stopped", "down" })
-Enums.Define("ResourceKind", { "action", "push", "hook", "timer", "command" })
-local Diagnostics = LifeRP.Core.Diagnostics
+local function defineEnum(name, values)
+    if Enums[name] then return Enums[name] end
+    local enum = { __name = name, Values = values }
+    for _, value in ipairs(values) do
+        enum[string.upper(value):gsub("[^%w]", "_")] = value
+    end
+    Enums[name] = enum
+    return enum
+end
+defineEnum("ModuleStatus", { "shell", "registered", "initialized", "running", "reloading", "stopped", "down" })
+defineEnum("ResourceKind", { "action", "push", "hook", "timer", "command" })
+defineEnum("Realm", { "shared", "server", "client" })
+
+local function util()
+    return LifeRP.Internal.Util
+end
+local function diagnostics()
+    return LifeRP.Core.Diagnostics
+end
 
 Core.VERSION = "0.1.0"
 Core.API_VERSION = 1
@@ -40,7 +58,7 @@ local function normalizeApiList(value, label)
 end
 
 local function normalizeModule(id, spec)
-    if type(id) ~= "string" or not id:match("^[%a][%w_]*(\.[%a][%w_]*)*$") then
+    if type(id) ~= "string" or not id:match("^[%a][%w_]*(%.[%a][%w_]*)*$") then
         error("module id must be dotted segments like \"economy.bank\"", 3)
     end
     if type(spec) ~= "table" then error("module spec must be a table", 3) end
@@ -56,8 +74,8 @@ local function normalizeModule(id, spec)
         api = normalizeApiList(spec.api, "api"),
         rawApi = normalizeApiList(spec.rawApi, "rawApi"),
         protected = spec.protected == true,
-        schemaVersion = U.ToInt(spec.schemaVersion, 0) or 1,
-        protocol = U.ToInt(spec.protocol, 1) or Core.PROTOCOL,
+        schemaVersion = util().ToInt(spec.schemaVersion, 0) or 1,
+        protocol = util().ToInt(spec.protocol, 1) or Core.PROTOCOL,
         description = type(spec.description) == "string" and spec.description or "",
         init = spec.init,
         start = spec.start,
@@ -76,8 +94,8 @@ local function normalizeModule(id, spec)
     elseif type(reload) == "table" then
         definition.reloadable = true
         definition.file = reload.file
-        if reload.schemaVersion ~= nil then definition.schemaVersion = U.ToInt(reload.schemaVersion, 0) or definition.schemaVersion end
-        if reload.protocol ~= nil then definition.protocol = U.ToInt(reload.protocol, 1) or definition.protocol end
+        if reload.schemaVersion ~= nil then definition.schemaVersion = util().ToInt(reload.schemaVersion, 0) or definition.schemaVersion end
+        if reload.protocol ~= nil then definition.protocol = util().ToInt(reload.protocol, 1) or definition.protocol end
     elseif reload == true then
         definition.reloadable = true
         definition.file = spec.file
@@ -134,23 +152,23 @@ local function makeApiDelegate(record, apiName, raw)
         local current = Core.modules[record.id]
         if not current or current.status ~= Enums.ModuleStatus.RUNNING then
             if raw then return nil end
-            return U.Err("module_unavailable", record.id .. " is not running")
+            return util().Err("module_unavailable", record.id .. " is not running")
         end
         local fn = current.api[apiName]
         if type(fn) ~= "function" then
             if raw then return nil end
-            return U.Err("api_unavailable", record.id .. "." .. apiName .. " is unavailable")
+            return util().Err("api_unavailable", record.id .. "." .. apiName .. " is unavailable")
         end
         local ok, result = pcall(fn, ...)
         if ok then return result end
-        if U.IsThrown(result) then
-            Diagnostics.Report(record.id, result.code or "api_error", result.message or "API error")
+        if util().IsThrown(result) then
+            diagnostics().Report(record.id, result.code or "api_error", result.message or "API error")
             if raw then return nil end
-            return U.FromThrown(result)
+            return util().FromThrown(result)
         end
-        Diagnostics.Report(record.id, "api_error", string.format("%s: %s", apiName, tostring(result)))
+        diagnostics().Report(record.id, "api_error", string.format("%s: %s", apiName, tostring(result)))
         if raw then return nil end
-        return U.Err("internal_error", record.id .. "." .. apiName .. " failed")
+        return util().Err("internal_error", record.id .. "." .. apiName .. " failed")
     end
 end
 
@@ -229,7 +247,7 @@ local function newContext(record)
     end
 
     function ctx.Log(message, ...) Core.Log(record.id, message, ...) end
-    function ctx.Report(code, message, context) return Diagnostics.Report(record.id, code, message, context) end
+    function ctx.Report(code, message, context) return diagnostics().Report(record.id, code, message, context) end
     function ctx.SetService(service)
         record.service = service
         if record.handle then record.handle.Service = service end
