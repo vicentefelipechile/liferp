@@ -59,7 +59,7 @@ Los comentarios y commits salen como `liferp-bot[bot]`, no como tu usuario.
 
 ## VPS (Linux)
 
-Requisitos: Python 3.11+ (con `python3-venv`), git, `gh`, OpenCode instalado y autenticado, y HTTPS público hacia el bot (dominio con reverse proxy, o un túnel tipo Cloudflare Tunnel).
+Requisitos: Python 3.11+ (con `python3-venv`), git, `gh`, OpenCode instalado y autenticado, y HTTPS público hacia el bot. **No necesitas dominio propio**: un subdominio gratis (ej. DuckDNS: `tunombre.duckdns.org` apuntando a la IP del VPS + Caddy con HTTPS automático) sirve igual; también valen un dominio tuyo con reverse proxy o un túnel (Cloudflare Tunnel, Tailscale Funnel). Los túneles temporales tipo `trycloudflare/ngrok` gratis cambian de URL en cada reinicio: sirven para probar, pero cada vez toca actualizar la Webhook URL en los ajustes de la App.
 
 ```bash
 sudo useradd -r -s /usr/sbin/nologin liferpbot   # el servicio corre como este usuario, jamás root
@@ -76,11 +76,24 @@ Si el `opencode` binario no queda en el PATH del usuario del servicio, poné `OP
 
 El bot clona el repo otra vez dentro de `github/repos/liferp` para trabajar en worktrees por issue; todo eso está en el `.gitignore` de esta carpeta.
 
-Reverse proxy hacia `127.0.0.1:8765` (el bot escucha solo en localhost). Ejemplo Caddy (una línea):
+Reverse proxy hacia `127.0.0.1:8765` (el bot escucha solo en localhost). Ejemplo Caddy (una línea), igual de válido con dominio propio o con un subdominio DuckDNS apuntando al VPS:
 
 ```
 tunombre.dominio { reverse_proxy 127.0.0.1:8765 }
+# o: tunombre.duckdns.org { reverse_proxy 127.0.0.1:8765 }
 ```
+
+**Cloudflare Tunnel** (alternativa al reverse proxy, tampoco necesita dominio propio para pruebas):
+
+```bash
+# instala cloudflared (este VPS es aarch64; en x86_64 usa cloudflared-linux-amd64.deb)
+curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64.deb -o /tmp/cloudflared.deb
+sudo dpkg -i /tmp/cloudflared.deb
+# túnel rápido: imprime una URL https://<random>.trycloudflare.com
+cloudflared tunnel --url http://127.0.0.1:8765
+```
+
+La Webhook URL queda `https://<random>.trycloudflare.com/webhook`. Ojo: esa URL **cambia en cada reinicio** del túnel (actualízala en los ajustes de la App cada vez). Para una URL estable: Zero Trust → Networks → Tunnels → Create tunnel (nombre `liferp-bot`, copia el token para el conector en el VPS) → Public Hostname `bot.<tu-dominio>` → HTTP `http://localhost:8765`. Eso sí requiere tener un dominio en Cloudflare.
 
 Servicio:
 
@@ -98,7 +111,7 @@ Probá el webhook real: en la página de la App → **Recent Deliveries** → el
 
 Nada de esto pasa solo; si falta un ítem, el bot no recibe eventos o falla en silencio:
 
-1. **Dominio + HTTPS público** (GitHub exige `https://` en webhooks): Caddy/nginx/Cloudflare Tunnel hacia `127.0.0.1:8765`, puerto 443 abierto. El bot escucha solo en `127.0.0.1` — nunca expongas el 8765 directo.
+1. **HTTPS público** (GitHub exige `https://` en webhooks): Caddy/nginx/Cloudflare Tunnel hacia `127.0.0.1:8765`, puerto 443 abierto. Sin dominio propio: subdominio gratis tipo DuckDNS (`tunombre.duckdns.org`) apuntando a la IP del VPS — Caddy saca el certificado solo. El bot escucha solo en `127.0.0.1` — nunca expongas el 8765 directo.
 2. **GitHub App**: nombre `liferp-bot` (si usas otro nombre, poné `GITHUB_APP_SLUG=<ese>` en `.env`, o el email de los commits `noreply` queda mal), permisos Issues/PR/Contents Read&write, eventos **Issues**, **Issue comment**, **Pull request review comment**. Instalada solo en este repo.
 3. **Private key (`.pem`)**: se descarga una sola vez en la vida. Guardala en el VPS con `chmod 600`, nunca en git ni en chats. Si la perdés, hay que generar otra en la App.
 4. **Tu amigo debe ser COLLABORATOR** (write) del repo. Si no, el bot ignora sus issues y comentarios en silencio total: sin error ni respuesta.
