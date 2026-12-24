@@ -18,6 +18,18 @@ local UI = LifeRP.UI
 local Character = LifeRP.Core.Extend("character")
 local Shared = Character.Shared
 
+local FRAME_WIDTH = 560
+local FRAME_HEIGHT = 540
+local PLAY_WIDTH = 100
+local CREATE_WIDTH = 112
+local NAME_MIN = 3
+local NAME_MAX = 32
+local SLOT_LABEL_HEIGHT = 24
+local CREATE_TITLE_HEIGHT = 26
+local CREATE_HINT_HEIGHT = 32
+local CREATE_ROW_HEIGHT = 32
+local CREATE_CARD_HEIGHT = 122
+
 local Characters = {
     list = {},
     active = nil,
@@ -63,7 +75,7 @@ end
 
 local function buildFrame()
     if IsValid(Characters.frame) then Characters.frame:Remove() end
-    local frame = UI.CreateFrame("Characters", 560, 540)
+    local frame = UI.Frame("Characters", FRAME_WIDTH, FRAME_HEIGHT)
     Characters.frame = frame
     frame.OnRemove = function(self)
         if Characters.frame == self then Characters.frame = nil end
@@ -83,68 +95,60 @@ local function buildFrame()
         end
     end
 
-    local viewport = UI.CreateScroll(frame)
-    viewport:SetPos(20, 48)
-    viewport:SetSize(frame:GetWide() - 40, frame:GetTall() - 68)
-    local width = frame:GetWide() - 52
-    local listHeight = math.max(110, #Characters.list * 72)
-    local listPanel = vgui.Create("DPanel", viewport)
-    viewport:AddItem(listPanel)
-    listPanel:SetSize(width, listHeight + 232)
-    listPanel.Paint = function() end
-    local heading = UI.Panel(listPanel, 4, 0, width - 12, 40)
-    local slots = UI.Label(heading, string.format("Characters (%d/%d slots)", #Characters.list, Characters.slots),
+    local viewport = UI.Scroll(frame)
+    viewport:Dock(FILL)
+    local list = UI.FillScroll(viewport)
+
+    local slots = UI.Label(list, string.format("Characters (%d/%d slots)", #Characters.list, Characters.slots),
         "LifeRP.Subtitle")
-    slots:SetPos(10, 10)
-    slots:SetSize(width - 32, 24)
+    slots:Dock(TOP)
+    slots:SetTall(SLOT_LABEL_HEIGHT)
+    slots:DockMargin(0, 0, 0, UI.Spacing.sm)
 
     if #Characters.list == 0 then
-        UI.EmptyState(listPanel, "No characters", "Create a character below.", width, 48)
+        UI.Empty(list, "No characters", "Create a character below.")
     else
-        local y = 48
         for _, character in ipairs(Characters.list) do
-            local row = UI.Panel(listPanel, 4, y, width - 12, 64, character.active and UI.Theme.accent or UI.Theme.border)
-
-            local name = UI.Label(row, UI.FitText(character.name, "LifeRP.Subtitle", width - 160), "LifeRP.Subtitle", UI.Theme.text)
-            name:SetPos(12, 8)
-            name:SetSize(width - 160, 22)
-
-            local job = UI.Label(row, string.format("%s | %s", character.jobName or "Unemployed", UI.Money(character.balance or 0)),
-                "DermaDefault", UI.Theme.muted)
-            job:SetPos(12, 34)
-            job:SetSize(width - 160, 24)
-
-            local play = UI.Button(row, character.active and "Active" or "Play", function()
+            local row = UI.ItemRow(list)
+            row:SetAccent(character.active and UI.Theme.accent or UI.Theme.border)
+            row:SetTitle(character.name)
+            row:SetDetail(string.format("%s | %s", character.jobName or "Unemployed", UI.Money(character.balance or 0)))
+            local play = UI.Button(row, character.active and "Continue" or "Play", function()
                 if character.active then
                     closeFrame()
                 else
                     selectCharacter(character.id)
                 end
             end, "primary")
-            play:SetPos(width - 130, 16)
-            play:SetSize(100, 36)
-            play:SetText(character.active and "Continue" or "Play")
-
-            y = y + 72
+            row:AddAction(play, PLAY_WIDTH)
         end
     end
 
-    local createPanel = UI.Panel(listPanel, 4, listHeight + 64, width - 12, 142)
+    local createPanel = UI.Card(list)
+    createPanel:Dock(TOP)
+    createPanel:SetTall(CREATE_CARD_HEIGHT)
+    createPanel:DockMargin(0, UI.Spacing.sm, 0, 0)
 
     local title = UI.Label(createPanel, string.format("Create character (%d/%d slots)", #Characters.list, Characters.slots),
         "LifeRP.Subtitle", UI.Theme.text)
-    title:SetPos(18, 16)
-    title:SetSize(width - 48, 26)
+    title:Dock(TOP)
+    title:SetTall(CREATE_TITLE_HEIGHT)
 
-    local nameEntry = UI.TextEntry(createPanel)
-    nameEntry:SetPos(18, 56)
-    nameEntry:SetSize(width - 172, 36)
+    local nameRow = vgui.Create("DPanel", createPanel)
+    nameRow:Dock(TOP)
+    nameRow:SetTall(CREATE_ROW_HEIGHT)
+    nameRow:DockMargin(0, UI.Spacing.sm, 0, UI.Spacing.sm)
+    nameRow.Paint = function() end
+
+    local nameEntry = UI.TextEntry(nameRow)
+    nameEntry:Dock(FILL)
+    nameEntry:DockMargin(0, 0, UI.Spacing.sm, 0)
     nameEntry:SetPlaceholderText("Character name (3-32 characters)")
 
     local create
-    create = UI.Button(createPanel, "Create", function()
+    create = UI.Button(nameRow, "Create", function()
         local name = nameEntry:GetValue()
-        if #string.Trim(name) < 3 or #name > 32 then
+        if #string.Trim(name) < NAME_MIN or #name > NAME_MAX then
             UI.Notify("Enter a character name between 3 and 32 characters.", "warning")
             return
         end
@@ -173,16 +177,16 @@ local function buildFrame()
             end
         end)
     end, "primary")
-    create:SetPos(width - 142, 56)
-    create:SetSize(112, 36)
+    create:Dock(RIGHT)
+    create:SetWide(CREATE_WIDTH)
     create:SetEnabled(#Characters.list < Characters.slots)
 
     local hint = UI.Label(createPanel, #Characters.list >= Characters.slots
         and "All character slots are in use."
         or "Choose a roleplay name (3-32 characters). Money and items are separate for each character.",
         "DermaDefault", UI.Theme.muted)
-    hint:SetPos(18, 102)
-    hint:SetSize(width - 48, 32)
+    hint:Dock(TOP)
+    hint:SetTall(CREATE_HINT_HEIGHT)
 end
 
 -- =========================================================================================================

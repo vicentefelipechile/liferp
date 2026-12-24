@@ -44,6 +44,9 @@ function UI.AdminDetailText(value)
     local lines = {}
     local function append(record, indent)
         for _, key in ipairs(Shared.sortedKeys(record)) do
+            if type(key) ~= "number" and Shared.HIDDEN_DETAIL_KEYS[key] then
+                -- Skip internal identifiers and raw coordinates in the admin view.
+            else
             local child = record[key]
             local label = type(key) == "number" and tostring(key) or Shared.detailLabel(key)
             if type(child) == "table" then
@@ -57,6 +60,7 @@ function UI.AdminDetailText(value)
                 if type(child) == "boolean" then child = child and "Yes" or "No" end
                 lines[#lines + 1] = indent .. label .. ": " .. tostring(child)
             end
+            end
         end
     end
     append(value or {}, "")
@@ -65,7 +69,10 @@ end
 function UI.AdminAuditTitle(entry)
     local action = Shared.ACTION_LABELS[entry.action] or Shared.detailLabel(entry.action)
     if entry.details and entry.details.ok == false then action = "Failed: " .. action end
-    return action .. (entry.target and (" - " .. entry.target) or "")
+    local details = entry.details or {}
+    local name = details.name or details.itemName or details.label
+    if type(name) == "string" and name ~= "" then return action .. "  ·  " .. name end
+    return action
 end
 function UI.AdminItemText(data)
     local item, definition, character = data.item or {}, data.definition or {}, data.character or {}

@@ -16,6 +16,7 @@ local UI = LifeRP.UI
 
 local Hud = LifeRP.Core.Extend("ui").To("hud")
 local Shared = Hud.Category().Shared
+local SHADOW = Color(0, 0, 0, 210)
 
 
 -- =========================================================================================================
@@ -31,7 +32,7 @@ local function textHeight(font)
     return h
 end
 local function hudStyle()
-    local styles = Core.Service("HUDStyles")
+    local styles = Core.Service("hud_styles")
     local style = styles.Get(Shared.hudAnim.styleKey)
     if style then return style end
     local theme = UI.Theme
@@ -84,16 +85,15 @@ local function drawLowHealthVignette(frac)
         surface.DrawRect(ScrW() - o - band, 0, band, ScrH())
     end
 end
+local function shadowText(text, font, x, y, color, ax)
+    draw.SimpleText(text, font, x + 1, y + 1, SHADOW, ax)
+    return draw.SimpleText(text, font, x, y, color, ax)
+end
 
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
 
-SHADOW = Color(0, 0, 0, 210)
-function shadowText(text, font, x, y, color, ax)
-    draw.SimpleText(text, font, x + 1, y + 1, SHADOW, ax)
-    return draw.SimpleText(text, font, x, y, color, ax)
-end
 local function drawHUD()
     local player = LocalPlayer()
     if not IsValid(player) or not player:Alive() then

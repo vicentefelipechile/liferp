@@ -17,55 +17,61 @@ local UI = LifeRP.UI
 local Collection = LifeRP.Core.Extend("admin_panel").To("collection")
 local Shared = Collection.Category().Shared
 
+local COMBO_WIDTH = 220
+local FIELD_WIDTH = 110
+local PLACE_WIDTH = 140
+local REMOVE_WIDTH = 88
+local ROW_HEIGHT = 64
+local PICKER_HEIGHT = 52
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
+local function labeledField(parent, label, default)
+    local wrap = vgui.Create("DPanel", parent)
+    wrap:Dock(LEFT)
+    wrap:SetWide(FIELD_WIDTH)
+    wrap:DockMargin(0, 0, UI.Spacing.sm, 0)
+    wrap.Paint = function() end
+    local caption = UI.Label(wrap, label, "LifeRP.Small", UI.Theme.muted)
+    caption:Dock(TOP)
+    caption:SetTall(14)
+    local entry = UI.TextEntry(wrap)
+    entry:Dock(FILL)
+    entry:SetText(tostring(default))
+    return entry
+end
 
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
 
 local function buildCollection(sheet)
-    local scroll = UI.CreateScroll(sheet)
+    local scroll = UI.Scroll(sheet)
     sheet:AddSheet("Resources", scroll, "icon16/box.png")
-    local content = Shared.createContent(scroll, 900, 520)
-    local title = UI.Label(content, "Collection resources on this map", "LifeRP.Subtitle", UI.Theme.text)
-    title:SetPos(12, 8)
-    title:SetSize(860, 24)
-    local hint = UI.Label(content, "Places a gatherable node at your crosshair/aim. Quantity is max stock, duration is seconds per unit, respawn is seconds per replenished unit.", "DermaDefault", UI.Theme.muted)
-    hint:SetPos(12, 32)
-    hint:SetSize(860, 22)
+    local content = Shared.createContent(scroll)
 
     local items = {}
     for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
         if item.enabled ~= false then items[#items + 1] = item end
     end
     local selectedItemId = items[1] and items[1].id or nil
-    local combo = vgui.Create("DComboBox", content)
-    combo:SetPos(12, 60)
-    combo:SetSize(220, 28)
-    for _, item in ipairs(items) do
-        combo:AddChoice((item.name or item.id) .. " (" .. item.id .. ")", item.id)
-        if item.id == selectedItemId then combo:ChooseOptionID(1) end
+
+    local picker = UI.Toolbar(content)
+    picker:SetTall(PICKER_HEIGHT)
+    local combo = UI.ComboBox(picker)
+    combo:SetWide(COMBO_WIDTH)
+    for index, item in ipairs(items) do
+        combo:AddChoice(item.name or "Item", item.id)
+        if index == 1 then combo:ChooseOptionID(1) end
     end
     combo.OnSelect = function(_, _, value) selectedItemId = value end
-
-    local function field(x, placeholder, default)
-        local entry = UI.TextEntry(content)
-        entry:SetPos(x, 60)
-        entry:SetSize(90, 28)
-        entry:SetPlaceholderText(placeholder)
-        entry:SetText(tostring(default))
-        return entry
-    end
-    local qty = field(244, "Quantity", 5)
-    local duration = field(346, "Duration (s)", 3)
-    local respawn = field(448, "Respawn (s)", 60)
-
-    local place = UI.Button(content, "Place at aim", function()
-        if not selectedItemId then UI.Notify("Select an item type.", "error") return end
+    local qty = labeledField(picker, "Stock", 5)
+    local duration = labeledField(picker, "Seconds", 3)
+    local respawn = labeledField(picker, "Restock", 60)
+    local place = UI.Button(picker, "Place here", function()
+        if not selectedItemId then UI.Notify("Select an item.", "error") return end
         Core.Request("admin.collectionPlace", {
             itemId = selectedItemId,
             quantity = tonumber(qty:GetValue()),
@@ -76,55 +82,34 @@ local function buildCollection(sheet)
                 UI.Notify(result.error and result.error.message or "Could not place resource.", "error")
                 return
             end
-            UI.Notify("Resource placed: " .. tostring(result.data.itemName) .. ".", "success")
+            UI.Notify("Resource placed.", "success")
             UI.OpenAdminPanel(true)
         end)
     end, "primary")
-    place:SetPos(552, 60)
-    place:SetSize(140, 28)
+    place:SetWide(PLACE_WIDTH)
 
-    local refresh = UI.Button(content, "Refresh list", function()
-        UI.OpenAdminPanel(true)
-    end)
-    refresh:SetPos(702, 60)
-    refresh:SetSize(120, 28)
+    local list = vgui.Create("DPanel", content)
+    list:Dock(TOP)
+    list.Paint = function() end
+    list.PerformLayout = function(self) self:SizeToChildren(false, true) end
 
-    local listTitle = UI.Label(content, "Active resources", "LifeRP.Subtitle", UI.Theme.text)
-    listTitle:SetPos(12, 102)
-    listTitle:SetSize(860, 24)
-    local list = UI.Panel(content, 12, 132, 860, 320)
-    local empty = UI.Label(list, "Loading...", "DermaDefault", UI.Theme.muted)
-    empty:SetPos(8, 8)
-    empty:SetSize(840, 22)
     Core.Request("collection.list", {}, function(result)
         if not IsValid(list) then return end
         for _, child in ipairs(list:GetChildren()) do child:Remove() end
         if not result.ok then
-            local err = UI.Label(list, result.error and result.error.message or "Could not load resources.", "DermaDefault", UI.Theme.danger)
-            err:SetPos(8, 8)
-            err:SetSize(840, 22)
+            UI.Empty(list, "Could not load resources", result.error and result.error.message or "")
             return
         end
         local nodes = result.data and result.data.nodes or {}
         if #nodes == 0 then
-            local none = UI.Label(list, "No resources placed on this map.", "DermaDefault", UI.Theme.muted)
-            none:SetPos(8, 8)
-            none:SetSize(840, 22)
+            UI.Empty(list, "No resources", "Aim at the ground and place one.")
             return
         end
-        local nowTs = tonumber(result.data.serverTime) or os.time()
-        for index, node in ipairs(nodes) do
-            local row = UI.Panel(list, 6, 6 + (index - 1) * 52, 846, 46)
-            local text = string.format("%s (%s) | %d/%d | %.1fs | respawn %ds%s",
-                tostring(node.itemName or node.itemId), tostring(node.itemId), tonumber(node.remaining) or 0,
-                tonumber(node.quantity) or 1, tonumber(node.duration) or 0, tonumber(node.respawn) or 0,
-                (tonumber(node.remaining) or 0) <= 0 and string.format(" | next in %ds", math.max(1, (tonumber(node.availableAt) or nowTs) - nowTs)) or "")
-            local label = UI.Label(row, text, "DermaDefault", UI.Theme.text)
-            label:SetPos(8, 4)
-            label:SetSize(690, 20)
-            local posLabel = UI.Label(row, string.format("%.0f, %.0f, %.0f", tonumber(node.x) or 0, tonumber(node.y) or 0, tonumber(node.z) or 0), "LifeRP.Small", UI.Theme.muted)
-            posLabel:SetPos(8, 24)
-            posLabel:SetSize(300, 16)
+        for _, node in ipairs(nodes) do
+            local row = UI.ItemRow(list)
+            row:SetTall(ROW_HEIGHT)
+            row:SetTitle(tostring(node.itemName or "Resource"))
+            row:SetDetail(string.format("%d / %d left", tonumber(node.remaining) or 0, tonumber(node.quantity) or 1))
             local remove = UI.Button(row, "Remove", function()
                 Core.Request("admin.collectionRemove", { nodeId = node.id }, function(res)
                     if not res.ok then
@@ -135,13 +120,9 @@ local function buildCollection(sheet)
                     UI.OpenAdminPanel(true)
                 end)
             end, "danger")
-            remove:SetPos(750, 8)
-            remove:SetSize(88, 28)
+            row:AddAction(remove, REMOVE_WIDTH)
         end
-        list:SetTall(math.max(40, 12 + #nodes * 52))
     end)
-    content:SetTall(480)
-    content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 
 Shared.buildCollection = buildCollection

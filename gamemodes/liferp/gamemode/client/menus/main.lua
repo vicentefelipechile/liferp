@@ -33,12 +33,27 @@ function UI.OpenMain(initialTab)
         UI.OpenInventory()
         return
     end
+    if IsValid(UI.MainFrame) and UI.MainSheet then
+        UI.MainFrame:MakePopup()
+        local wanted = initialTab or UI.CurrentMainTab or "jobs"
+        UI.CurrentMainTab = wanted
+        for _, tab in ipairs(UI.MainSheet.Items) do
+            if tab.Name and string.lower(tab.Name) == string.lower(wanted) then
+                UI.MainSheet:SetActiveTab(tab.Name)
+                break
+            end
+        end
+        return
+    end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
 
-    local frame = UI.CreateFrame(LifeRP.Config.Get("general.server_name") or "LifeRP", 920, 660)
+    local frame = UI.Frame(LifeRP.Config.Get("general.server_name"), 920, 660)
     UI.MainFrame = frame
     frame.OnRemove = function(self)
-        if UI.MainFrame == self then UI.MainFrame = nil end
+        if UI.MainFrame == self then
+            UI.MainFrame = nil
+            UI.MainSheet = nil
+        end
     end
     frame.OnKeyCodePressed = function(self, key)
         if key == KEY_F1 then
@@ -54,18 +69,21 @@ function UI.OpenMain(initialTab)
         end
     end
 
-    local status = UI.Panel(frame, 12, frame:GetTall() - 40, frame:GetWide() - 24, 28)
+    local status = UI.Card(frame)
+    status:Dock(BOTTOM)
+    status:SetTall(28)
+    status:DockMargin(0, UI.Spacing.sm, 0, 0)
     local identity = UI.Label(status, "", "LifeRP.Body", UI.Theme.muted)
-    identity:SetPos(8, 4)
-    identity:SetSize(status:GetWide() - 16, 20)
+    identity:Dock(FILL)
     identity.Think = function(self)
         local character = UI.State.character
         self:SetText((character and character.name or "No character selected") .. " | "
             .. UI.Money(UI.State.balance or 0) .. " | F1 Help - F2 Characters - F4 Menu")
     end
 
-    local sheet = UI.CreateTabs(frame, frame:GetWide() - 24, frame:GetTall() - 92)
-    sheet:SetPos(12, 40)
+    local sheet = UI.Tabs(frame)
+    UI.MainSheet = sheet
+    sheet:Dock(FILL)
     local building = true
     sheet.OnTabChanged = function(tab)
         if building then return end
@@ -76,40 +94,35 @@ function UI.OpenMain(initialTab)
         end
     end
 
-    local jobs = Shared.createSheet(sheet, "Jobs", "icon16/briefcase.png")
+    local jobs = Shared.createPage(sheet, "Jobs")
     Shared.buildJobs(jobs)
 
-    local shop = Shared.createSheet(sheet, "Shop", "icon16/cart.png")
+    local shop = Shared.createPage(sheet, "Shop")
     Shared.buildShop(shop)
 
-    local properties = Shared.createSheet(sheet, "Properties", "icon16/house.png")
+    local properties = Shared.createPage(sheet, "Properties")
     Shared.buildProperties(properties)
 
-    local character = Shared.createSheet(sheet, "Character", "icon16/user.png")
-    UI.PageHeading(character, "Character", "Select or create a character.", sheet.ContentWidth - 16)
-    UI.EmptyState(character, UI.State.character and UI.State.character.name or "No character selected",
-        UI.State.character and (UI.State.character.jobName or "Citizen") or "Create a character to play.", sheet.ContentWidth - 16)
-    local openCharacter = UI.Button(character, "Open character menu", function() UI.OpenCharacters() end)
-    openCharacter:SetPos(12, 196)
-    openCharacter:SetSize(180, 32)
+    sheet:AddAction("Character", function()
+        UI.Close(UI.MainFrame)
+        UI.OpenCharacters()
+    end)
 
     local help = Shared.createSheet(sheet, "Help", "icon16/help.png")
     Shared.buildHelp(help)
 
-    local admin = Shared.createSheet(sheet, "Admin", "icon16/wrench.png")
-    UI.PageHeading(admin, "Administration", "Access requires CAMI permissions.", sheet.ContentWidth - 16)
-    UI.EmptyState(admin, "Available tools", "Configuration, modules, revision history, audit and maintenance.", sheet.ContentWidth - 16)
-    local openAdmin = UI.Button(admin, "Open admin panel", function() UI.OpenAdminPanel() end)
-    openAdmin:SetPos(12, 196)
-    openAdmin:SetSize(180, 32)
+    sheet:AddAction("Admin", function()
+        UI.Close(UI.MainFrame)
+        UI.OpenAdminPanel()
+    end)
 
     UI.CurrentMainTab = initialTab or "jobs"
     building = false
 
     local wanted = UI.CurrentMainTab
-    for _, tab in ipairs(sheet.Items or {}) do
+    for _, tab in ipairs(sheet.Items) do
         if tab.Name and string.lower(tab.Name) == string.lower(wanted) then
-            pcall(sheet.SetActiveTab, sheet, tab.Tab)
+            sheet:SetActiveTab(tab.Name)
             break
         end
     end

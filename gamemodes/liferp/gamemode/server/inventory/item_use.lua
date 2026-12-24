@@ -51,8 +51,6 @@ local function useItem(actor, itemId, requestId)
         if Shared.isRestrictedDefinition(item.definitionId) then
             Shared.throw("restricted_item", "Restricted merchandise cannot be consumed or used through common commerce.")
         end
-        if actor:Health() >= actor:GetMaxHealth() then Shared.throw("full_health", "You are already at full health.") end
-
         local heal = math.max(0, tonumber(def.use_health) or 0)
         Shared.Storage.Transaction(function()
             Shared.takeFromBagTx(characterId, item.id, 1)

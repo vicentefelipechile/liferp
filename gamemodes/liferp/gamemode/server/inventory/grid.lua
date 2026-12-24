@@ -24,9 +24,52 @@ local LOCATION = Enums.InventoryLocation
 -- Helpers
 -- =========================================================================================================
 
+local function overlappingItems(rows, x, y, width, height, excludeId)
+    local hits = {}
+    local candidate = Grid.Rect(x, y, width, height)
+    for _, other in ipairs(rows) do
+        if other.id ~= excludeId and Grid.Overlaps(candidate, Grid.ItemRect(other)) then
+            hits[#hits + 1] = other
+        end
+    end
+    return hits
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
+
+local function mergeOntoStack(actor, characterId, item, target, rows, x, y, width, height, requestId)
+    local hits = overlappingItems(rows, x, y, width, height, item.id)
+    if #hits ~= 1 then return nil end
+    local other = hits[1]
+    local def = Shared.definition(item.definitionId)
+    if other.definitionId ~= item.definitionId or not Shared.isStackable(def) then return nil end
+    if other.w ~= item.w or other.h ~= item.h then return nil end
+    local max = Shared.maxStack(def)
+    local add = math.min(max - other.quantity, item.quantity)
+    if add <= 0 then return nil end
+    Shared.Storage.Transaction(function()
+        Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity + " .. add
+            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+            .. " WHERE id = " .. Shared.Storage.Escape(other.id))
+        if add >= item.quantity then
+            Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+        else
+            Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity - " .. add
+                .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+        end
+        Shared.bumpContainer(target.id)
+        if item.containerId ~= target.id then Shared.bumpContainer(item.containerId) end
+        Shared.storeRequest(requestId, "inventory.move", actor, characterId, {
+            itemId = other.id, quantity = other.quantity + add, merged = add,
+        })
+    end)
+    Shared.notifyCharacter(characterId)
+    return U.Ok({ itemId = other.id, quantity = other.quantity + add, merged = add })
+end
+
 
 local function moveItem(actor, request)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
@@ -63,8 +106,11 @@ local function moveItem(actor, request)
             local x = U.ToInt(request.x, 0, 15)
             local y = U.ToInt(request.y, 0, 15)
             if x == nil or y == nil then Shared.throw("invalid_position", "Invalid grid position.") end
-            if not Grid.CanPlace(rows, tonumber(target.cols) or 0, tonumber(target.rows) or 0, x, y, width, height,
-                fullMove and source.id == target.id and item.id or nil) then
+            local canPlace = Grid.CanPlace(rows, tonumber(target.cols) or 0, tonumber(target.rows) or 0, x, y, width, height,
+                fullMove and source.id == target.id and item.id or nil)
+            if not canPlace then
+                local merged = fullMove and mergeOntoStack(actor, characterId, item, target, rows, x, y, width, height, request.requestId)
+                if merged then return merged end
                 Shared.throw("grid_full", "That grid area is not free.")
             end
             rect = Grid.Rect(x, y, width, height)

@@ -11,6 +11,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+local Grid = LifeRP.Internal.Grid
 
 -- =========================================================================================================
 -- Constants
@@ -25,6 +26,73 @@ local POCKET_DEFINITION = "pocket"
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
+
+local function overlappingItems(rows, x, y, width, height)
+    local hits = {}
+    local candidate = Grid.Rect(x, y, width, height)
+    for _, other in ipairs(rows) do
+        if Grid.Overlaps(candidate, Grid.ItemRect(other)) then
+            hits[#hits + 1] = other
+        end
+    end
+    return hits
+end
+
+local function stackFit(item, rows, x, y)
+    local hits = overlappingItems(rows, x, y, item.w, item.h)
+    if #hits ~= 1 then return nil end
+    local other = hits[1]
+    local def = Shared.definition(item.definitionId)
+    if other.definitionId ~= item.definitionId or not Shared.isStackable(def) then return nil end
+    if other.w ~= item.w or other.h ~= item.h then return nil end
+    local add = math.min(Shared.maxStack(def) - other.quantity, item.quantity)
+    if add <= 0 then return nil end
+    return other, add
+end
+
+local function applyClaimStack(item, other, add)
+    Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity + " .. add
+        .. ", revision = revision + 1, updated_at = " .. Shared.now()
+        .. " WHERE id = " .. Shared.Storage.Escape(other.id))
+    if add >= item.quantity then
+        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+        item.quantity = 0
+        return
+    end
+    item.quantity = item.quantity - add
+    Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. item.quantity
+        .. ", revision = revision + 1, updated_at = " .. Shared.now()
+        .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+end
+
+local function fillClaimStacks(characterId, item)
+    local def = Shared.definition(item.definitionId)
+    if not Shared.isStackable(def) then return nil, 0 end
+    local max = Shared.maxStack(def)
+    local merged = 0
+    local lastTarget
+    for _, container in ipairs(Shared.placementContainers(characterId)) do
+        if item.quantity <= 0 then break end
+        local rows = Shared.rowsToItems(Shared.gridItems(container.id))
+        for _, other in ipairs(rows) do
+            if item.quantity <= 0 then break end
+            if other.definitionId == item.definitionId
+                and other.quantity < max
+                and other.w == item.w
+                and other.h == item.h then
+                local add = math.min(max - other.quantity, item.quantity)
+                if add > 0 then
+                    applyClaimStack(item, other, add)
+                    other.quantity = other.quantity + add
+                    merged = merged + add
+                    lastTarget = container
+                    Shared.bumpContainer(container.id)
+                end
+            end
+        end
+    end
+    return lastTarget, merged
+end
 
 -- =========================================================================================================
 -- Main logic
@@ -472,13 +540,134 @@ Shared.TradeItemSnapshot = tradeItemSnapshot
 Shared.DeliverHeldItem = deliverHeldItem
 Shared.CountItem = countItem
 Shared.ConsumeItem = consumeItem
+local function claimRecovery(actor, itemId, requestId, data)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = Shared.requestResult(requestId, "inventory.claim")
+        if existing then return existing end
+
+        local characterId = Shared.currentCharacter(actor)
+        local item = Shared.toItem(Shared.itemRow(itemId))
+        if not item or item.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
+        if item.location ~= LOCATION.RECOVERY then Shared.throw("item_unavailable", "That item is not being held.") end
+
+        local target, rect, rotated, stacked
+        if data and data.containerId then
+            target = Shared.accessibleContainer(characterId, data.containerId)
+            if not target then Shared.throw("invalid_container", "That container is unavailable.") end
+            local rows = Shared.rowsToItems(Shared.gridItems(target.id))
+            if data.x ~= nil and data.y ~= nil then
+                local x = U.ToInt(data.x, 0, 15)
+                local y = U.ToInt(data.y, 0, 15)
+                if x == nil or y == nil then Shared.throw("invalid_position", "Invalid grid position.") end
+                if Grid.CanPlace(rows, tonumber(target.cols) or 0, tonumber(target.rows) or 0,
+                    x, y, item.w, item.h, nil) then
+                    rect = Grid.Rect(x, y, item.w, item.h)
+                    rotated = false
+                else
+                    local other, add = stackFit(item, rows, x, y)
+                    if not other then Shared.throw("grid_full", "That grid area is not free.") end
+                    stacked = { other = other, add = add, x = x, y = y }
+                end
+            else
+                rect, rotated = Shared.freeRect(target, rows, item.w, item.h, nil)
+            end
+        end
+
+        if stacked then
+            Shared.Storage.Transaction(function()
+                applyClaimStack(item, stacked.other, stacked.add)
+                Shared.bumpContainer(target.id)
+                Shared.storeRequest(requestId, "inventory.claim", actor, characterId, {
+                    itemId = stacked.other.id, containerId = target.id,
+                    x = stacked.x, y = stacked.y, merged = stacked.add,
+                })
+            end)
+            Shared.notifyCharacter(characterId)
+            return U.Ok({
+                itemId = stacked.other.id, containerId = target.id,
+                x = stacked.x, y = stacked.y, merged = stacked.add,
+            })
+        end
+
+        local merged = 0
+        if not data or not data.containerId then
+            Shared.Storage.Transaction(function()
+                local stackedTarget
+                stackedTarget, merged = fillClaimStacks(characterId, item)
+                if item.quantity <= 0 then
+                    Shared.storeRequest(requestId, "inventory.claim", actor, characterId, {
+                        itemId = item.id, merged = merged,
+                    })
+                    return
+                end
+                if merged > 0 then target = stackedTarget end
+                for _, container in ipairs(Shared.placementContainers(characterId)) do
+                    local rows = Shared.rowsToItems(Shared.gridItems(container.id))
+                    rect, rotated = Shared.freeRect(container, rows, item.w, item.h, nil)
+                    if rect then
+                        target = container
+                        break
+                    end
+                end
+                if not target or not rect then
+                    if merged > 0 then
+                        Shared.storeRequest(requestId, "inventory.claim", actor, characterId, {
+                            itemId = item.id, merged = merged,
+                        })
+                        return
+                    end
+                    Shared.throw("inventory_full", "There is no space for that item.")
+                end
+                Shared.Storage.Query(string.format(
+                    "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, grid_w = %d, "
+                        .. "grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d WHERE id = %s",
+                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(target.id), rect.x, rect.y, rect.w, rect.h,
+                    rotated and 1 or 0, Shared.now(), Shared.Storage.Escape(item.id)
+                ))
+                Shared.bumpContainer(target.id)
+                Shared.storeRequest(requestId, "inventory.claim", actor, characterId, {
+                    itemId = item.id, containerId = target.id, x = rect.x, y = rect.y, merged = merged,
+                })
+            end)
+            Shared.notifyCharacter(characterId)
+            return U.Ok({
+                itemId = item.id, containerId = target and target.id or nil,
+                x = rect and rect.x or nil, y = rect and rect.y or nil, merged = merged,
+            })
+        end
+        if not target or not rect then Shared.throw("inventory_full", "There is no space for that item.") end
+
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query(string.format(
+                "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, grid_w = %d, "
+                    .. "grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d WHERE id = %s",
+                Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(target.id), rect.x, rect.y, rect.w, rect.h,
+                rotated and 1 or 0, Shared.now(), Shared.Storage.Escape(item.id)
+            ))
+            Shared.bumpContainer(target.id)
+            Shared.storeRequest(requestId, "inventory.claim", actor, characterId, {
+                itemId = item.id, containerId = target.id, x = rect.x, y = rect.y,
+            })
+        end)
+        Shared.notifyCharacter(characterId)
+        return U.Ok({ itemId = item.id, containerId = target.id, x = rect.x, y = rect.y })
+    end)
+end
+
 Shared.DeliverCrafted = deliverCrafted
 Shared.ConfiscateAll = confiscateAll
 Shared.RestoreConfiscated = restoreConfiscated
+Shared.ClaimRecovery = claimRecovery
 
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================
 
 Delivery.Start(function()
+    Delivery.Action("inventory.claim", function(ply, data)
+        return claimRecovery(ply, data.itemId, data.requestId, data)
+    end, { rate = { max = 10, window = 10 } })
 end)

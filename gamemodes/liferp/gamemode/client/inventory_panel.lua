@@ -18,6 +18,7 @@ local UI = LifeRP.UI
 
 local InventoryPanel = LifeRP.Core.Extend("inventory_panel")
 local Shared = InventoryPanel.Shared
+Shared.DRAG_HOOK = "LifeRP.Inventory.DragGhost"
 
 
 
@@ -25,6 +26,14 @@ Shared.Inv = Shared.Inv or {
     frame = nil,
     scroll = nil,
     content = nil,
+    left = nil,
+    right = nil,
+    model = nil,
+    equipped = nil,
+    inspectorPanel = nil,
+    inspector = nil,
+    equipKey = nil,
+    equipRow = nil,
     snapshot = nil,
     selectedId = nil,
     loading = false,
@@ -38,7 +47,7 @@ Shared.Inv = Shared.Inv or {
     gridPanels = {},
     pressClick = nil,
     pressEmpty = false,
-    cell = 48,
+    cell = 44,
     prevMouse = false,
     prevRotate = false,
     lastDragEnd = -1,
@@ -87,6 +96,9 @@ local function selectedItem(itemId)
     for _, item in ipairs(Shared.Inv.snapshot.equipment or {}) do
         if item.id == itemId then return item end
     end
+    for _, item in ipairs(Shared.Inv.snapshot.recovery or {}) do
+        if item.id == itemId then return item end
+    end
     return nil
 end
 
@@ -129,17 +141,33 @@ local function afterOperation(result, successMessage)
 end
 
 
-local function fitsClient(container, x, y, w, h, excludeId)
-    if not container or x < 0 or y < 0 or x + w > container.cols or y + h > container.rows then return false end
+local function overlappingClient(container, x, y, w, h, excludeId)
+    local hits = {}
     for _, item in ipairs(Shared.Inv.snapshot.items or {}) do
         if item.location == Enums.InventoryLocation.GRID and item.containerId == container.id and item.id ~= excludeId
             and item.x ~= nil and item.y ~= nil then
             if x < item.x + item.width and item.x < x + w and y < item.y + item.height and item.y < y + h then
-                return false
+                hits[#hits + 1] = item
             end
         end
     end
-    return true
+    return hits
+end
+
+local function fitsClient(container, x, y, w, h, excludeId)
+    if not container or x < 0 or y < 0 or x + w > container.cols or y + h > container.rows then return false end
+    return #overlappingClient(container, x, y, w, h, excludeId) == 0
+end
+
+local function canStackClient(container, item, x, y, w, h)
+    if not container or not item or not item.stackable then return false end
+    if x < 0 or y < 0 or x + w > container.cols or y + h > container.rows then return false end
+    local hits = overlappingClient(container, x, y, w, h, item.id)
+    if #hits ~= 1 then return false end
+    local other = hits[1]
+    if other.definitionId ~= item.definitionId then return false end
+    if other.width ~= item.width or other.height ~= item.height then return false end
+    return (other.quantity or 1) < (other.maxStack or item.maxStack or 1)
 end
 
 local function freeSpotClient(container, w, h, excludeId)
@@ -169,6 +197,7 @@ Shared.selectedItem = selectedItem
 Shared.requestRefresh = requestRefresh
 Shared.afterOperation = afterOperation
 Shared.fitsClient = fitsClient
+Shared.canStackClient = canStackClient
 Shared.freeSpotClient = freeSpotClient
 Shared.findGrid = findGrid
 

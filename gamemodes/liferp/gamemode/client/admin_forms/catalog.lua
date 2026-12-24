@@ -20,6 +20,15 @@ local Schema = LifeRP.ConfigSchema
 local Catalog = LifeRP.Core.Extend("admin_forms").To("catalog")
 local Shared = Catalog.Category().Shared
 
+local PICKER_HEIGHT = 32
+local SUMMARY_HEIGHT = 64
+local ADD_WIDTH = 90
+local EDIT_WIDTH = 130
+local REMOVE_WIDTH = 150
+local DUPLICATE_WIDTH = 150
+local CAPTURE_WIDTH = 190
+local KIND_WIDTH = 180
+local BUTTON_HEIGHT = 32
 
 -- =========================================================================================================
 -- Helpers
@@ -95,10 +104,9 @@ local function validateChange(payload, key, records)
     return true
 end
 local function buildRecordList(sheet, title, key, fields, payload, editable, changed)
-    local scroll = UI.CreateScroll(sheet)
+    local scroll = UI.Scroll(sheet)
     sheet:AddSheet(title, scroll)
-    local content = UI.Panel(scroll, 0, 0, scroll.ContentWidth, (key == "doors" or key == "positions") and 222 or 166)
-    scroll:AddItem(content)
+    local content = UI.FillScroll(scroll)
     local selected, render
     local function edit(record, existing, previous)
         local original = U.Copy(previous or record)
@@ -125,24 +133,18 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
         content:Clear()
         local records = recordsFor(payload, key)
         selected = records[1]
-        local width = content:GetWide()
         local picker = UI.ComboBox(content)
-        picker:SetPos(8, 8)
-        picker:SetSize(width - 16, 32)
+        picker:Dock(TOP)
+        picker:SetTall(PICKER_HEIGHT)
+        picker:DockMargin(0, 0, 0, UI.Spacing.sm)
         for i, record in ipairs(records) do
             local label = record.name or record.id or (record.map .. " - " .. (record.kind or record.key))
             picker:AddChoice(label, i)
             if i == 1 then picker:SetValue(label) end
         end
         if #records == 0 then picker:SetValue("No records yet") end
-        local summary = UI.Label(content, selected and summaryFor(key, selected, payload) or "No records.")
-        summary:SetPos(8, 92)
-        summary:SetSize(width - 16, 64)
-        picker.OnSelect = function(_, _, _, index)
-            selected = records[index]
-            summary:SetText(selected and summaryFor(key, selected, payload) or "No records.")
-        end
-        local add = UI.Button(content, "Add", function()
+        local actions = UI.Toolbar(content)
+        local add = UI.Button(actions, "Add", function()
             local defaults = Schema.Defaults()
             local record = U.Copy((defaults[key] or {})[1] or {})
             if key == "doors" then record = { map = game.GetMap(), key = "", price = payload.properties.default_price } end
@@ -162,14 +164,12 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
             end
             edit(record, false)
         end)
-        add:SetPos(8, 50)
-        add:SetSize(90, 32)
+        add:SetWide(ADD_WIDTH)
         add:SetEnabled(editable)
-        local editButton = UI.Button(content, "Edit selected", function() if selected then edit(selected, true) end end)
-        editButton:SetPos(106, 50)
-        editButton:SetSize(130, 32)
+        local editButton = UI.Button(actions, "Edit selected", function() if selected then edit(selected, true) end end)
+        editButton:SetWide(EDIT_WIDTH)
         editButton:SetEnabled(editable and selected ~= nil)
-        local remove = UI.Button(content, "Remove selected", function()
+        local remove = UI.Button(actions, "Remove selected", function()
             if not selected then return end
             local original = U.Copy(selected)
             UI.ConfirmAction(scroll, "Remove " .. (selected.name or selected.id or recordKey(selected)) .. " from the draft?", function()
@@ -190,11 +190,10 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
                 render()
             end)
         end, "danger")
-        remove:SetPos(244, 50)
-        remove:SetSize(150, 32)
+        remove:SetWide(REMOVE_WIDTH)
         remove:SetEnabled(editable and selected ~= nil)
         if key == "jobs" then
-            local duplicate = UI.Button(content, "Duplicate selected", function()
+            local duplicate = UI.Button(actions, "Duplicate selected", function()
                 if not selected then return end
                 local records = recordsFor(payload, key)
                 local copy = U.Copy(selected)
@@ -212,21 +211,20 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
                 changed()
                 render()
             end)
-            duplicate:SetPos(402, 50)
-            duplicate:SetSize(150, 32)
+            duplicate:SetWide(DUPLICATE_WIDTH)
             duplicate:SetEnabled(editable and selected ~= nil)
         end
+        local summary = UI.Label(content, selected and summaryFor(key, selected, payload) or "No records.")
+        summary:Dock(TOP)
+        summary:SetTall(SUMMARY_HEIGHT)
+        picker.OnSelect = function(_, _, _, index)
+            selected = records[index]
+            summary:SetText(selected and summaryFor(key, selected, payload) or "No records.")
+        end
         if key == "doors" or key == "positions" then
+            local captureBar = UI.Toolbar(content)
             local captureKind = Enums.PositionKind.SPAWN
-            if key == "positions" then
-                local kind = UI.ComboBox(content)
-                kind:SetPos(206, 176)
-                kind:SetSize(180, 32)
-                kind:SetValue("Player spawn")
-                for _, option in ipairs(Shared.POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
-                kind.OnSelect = function(_, _, _, value) captureKind = value end
-            end
-            local capture = UI.Button(content, key == "doors" and "Use looked-at door" or "Use my position", function()
+            local capture = UI.Button(captureBar, key == "doors" and "Use looked-at door" or "Use my position", function()
                 local selectedKind = captureKind
                 Core.Request(key == "doors" and "properties.door" or "config.capturePosition", {}, function(result)
                     if not IsValid(content) then return end
@@ -246,9 +244,16 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
                     edit(value, previous ~= nil, previous)
                 end)
             end)
-            capture:SetPos(8, 176)
-            capture:SetSize(190, 32)
+            capture:SetWide(CAPTURE_WIDTH)
+            capture:SetTall(BUTTON_HEIGHT)
             capture:SetEnabled(editable)
+            if key == "positions" then
+                local kind = UI.ComboBox(captureBar)
+                kind:SetWide(KIND_WIDTH)
+                kind:SetValue("Player spawn")
+                for _, option in ipairs(Shared.POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
+                kind.OnSelect = function(_, _, _, value) captureKind = value end
+            end
         end
     end
     render()
@@ -262,8 +267,8 @@ function UI.BuildAdminCatalog(sheet, payload, editable, changed)
     local page = vgui.Create("DPanel", sheet)
     sheet:AddSheet("Catalog", page, "icon16/box.png")
     page.Paint = function() end
-    local tabs = UI.CreateTabs(page, page:GetWide() - 8, page:GetTall() - 8)
-    tabs:SetPos(4, 4)
+    local tabs = UI.Tabs(page)
+    tabs:Dock(FILL)
     buildRecordList(tabs, "Jobs", "jobs", Shared.JOB_FIELDS, payload, editable, changed)
     buildRecordList(tabs, "Items", "items", Shared.ITEM_FIELDS, payload, editable, changed)
     buildRecordList(tabs, "Offers", "offers", Shared.OFFER_FIELDS, payload, editable, changed)

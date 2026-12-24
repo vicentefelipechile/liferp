@@ -437,9 +437,15 @@ Public extension registries:
 
 | Function | Notes |
 | --- | --- |
-| `RegisterWorkPanel(kind, spec)` | `spec = { title = "...", build = function(scroll, data) end }` (or pass the builder function directly). Registers a panel opened by `Core.OpenMenu(ply, kind, data)`. Returns `true` or `false, error`. |
+| `RegisterWorkPanel(kind, spec)` | `spec = { title = "...", build = function(scroll, data) end }` (or pass the builder function directly). Registers a panel opened by `Core.OpenMenu(ply, kind, data)`. `scroll` is a `LifeRP.Scroll`; fill it with Dock children or `UI.FillScroll(scroll)`. Returns `true` or `false, error`. |
 | `IsWorkPanel(kind)` | Raw boolean check used by the `ui.open` dispatcher. |
 | `RegisterMenu(id, openFn)` | Registers a custom full-screen menu opened by `Core.OpenMenu(ply, id, data)` or `UI.Open(id, data)`. `openFn(data)` runs only on the client. |
+
+Client layout helpers (same dark theme): `UI.Frame`, `UI.Button`,
+`UI.Label`, `UI.TextEntry`, `UI.Scroll`, `UI.Tabs`, `UI.Card`,
+`UI.FillScroll`, `UI.Toolbar`, `UI.Heading`, `UI.Empty`, `UI.ItemRow`,
+`UI.Spacing`. Addons may `vgui.Create("LifeRP.Card")` and the other
+registered classes. F4 tabs stay Jobs/Shop/Properties/Character/Help/Admin.
 
 ## LifeRP.HudStyles
 

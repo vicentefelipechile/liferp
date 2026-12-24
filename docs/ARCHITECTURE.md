@@ -43,6 +43,7 @@ hand-written script manifest for scripts or addons.
 
 - `shared/<domain>/`, `server/<domain>/` and `client/<domain>/` are module folder trees. Hierarchy is expressed by dotted module names that mirror the path: `server/economy/bank/terminals.lua` defines `economy.bank.terminals`, enforced at load (exactly one declaration, name must match the path, otherwise boot fails). Each file is an independent chunk in the global environment (like `include()`): it declares its own imports (`local Core = LifeRP.Core`, …), keeps file-private helpers as plain `local function`, and shares only what it explicitly publishes — category-shared state/helpers live on the category root's `Shared` table, cross-module calls go through `ctx.Service("categoria.sub")` at call time. There are no `context.lua`/`api.lua` dump files and no bound order beyond parents-before-children at boot.
 - Standalone files directly under `shared/`, `server/` and `client/` load the same way (single-file modules such as `server/storage.lua`, `server/jobs.lua`, `client/theme.lua`; category roots such as `server/economy.lua`).
+- Shared boot order is fixed: `shared/core/modules.lua` first (`Core.Extend`), then `shared/base.lua` and `shared/base/*`, then the rest of `shared/core/*`, then the remaining shared files and folders. Alphabetical order alone would load `shared/base.lua` before `Extend` exists.
 - Reload is per defining file: the loader records which file defined each module, so reloading a submodule re-executes only its file. Legacy single-file modules keep their declared `reload` path.
 - Server bootstrap queues every discovered shared/client gamemode file with `AddCSLuaFile` automatically.
 
@@ -231,12 +232,17 @@ fallback, when CAMI is absent, is Garry's Mod's built-in admin groups
 ## Interface
 
 LifeRP uses native Derma controls with fixed, centered game menus, square
-panels and neutral gray surfaces. No dashboard sidebar, rounded
-decoration, DHTML or external assets.
+panels and neutral gray surfaces. Layout is Dock-first: `Dock`,
+`DockMargin` and `DockPadding`, with spacing from `LifeRP.UI.Spacing`.
+Registered panels live in `client/ui/components.lua` (`LifeRP.Frame`,
+`LifeRP.TabSheet`, `LifeRP.Card`, `LifeRP.Scroll`, `LifeRP.List`,
+`LifeRP.ItemRow` and the themed button/label/entry). Absolute coordinates
+remain only for inventory item footprints, the pocket model grid and HUD
+paint. No dashboard sidebar, rounded decoration, DHTML or external assets.
 
 ### Player workspace
 
-- **F1** Help, **F2** Characters, **F4** main menu: Jobs, Shop, Properties, Character, Help and Admin tabs only (native horizontal tabs). F4 toggles (`gm_showspare2`). **Hard rule (AGENTS.md §6): no gameplay feature may be added as an F4 tab.** Banking, payments, trade, contracts, crafting, market, collection, selling, clandestine sales and similar are opened from world entities/work objects (crafting stations, bank/service terminals, buyer points, collection nodes, clandestine points, player shops) via dedicated work panels (`UI.RegisterWorkPanel`), plus their proximity commands (`/bank`, `/craft`, `/pay`, `/trade`, `/contracts`, `/market`, `/collect`, `/sell`, `/clandestine`).
+- **F1** Help, **F2** Characters, **F4** main menu: Jobs, Shop, Properties, Character, Help and Admin tabs only (horizontal `LifeRP.TabSheet`). F4 toggles (`gm_showspare2`). **Hard rule (AGENTS.md §6): no gameplay feature may be added as an F4 tab.** Banking, payments, trade, contracts, crafting, market, collection, selling, clandestine sales and similar are opened from world entities/work objects (crafting stations, bank/service terminals, buyer points, collection nodes, clandestine points, player shops) via dedicated work panels (`UI.RegisterWorkPanel`), plus their proximity commands (`/bank`, `/craft`, `/pay`, `/trade`, `/contracts`, `/market`, `/collect`, `/sell`, `/clandestine`).
 - **Jobs / shop:** compact searchable rows grouped by category, job color swatches, salary/slots or prices, explicit empty results. A category the player does not qualify for is omitted entirely. Purchases show an in-flight state to prevent repeated clicks.
 - **Inventory:** full-screen panel opened by `/inventory` or the pocket weapon's toggle (the pocket item must be present in the loadout; it cannot be dropped, sold or confiscated). It shows all carried grids together: bag, pocket and worn holders. Left-click selects/deselects (resolved on release — presses bubble to parents); right-click opens contextual actions; only drag/drop moves items, with a full-footprint ghost, validity preview, `R` rotate while dragging or in place, and drag-out-to-drop. Moves are server-authoritative with optimistic redraw and server resync. A closed inventory does not reopen for a late snapshot reply.
 - **Characters:** compact selection rows, Continue for the current character, slot availability, name validation and creation progress.

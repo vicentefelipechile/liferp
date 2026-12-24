@@ -32,6 +32,26 @@ local function groupRows(map, keys)
     return rows
 end
 
+local function resolveOwnedTarget(actor, data)
+    local steamid = Shared.steamidOf(actor)
+    local propertyId = data and U.ToInt(data.propertyId, 1, 1000000000) or nil
+    local map, key, property
+    if propertyId then
+        property = Shared.Storage.Row("SELECT * FROM liferp_properties WHERE id = " .. propertyId)
+        if not property then Shared.throw("property_not_found", "That property does not exist.") end
+        map, key = property.map, property.entity_key
+    else
+        local door, message = Shared.lookedDoor(actor)
+        if not door then Shared.throw("no_door", message or "Look at a door.") end
+        map, key = Shared.propertyKeyFor(door)
+        if not map or not key then Shared.throw("no_door", "That door cannot be registered.") end
+        property = Shared.propertyRow(map, key)
+    end
+    if not property then Shared.throw("not_owned", "That door has no owner.") end
+    if property.owner_steamid ~= steamid then Shared.throw("not_owner", "You do not own that door.") end
+    return map, key, property
+end
+
 local function audit(actor, action, target, data)
     local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
     if not ok then Core.Diagnostics.Report("properties.doors", "audit_failed", tostring(err)) end
@@ -146,7 +166,7 @@ local function quote(actor)
     })
 end
 
-local function sell(actor, requestId)
+local function sell(actor, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return U.Try(function()
@@ -158,10 +178,7 @@ local function sell(actor, requestId)
         local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn before selling property.") end
-        local door, message = Shared.lookedDoor(actor)
-        if not door then Shared.throw("no_door", message or "Look at a door.") end
-        local map, key = Shared.propertyKeyFor(door)
-        if not map or not key then Shared.throw("no_door", "That door cannot be registered.") end
+        local map, key = resolveOwnedTarget(actor, data)
         local keys = Shared.groupKeysFor(map, key)
         local rows = groupRows(map, keys)
         if #rows == 0 then Shared.throw("not_owned", "That door has no owner.") end
@@ -208,7 +225,7 @@ local function sell(actor, requestId)
     end)
 end
 
-local function toggleLock(actor, requestId)
+local function toggleLock(actor, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return U.Try(function()
@@ -219,12 +236,7 @@ local function toggleLock(actor, requestId)
         local players = Core.Service("Players")
         local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
-        local door, message = Shared.lookedDoor(actor)
-        if not door then Shared.throw("no_door", message or "Look at a door.") end
-        local map, key = Shared.propertyKeyFor(door)
-        local property = map and Shared.propertyRow(map, key)
-        if not property then Shared.throw("not_owned", "That door has no owner.") end
-        if property.owner_steamid ~= Shared.steamidOf(actor) then Shared.throw("not_owner", "You do not own that door.") end
+        local map, key, property = resolveOwnedTarget(actor, data)
         local keys = Shared.groupKeysFor(map, key)
 
         local locked = tonumber(property.locked) == 1 and 0 or 1
@@ -242,7 +254,7 @@ local function toggleLock(actor, requestId)
     end)
 end
 
-local function grantAccess(actor, targetPly, requestId)
+local function grantAccess(actor, targetPly, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
@@ -254,12 +266,7 @@ local function grantAccess(actor, targetPly, requestId)
         local players = Core.Service("Players")
         local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
-        local door, message = Shared.lookedDoor(actor)
-        if not door then Shared.throw("no_door", message or "Look at a door.") end
-        local map, key = Shared.propertyKeyFor(door)
-        local property = map and Shared.propertyRow(map, key)
-        if not property then Shared.throw("not_owned", "That door has no owner.") end
-        if property.owner_steamid ~= Shared.steamidOf(actor) then Shared.throw("not_owner", "You do not own that door.") end
+        local map, key, property = resolveOwnedTarget(actor, data)
 
         local targetSteamID = Shared.steamidOf(targetPly)
         if not targetSteamID then Shared.throw("invalid_target", "The target has no valid Steam account.") end
@@ -297,7 +304,7 @@ local function grantAccess(actor, targetPly, requestId)
     end)
 end
 
-local function revokeAccess(actor, targetPly, requestId)
+local function revokeAccess(actor, targetPly, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
@@ -309,12 +316,7 @@ local function revokeAccess(actor, targetPly, requestId)
         local players = Core.Service("Players")
         local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
-        local door, message = Shared.lookedDoor(actor)
-        if not door then Shared.throw("no_door", message or "Look at a door.") end
-        local map, key = Shared.propertyKeyFor(door)
-        local property = map and Shared.propertyRow(map, key)
-        if not property then Shared.throw("not_owned", "That door has no owner.") end
-        if property.owner_steamid ~= Shared.steamidOf(actor) then Shared.throw("not_owner", "You do not own that door.") end
+        local map, key, property = resolveOwnedTarget(actor, data)
 
         local targetSteamID = Shared.steamidOf(targetPly)
         local keys = Shared.groupKeysFor(map, key)
@@ -351,16 +353,23 @@ local function listProperties(actor)
     local rows = Shared.Storage.Query("SELECT * FROM liferp_properties WHERE owner_steamid = " .. Shared.Storage.Escape(steamid)
         .. " ORDER BY id ASC")
     local result = {}
+    local seen = {}
     for _, row in ipairs(rows) do
-        result[#result + 1] = {
-            id = tonumber(row.id),
-            map = row.map,
-            entityKey = row.entity_key,
-            price = tonumber(row.price),
-            locked = tonumber(row.locked) == 1,
-            accessCount = #Shared.decodeAccess(row.access),
-            purchasedAt = tonumber(row.purchased_at),
-        }
+        local keys = Shared.groupKeysFor(row.map, row.entity_key) or { row.entity_key }
+        local stamp = tostring(row.map) .. "|" .. table.concat(keys, ",")
+        if not seen[stamp] then
+            seen[stamp] = true
+            result[#result + 1] = {
+                id = tonumber(row.id),
+                map = row.map,
+                entityKey = row.entity_key,
+                price = tonumber(row.price),
+                locked = tonumber(row.locked) == 1,
+                accessCount = #Shared.decodeAccess(row.access),
+                purchasedAt = tonumber(row.purchased_at),
+                doorCount = #keys,
+            }
+        end
     end
     return U.Ok(result)
 end
@@ -490,7 +499,7 @@ Doors.Start(function()
 
     Doors.Action("properties.list", function(ply)
         return listProperties(ply)
-    end, { rate = { max = 4, window = 10 } })
+    end, { rate = { max = 12, window = 10 } })
 
     Doors.Action("properties.door", function(ply)
         return getDoorInfo(ply)
@@ -501,7 +510,7 @@ Doors.Start(function()
     end, { rate = { max = 3, window = 10 } })
 
     Doors.Action("properties.toggleLock", function(ply, data)
-        return toggleLock(ply, data.requestId)
+        return toggleLock(ply, data.requestId, data)
     end, { rate = { max = 6, window = 10 } })
 
     Doors.Action("properties.quote", function(ply)
@@ -509,7 +518,7 @@ Doors.Start(function()
     end, { rate = { max = 10, window = 10 } })
 
     Doors.Action("properties.sell", function(ply, data)
-        return sell(ply, data.requestId)
+        return sell(ply, data.requestId, data)
     end, { rate = { max = 3, window = 10 } })
 
     local function onlineBySteam(steamid)
@@ -521,12 +530,12 @@ Doors.Start(function()
 
     Doors.Action("properties.grantAccess", function(ply, data)
         local target = onlineBySteam(tostring(data and data.targetSteam or ""))
-        return grantAccess(ply, target, data and data.requestId)
+        return grantAccess(ply, target, data and data.requestId, data)
     end, { rate = { max = 6, window = 10 } })
 
     Doors.Action("properties.revokeAccess", function(ply, data)
         local target = onlineBySteam(tostring(data and data.targetSteam or ""))
-        return revokeAccess(ply, target, data and data.requestId)
+        return revokeAccess(ply, target, data and data.requestId, data)
     end, { rate = { max = 6, window = 10 } })
 
     Doors.Action("admin.releaseProperty", function(ply, data)

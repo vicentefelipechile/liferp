@@ -16,16 +16,48 @@ local UI = LifeRP.UI
 local Panel = LifeRP.Core.Extend("inventory_panel").To("panel")
 local Shared = Panel.Category().Shared
 
+local FRAME_WIDTH = 1160
+local FRAME_HEIGHT = 560
+local LEFT_WIDTH = 220
+local RIGHT_WIDTH = 248
+local EQUIP_HEIGHT = 86
+local MODEL_FOV = 36
+local STATUS_HEIGHT = 48
+local RETRY_WIDTH = 120
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
--- The pocket SWEP (slot 2, free loadout) is the inventory key: every entry
--- point (chat command, pocket attack, R) goes through OpenInventory.
 local function hasInventoryWeapon()
     local ply = LocalPlayer()
     return IsValid(ply) and ply:Alive() and ply:HasWeapon("liferp_pocket")
+end
+
+local function frameModel(panel)
+    local ent = panel.Entity
+    if not IsValid(ent) then return false end
+    local mins, maxs = ent:GetRenderBounds()
+    local center = (mins + maxs) * 0.5
+    local height = math.max(36, maxs.z - mins.z)
+    panel:SetLookAt(center + Vector(0, 0, height * 0.04))
+    panel:SetCamPos(center + Vector(height * 1.12, height * 0.18, height * 0.06))
+    panel:SetFOV(MODEL_FOV)
+    return true
+end
+
+local function applyPlayerModel(panel)
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return end
+    panel:SetModel(ply:GetModel())
+    local ent = panel.Entity
+    if not IsValid(ent) then return end
+    ent:SetSkin(ply:GetSkin())
+    for i = 0, ply:GetNumBodyGroups() - 1 do
+        ent:SetBodygroup(i, ply:GetBodygroup(i))
+    end
+    panel.framed = false
+    frameModel(panel)
 end
 
 -- =========================================================================================================
@@ -39,100 +71,87 @@ function UI.OpenInventory()
     end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
     if IsValid(Shared.Inv.frame) then
+        Shared.Inv.frame:MakePopup()
+        Shared.Inv.frame:SetKeyboardInputEnabled(false)
         Shared.requestRefresh()
         return
     end
     Shared.Inv.open = true
 
-    local theme = UI.Theme
-    local leftW = math.floor(ScrW() * 0.2)
-    local frame = vgui.Create("DFrame")
-    frame:SetSize(ScrW(), ScrH())
-    frame:SetPos(0, 0)
-    frame:SetTitle("")
-    frame:SetDraggable(false)
-    frame:SetSizable(false)
-    frame:SetPaintShadow(false)
-    frame:ShowCloseButton(false)
-    frame:MakePopup()
-    -- Keyboard stays with the game: WASD movement and voice keep working
-    -- while the mouse drives the panel.
+    local frame = UI.Frame("Inventory", FRAME_WIDTH, FRAME_HEIGHT)
+    -- Movement and voice stay available while the mouse works the grids.
     frame:SetKeyboardInputEnabled(false)
-    frame.Paint = function(self, w, h)
-        -- Linear veil left-to-right: 10% opaque at both edges (alpha 26),
-        -- ramping to a 70% opaque plateau (alpha 179) between 20% and 80%.
-        -- Built from the stock vgui gradient textures so the falloff is a
-        -- single smooth ramp with no strip seams; the 26 base plus 170 top
-        -- layers composite to the exact stops above.
-        surface.SetMaterial(Material("vgui/white"))
-        surface.SetDrawColor(0, 0, 0, 26)
-        surface.DrawRect(0, 32, w, h - 32)
-        surface.SetDrawColor(0, 0, 0, 170)
-        surface.DrawRect(w * 0.2, 32, w * 0.6, h - 32)
-        surface.SetMaterial(Material("vgui/gradient-r"))
-        surface.DrawTexturedRect(0, 32, w * 0.2, h - 32)
-        surface.SetMaterial(Material("vgui/gradient-l"))
-        surface.DrawTexturedRect(w * 0.8, 32, w * 0.2, h - 32)
-        surface.SetDrawColor(theme.panelAlt.r, theme.panelAlt.g, theme.panelAlt.b, 200)
-        surface.DrawRect(0, 0, w, 32)
-        draw.SimpleText("Inventory", "LifeRP.Subtitle", 12, 8, theme.text)
-        surface.SetDrawColor(theme.border)
-        surface.DrawRect(leftW, 32, 1, h - 32)
-        surface.DrawOutlinedRect(0, 0, w, h, 1)
-        surface.DrawLine(0, 32, w, 32)
-    end
-    local close = vgui.Create("DButton", frame)
-    close:SetText("")
-    close:SetTooltip("Close")
-    close:SetPos(frame:GetWide() - 42, 2)
-    close:SetSize(36, 28)
-    close.Paint = function(self, w, h)
-        surface.SetDrawColor(self:IsHovered() and theme.accentDark or theme.panelAlt)
-        surface.DrawRect(0, 0, w, h)
-        draw.SimpleText("x", "LifeRP.Subtitle", w / 2, h / 2, theme.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-    end
-    close.DoClick = function() frame:Close() end
     Shared.Inv.frame = frame
     UI.InventoryFrame = frame
 
-    local ply = LocalPlayer()
-    local modelPanel = vgui.Create("DModelPanel", frame)
-    modelPanel:SetPos(0, 32)
-    modelPanel:SetSize(leftW, ScrH() - 32 - 8)
-    modelPanel:SetModel(ply:GetModel())
-    local ent = modelPanel.Entity
-    if IsValid(ent) then
-        ent:SetSkin(ply:GetSkin())
-        for i = 0, ply:GetNumBodyGroups() - 1 do
-            ent:SetBodygroup(i, ply:GetBodygroup(i))
-        end
-        ent:SetAngles(Angle(0, 0, 0))
-    end
-    modelPanel.LayoutEntity = function() end
-    modelPanel:SetLookAt(Vector(0, 0, 48))
-    modelPanel:SetCamPos(Vector(72, 0, 52))
-    modelPanel:SetFOV(38)
+    local left = UI.Card(frame)
+    left:Dock(LEFT)
+    left:SetWide(LEFT_WIDTH)
+    left:DockMargin(0, 0, UI.Spacing.sm, 0)
+    Shared.Inv.left = left
 
-    Shared.Inv.scroll = UI.CreateScroll(frame)
-    Shared.Inv.scroll:SetPos(leftW + 14, 44)
-    Shared.Inv.scroll:SetSize(ScrW() - leftW - 28, ScrH() - 58)
+    local equipped = vgui.Create("DPanel", left)
+    equipped:Dock(BOTTOM)
+    equipped:SetTall(EQUIP_HEIGHT)
+    equipped:DockMargin(0, UI.Spacing.sm, 0, 0)
+    equipped.Paint = function() end
+    Shared.Inv.equipped = equipped
+
+    local modelPanel = vgui.Create("DModelPanel", left)
+    modelPanel:Dock(FILL)
+    modelPanel:SetFOV(MODEL_FOV)
+    modelPanel:SetAmbientLight(Color(80, 80, 80))
+    modelPanel:SetDirectionalLight(BOX_TOP, Color(255, 255, 255))
+    modelPanel.LayoutEntity = function() end
+    modelPanel.Think = function(self)
+        if self.framed then return end
+        if frameModel(self) then self.framed = true end
+    end
+    applyPlayerModel(modelPanel)
+    Shared.Inv.model = modelPanel
+
+    local right = vgui.Create("DPanel", frame)
+    right:Dock(RIGHT)
+    right:SetWide(RIGHT_WIDTH)
+    right:DockMargin(UI.Spacing.sm, 0, 0, 0)
+    right.Paint = function() end
+    Shared.Inv.right = right
+
+    local scroll = UI.Scroll(frame)
+    scroll:Dock(FILL)
+    Shared.Inv.scroll = scroll
+
     frame.OnRemove = function(self)
         Shared.cancelDrag()
         if Shared.Inv.frame == self then
             Shared.Inv.frame = nil
             Shared.Inv.open = false
+            Shared.Inv.scroll = nil
+            Shared.Inv.left = nil
+            Shared.Inv.right = nil
+            Shared.Inv.model = nil
+            Shared.Inv.equipped = nil
+            Shared.Inv.inspectorPanel = nil
+            Shared.Inv.inspector = nil
+            Shared.Inv.equipKey = nil
+            Shared.Inv.equipRow = nil
         end
         if UI.InventoryFrame == self then UI.InventoryFrame = nil end
     end
-    Shared.Inv.status = UI.Label(Shared.Inv.scroll, "Loading your belongings...", "LifeRP.Title")
-    Shared.Inv.status:SetPos(12, 12)
-    Shared.Inv.status:SetSize(Shared.Inv.scroll:GetWide() - 24, 80)
-    Shared.Inv.retry = UI.Button(Shared.Inv.scroll, "Retry", Shared.requestRefresh)
-    Shared.Inv.retry:SetPos(12, 100)
-    Shared.Inv.retry:SetSize(140, 36)
+
+    local loading = UI.FillScroll(scroll)
+    Shared.Inv.content = loading
+    Shared.Inv.status = UI.Label(loading, "Loading...", "LifeRP.Subtitle")
+    Shared.Inv.status:Dock(TOP)
+    Shared.Inv.status:SetTall(STATUS_HEIGHT)
+    Shared.Inv.retry = UI.Button(loading, "Retry", Shared.requestRefresh)
+    Shared.Inv.retry:Dock(TOP)
+    Shared.Inv.retry:SetWide(RETRY_WIDTH)
     frame.Think = Shared.dragThink
+    frame:InvalidateLayout(true)
     Shared.requestRefresh()
 end
+
 function UI.ToggleInventory()
     if IsValid(Shared.Inv.frame) then
         Shared.Inv.frame:Remove()
@@ -140,12 +159,12 @@ function UI.ToggleInventory()
     end
     UI.OpenInventory()
 end
+
 function UI.InventoryKey()
-    -- While the inventory is open, R rotates the selected/dragged item in
-    -- dragThink; only close on R when there is nothing to rotate.
     if IsValid(Shared.Inv.frame) and (Shared.Inv.selectedId or Shared.Inv.drag) then return end
     UI.ToggleInventory()
 end
+
 function UI.RefreshInventory()
     if IsValid(Shared.Inv.frame) then Shared.requestRefresh() end
 end

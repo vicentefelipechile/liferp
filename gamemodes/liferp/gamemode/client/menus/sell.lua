@@ -18,6 +18,7 @@ local U = LifeRP.Internal.Util
 local Sell = LifeRP.Core.Extend("menus").To("sell")
 local Shared = Sell.Category().Shared
 
+local sellLoadToken = 0
 
 -- =========================================================================================================
 -- Helpers
@@ -46,15 +47,14 @@ local function loadSellData()
     end)
 end
 local function buildSell(scroll)
-    local content = Shared.makeScrollContent(scroll, 740, 260)
-    local width = content:GetWide()
-    local refresh = UI.Button(content, "Refresh market", function()
+    local content = Shared.makeScrollContent(scroll)
+    local toolbar = UI.Toolbar(content)
+    local refresh = UI.Button(toolbar, "Refresh market", function()
         UI.State.buyers = nil
         UI.State.sellSnapshot = nil
         loadSellData()
     end)
-    refresh:SetPos(4, 4)
-    refresh:SetSize(150, 30)
+    refresh:SetWide(150)
 
     local first = UI.State.firstIncome
     local firstText
@@ -65,45 +65,42 @@ local function buildSell(scroll)
     else
         firstText = "Collect a resource to start the first-income timer (salaries excluded)."
     end
-    local info = UI.Label(content, firstText, "DermaDefault", UI.Theme.muted)
-    info:SetPos(162, 8)
-    info:SetSize(width - 170, 22)
+    local info = UI.Label(toolbar, firstText, "DermaDefault", UI.Theme.muted)
+    info:Dock(FILL)
 
-    local y = 42
     if UI.State.buyers == nil or UI.State.sellSnapshot == nil then
         local loading = UI.Label(content, "Loading buyers and inventory...", "DermaDefault", UI.Theme.muted)
-        loading:SetPos(8, y)
-        loading:SetSize(width - 16, 22)
+        loading:Dock(TOP)
+        loading:SetTall(22)
         loadSellData()
         return
     end
 
     local receipt = UI.State.lastReceipt
     if receipt then
-        local panel = UI.Panel(content, 4, y, width - 12, 74, UI.Theme.accent)
+        local panel = UI.Card(content, UI.Theme.accent)
+        panel:Dock(TOP)
+        panel:SetTall(74)
+        panel:DockMargin(0, 0, 0, UI.Spacing.sm)
         local title = UI.Label(panel, "Receipt #" .. tostring(receipt.requestId or receipt.at or ""), "LifeRP.Subtitle", UI.Theme.text)
-        title:SetPos(10, 4)
-        title:SetSize(width - 160, 22)
+        title:Dock(TOP)
+        title:SetTall(22)
         local detail = string.format("%d x %s sold to %s at %s each = %s | balance %s",
             tonumber(receipt.quantity) or 0, tostring(receipt.itemName), tostring(receipt.buyerName),
             UI.Money(tonumber(receipt.unitPrice) or 0),
             UI.Money(tonumber(receipt.amount) or 0),
             UI.Money(tonumber(receipt.balance) or 0))
         local detailLabel = UI.Label(panel, detail, "DermaDefault", UI.Theme.text)
-        detailLabel:SetPos(10, 26)
-        detailLabel:SetSize(width - 160, 20)
+        detailLabel:Dock(TOP)
+        detailLabel:SetTall(20)
         local minutes = tonumber(receipt.minutesToFirstIncome)
         local timeLabel = UI.Label(panel, minutes and string.format("Minutes to first income (excluding salaries): %.2f", minutes) or "", "LifeRP.Small", UI.Theme.muted)
-        timeLabel:SetPos(10, 48)
-        timeLabel:SetSize(width - 160, 18)
-        y = y + 84
+        timeLabel:Dock(FILL)
     end
 
     local buyers = UI.State.buyers or {}
     if #buyers == 0 then
-        local empty = UI.EmptyState(content, "No buyers on this map", "An administrator can configure buyers from the admin panel.", width, 64)
-        empty:SetPos(4, y)
-        content:SetTall(y + 80)
+        UI.Empty(content, "No buyers on this map", "An administrator can configure buyers from the admin panel.")
         return
     end
 
@@ -120,34 +117,34 @@ local function buildSell(scroll)
 
     for _, buyer in ipairs(buyers) do
         local goods = buyer.items or {}
-        local rowHeight = 42 + math.max(1, #goods) * 42
-        local panel = UI.Panel(content, 4, y, width - 12, rowHeight)
+        local panel = UI.Card(content)
+        panel:Dock(TOP)
+        panel:SetTall(42 + math.max(1, #goods) * 42)
+        panel:DockMargin(0, 0, 0, UI.Spacing.sm)
         local name = UI.Label(panel, string.format("%s   |   %s", tostring(buyer.name), Shared.directionText(playerPos, buyer)),
             "LifeRP.Subtitle", UI.Theme.text)
-        name:SetPos(10, 6)
-        name:SetSize(width - 160, 22)
+        name:Dock(TOP)
+        name:SetTall(22)
         local hint = UI.Label(panel, "Walk within reach and sell items from your bag.", "LifeRP.Small", UI.Theme.muted)
-        hint:SetPos(10, 26)
-        hint:SetSize(width - 160, 16)
-        local gy = 42
+        hint:Dock(TOP)
+        hint:SetTall(16)
         for _, good in ipairs(goods) do
-            local label = UI.Label(panel, string.format("%s: %s each", tostring(good.itemName), UI.Money(tonumber(good.price) or 0)),
+            local line = UI.Toolbar(panel)
+            line:SetTall(36)
+            local label = UI.Label(line, string.format("%s: %s each", tostring(good.itemName), UI.Money(tonumber(good.price) or 0)),
                 "DermaDefault", UI.Theme.text)
-            label:SetPos(10, gy + 4)
-            label:SetSize(230, 20)
+            label:SetWide(230)
             local stacks = {}
             for _, item in ipairs(bagItems) do
                 if item.definitionId == good.itemId then stacks[#stacks + 1] = item end
             end
             if #stacks == 0 then
-                local none = UI.Label(panel, "No " .. tostring(good.itemName) .. " in bag.", "DermaDefault", UI.Theme.muted)
-                none:SetPos(250, gy + 4)
-                none:SetSize(width - 430, 20)
+                local none = UI.Label(line, "No " .. tostring(good.itemName) .. " in bag.", "DermaDefault", UI.Theme.muted)
+                none:Dock(FILL)
             else
                 local stack = stacks[1]
-                local have = UI.Label(panel, string.format("In bag: %d", tonumber(stack.quantity) or 0), "DermaDefault", UI.Theme.muted)
-                have:SetPos(250, gy + 4)
-                have:SetSize(120, 20)
+                local have = UI.Label(line, string.format("In bag: %d", tonumber(stack.quantity) or 0), "DermaDefault", UI.Theme.muted)
+                have:SetWide(120)
                 local function sell(quantity)
                     local requestId = string.format("sell_%d_%d_%d", LocalPlayer():EntIndex(), os.time(), math.random(100000, 999999))
                     Core.Request("economy.sellToBuyer", {
@@ -165,27 +162,20 @@ local function buildSell(scroll)
                         loadSellData()
                     end)
                 end
-                local one = UI.Button(panel, "Sell 1", function() sell(1) end, "primary")
-                one:SetPos(width - 292, gy + 2)
-                one:SetSize(86, 28)
+                local one = UI.Button(line, "Sell 1", function() sell(1) end, "primary")
+                one:SetWide(86)
                 one:SetEnabled((tonumber(stack.quantity) or 0) > 0)
-                local all = UI.Button(panel, "Sell all (" .. tostring(stack.quantity) .. ")", function() sell(tonumber(stack.quantity) or 1) end)
-                all:SetPos(width - 198, gy + 2)
-                all:SetSize(150, 28)
+                local all = UI.Button(line, "Sell all (" .. tostring(stack.quantity) .. ")", function() sell(tonumber(stack.quantity) or 1) end)
+                all:SetWide(150)
                 all:SetEnabled((tonumber(stack.quantity) or 0) > 0)
             end
-            gy = gy + 42
         end
-        y = y + rowHeight + 8
     end
-    content:SetTall(y + 8)
 end
 
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
-
-sellLoadToken = 0
 
 Shared.buildSell = buildSell
 -- =========================================================================================================

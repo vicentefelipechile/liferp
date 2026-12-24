@@ -17,6 +17,12 @@ local UI = LifeRP.UI
 
 local Admin = LifeRP.Core.Extend("radio").To("admin")
 
+local FRAME_WIDTH = 820
+local FRAME_HEIGHT = 590
+local ROW_HEIGHT = 120
+local PREVIEW_SIZE = 80
+local ACTION_WIDTH = 100
+
 local PREVIEW = {}
 
 -- =========================================================================================================
@@ -41,16 +47,12 @@ end
 
 local function openReview()
     if IsValid(UI.RadioAdsFrame) then UI.RadioAdsFrame:Remove() end
-    local frame = UI.CreateFrame("Radio ads", 820, 590)
+    local frame = UI.Frame("Radio ads", FRAME_WIDTH, FRAME_HEIGHT)
     UI.RadioAdsFrame = frame
-    local scroll = UI.CreateScroll(frame)
-    scroll:SetPos(12, 38)
-    scroll:SetSize(796, 530)
-    local content = vgui.Create("DPanel", scroll)
-    content:SetSize(780, 520)
-    content.Paint = function() end
-    scroll:AddItem(content)
-    UI.PageHeading(content, "Pending ads", "Approve a banner to rotate it on the city screens, or reject it to refund the fee.", 780)
+    local scroll = UI.Scroll(frame)
+    scroll:Dock(FILL)
+    local content = UI.FillScroll(scroll)
+    UI.Heading(content, "Pending ads", "Approve a banner to rotate it on the city screens, or reject it to refund the fee.")
 
     Core.Request("radio.pendingAds", {}, function(result)
         if not IsValid(content) then return end
@@ -58,23 +60,18 @@ local function openReview()
             UI.Notify(result.error and result.error.message or "Could not load ads.", "error")
             return
         end
-        local y = 88
         local pending = result.data and result.data.pending or {}
         if #pending == 0 then
-            local empty = UI.Label(content, "No ads are waiting.", "DermaDefault", UI.Theme.muted)
-            empty:SetPos(8, y)
-            empty:SetSize(740, 22)
-            y = y + 28
+            UI.Empty(content, "No ads are waiting.", "Pending banners show up here for review.")
         end
         for _, ad in ipairs(pending) do
-            local row = UI.Panel(content, 8, y, 760, 120)
-            local title = UI.Label(row, tostring(ad.title or "Ad") .. "  ·  " .. tostring(ad.ownerName or "Unknown")
-                .. "  ·  " .. UI.Money(ad.fee or 0), "LifeRP.Subtitle")
-            title:SetPos(12, 8)
-            title:SetSize(500, 22)
-            local image = vgui.Create("DPanel", row)
-            image:SetPos(12, 36)
-            image:SetSize(80, 72)
+            local row = UI.ItemRow(content)
+            row:SetTall(ROW_HEIGHT)
+            row:SetLeadWidth(PREVIEW_SIZE)
+            row:SetTitle(tostring(ad.title or "Ad") .. "  ·  " .. tostring(ad.ownerName or "Unknown")
+                .. "  ·  " .. UI.Money(ad.fee or 0))
+            local image = vgui.Create("DPanel", row:GetLead())
+            image:Dock(FILL)
             image.Paint = function(_, w, h)
                 surface.SetDrawColor(20, 20, 20, 255)
                 surface.DrawRect(0, 0, w, h)
@@ -98,8 +95,7 @@ local function openReview()
                     openReview()
                 end)
             end, "primary")
-            approve:SetPos(520, 44)
-            approve:SetSize(100, 32)
+            row:AddAction(approve, ACTION_WIDTH)
             local reject = UI.Button(row, "Reject", function()
                 Core.Request("radio.reviewAd", { adId = ad.id, approve = false, requestId = UI.RequestId() }, function(reviewed)
                     if not reviewed.ok then
@@ -110,11 +106,9 @@ local function openReview()
                     openReview()
                 end)
             end)
-            reject:SetPos(628, 44)
-            reject:SetSize(100, 32)
-            y = y + 128
+            row:AddAction(reject, ACTION_WIDTH)
         end
-        content:SetTall(math.max(520, y + 16))
+        content:InvalidateLayout(true)
     end)
 end
 

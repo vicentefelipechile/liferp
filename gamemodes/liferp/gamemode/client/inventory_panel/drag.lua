@@ -41,10 +41,12 @@ local function computeDragTarget(mx, my)
                 local ax = math.floor((mx - gx) / cell) - grabCellX
                 local ay = math.floor((my - gy) / cell) - grabCellY
                 local container = Shared.containerById(Shared.Inv.snapshot, grid.id)
+                local fits = container and Shared.fitsClient(container, ax, ay, w, h, item.id) or false
+                local stacked = container and Shared.canStackClient(container, item, ax, ay, w, h) or false
                 return {
                     containerId = grid.id,
                     x = ax, y = ay, w = w, h = h,
-                    valid = container and Shared.fitsClient(container, ax, ay, w, h, item.id) or false,
+                    valid = fits or stacked,
                 }
             end
         end
@@ -101,13 +103,19 @@ local function outsideRoot(mx, my)
     if mx < bx or my < by or mx >= bx + Shared.Inv.frame:GetWide() or my >= by + Shared.Inv.frame:GetTall() then
         return true
     end
-    -- The inventory frame is full-screen; the drop target outside the item
-    -- panel is the portrait/top/bottom margin around the scroll area.
-    if IsValid(Shared.Inv.scroll) then
-        local sx, sy = Shared.Inv.scroll:LocalToScreen(0, 0)
-        if mx < sx or my < sy or mx >= sx + Shared.Inv.scroll:GetWide() or my >= sy + Shared.Inv.scroll:GetTall() then
-            return true
-        end
+    return false
+end
+local function pressedEmptySpace()
+    local hovered = vgui.GetHoveredPanel()
+    if not IsValid(hovered) then return false end
+    -- Inspector actions and the close button must keep the current selection.
+    if hovered:GetName() == "LifeRP.Button" or hovered:GetName() == "DButton" then return false end
+    local panel = hovered
+    while IsValid(panel) do
+        -- Only the middle inventory pane clears selection; the item card must stay put.
+        if panel == Shared.Inv.right or panel == Shared.Inv.left then return false end
+        if panel == Shared.Inv.scroll then return true end
+        panel = panel:GetParent()
     end
     return false
 end
@@ -122,6 +130,16 @@ local function finishDrag(mx, my)
             UI.Notify("That area is occupied or out of bounds.", "warning")
             return
         end
+        if item.location == Enums.InventoryLocation.RECOVERY then
+            Core.Request("inventory.claim", {
+                itemId = item.id,
+                containerId = target.containerId,
+                x = target.x,
+                y = target.y,
+                requestId = UI.RequestId(),
+            }, function(result) Shared.afterOperation(result, "Item taken.") end)
+            return
+        end
         local same = target.containerId == drag.source.containerId
             and target.x == drag.source.x and target.y == drag.source.y
             and target.w == drag.source.w
@@ -130,6 +148,7 @@ local function finishDrag(mx, my)
         end
         return
     end
+    if item.location == Enums.InventoryLocation.RECOVERY then return end
     if outsideRoot(mx, my) then
         Core.Request("inventory.drop", {
             itemId = item.id, quantity = item.quantity, requestId = UI.RequestId(),
@@ -171,7 +190,8 @@ local function dragThink()
         for button, itemId in pairs(Shared.Inv.buttons) do
             if IsValid(button) and button:IsHovered() then
                 local item = Shared.selectedItem(itemId)
-                if item and item.location == Enums.InventoryLocation.GRID and item.x ~= nil then
+                if item and ((item.location == Enums.InventoryLocation.GRID and item.x ~= nil)
+                    or item.location == Enums.InventoryLocation.RECOVERY) then
                     local bx, by = button:LocalToScreen(0, 0)
                     Shared.Inv.pending = { item = item, sx = mx, sy = my, grabX = mx - bx, grabY = my - by }
                 end
@@ -187,9 +207,7 @@ local function dragThink()
             end
         end
         if not Shared.Inv.pending and not Shared.Inv.pressClick then
-            local hovered = vgui.GetHoveredPanel()
-            Shared.Inv.pressEmpty = hovered == Shared.Inv.content or hovered == Shared.Inv.inspectorPanel
-                or hovered == Shared.Inv.equipmentPanel or Shared.Inv.gridPanels[hovered] == true
+            Shared.Inv.pressEmpty = pressedEmptySpace()
         end
     end
 

@@ -17,7 +17,7 @@ local UI = LifeRP.UI
 local Collection = LifeRP.Core.Extend("menus").To("collection")
 local Shared = Collection.Category().Shared
 local collectionTimer
-
+local COLLECT_RANGE = 140
 
 -- =========================================================================================================
 -- Helpers
@@ -34,10 +34,10 @@ local function nearestBuyer(fromPos)
     return best
 end
 local function buildCollect(scroll)
-    local content = Shared.makeScrollContent(scroll, 740, 320)
-    local width = content:GetWide()
+    local content = Shared.makeScrollContent(scroll)
+    local toolbar = UI.Toolbar(content)
     local refresh
-    refresh = UI.Button(content, "Refresh resources", function()
+    refresh = UI.Button(toolbar, "Refresh resources", function()
         Core.Request("collection.list", {}, function(result)
             if result.ok then
                 UI.State.collectionNodes = result.data.nodes or {}
@@ -49,8 +49,7 @@ local function buildCollect(scroll)
             end
         end)
     end)
-    refresh:SetPos(4, 4)
-    refresh:SetSize(150, 30)
+    refresh:SetWide(150)
 
     local progress = UI.State.collectionProgress
     local progressNode = nil
@@ -59,14 +58,18 @@ local function buildCollect(scroll)
             if node.id == progress.nodeId then progressNode = node break end
         end
     end
-    local status = UI.Panel(content, 162, 4, width - 166, 30)
+    local status = UI.Card(toolbar)
+    status:Dock(FILL)
     status:SetTall(30)
     local cancel
     if progress then
         local label = UI.Label(status, "Collecting " .. tostring(progressNode and progressNode.itemName or progress.itemId), "DermaDefault", UI.Theme.text)
-        label:SetPos(0, 0)
-        label:SetSize(250, 16)
-        local bar = UI.Panel(status, 0, 16, 220, 10)
+        label:Dock(TOP)
+        label:SetTall(16)
+        local bar = vgui.Create("DPanel", status)
+        bar:Dock(TOP)
+        bar:SetTall(10)
+        bar:DockMargin(0, 2, 90, 0)
         bar.Paint = function(_, w, h)
             surface.SetDrawColor(UI.Theme.border)
             surface.DrawRect(0, 0, w, h)
@@ -82,12 +85,11 @@ local function buildCollect(scroll)
                 if IsValid(UI.MainFrame) then UI.RefreshWorkPanel("collect") end
             end)
         end)
-        cancel:SetPos(230, 0)
-        cancel:SetSize(80, 28)
+        cancel:Dock(RIGHT)
+        cancel:SetWide(80)
     else
         local hint = UI.Label(status, "Walk near a resource and collect it on foot.", "DermaDefault", UI.Theme.muted)
-        hint:SetPos(0, 4)
-        hint:SetSize(width - 180, 22)
+        hint:Dock(FILL)
     end
 
     local nodes = UI.State.collectionNodes
@@ -103,8 +105,8 @@ local function buildCollect(scroll)
     end
     if nodes == nil then
         local loading = UI.Label(content, "Loading resources...", "DermaDefault", UI.Theme.muted)
-        loading:SetPos(8, 48)
-        loading:SetSize(width - 16, 22)
+        loading:Dock(TOP)
+        loading:SetTall(22)
         Core.Request("collection.list", {}, function(result)
             if result.ok then
                 UI.State.collectionNodes = result.data.nodes or {}
@@ -116,19 +118,15 @@ local function buildCollect(scroll)
         return
     end
     if #nodes == 0 then
-        local empty = UI.EmptyState(content, "No resources on this map", "An administrator can place resources from the admin panel.", width, 64)
-        empty:SetPos(4, 48)
+        UI.Empty(content, "No resources on this map", "An administrator can place resources from the admin panel.")
         return
     end
 
-    local y = 44
     local nowTs = os.time()
     for _, node in ipairs(nodes) do
-        local row = UI.Panel(content, 4, y, width - 12, 78)
-        local name = UI.Label(row, string.format("%s   %d/%d available", node.itemName or node.itemId, node.remaining or 0, node.quantity or 1),
-            "LifeRP.Subtitle", UI.Theme.text)
-        name:SetPos(10, 6)
-        name:SetSize(width - 160, 24)
+        local row = UI.ItemRow(content)
+        row:SetTall(78)
+        row:SetTitle(string.format("%s   %d/%d available", node.itemName or node.itemId, node.remaining or 0, node.quantity or 1))
         local pos = LocalPlayer() and LocalPlayer():GetPos() or Vector(0, 0, 0)
         local distance = math.floor(pos:Distance(Vector(node.x or 0, node.y or 0, node.z or 0)))
         local stateText
@@ -139,16 +137,13 @@ local function buildCollect(scroll)
         else
             stateText = string.format("Collect %.1fs - full stock", tonumber(node.duration) or 1)
         end
-        local details = UI.Label(row, stateText .. string.format("   |   %s away", Shared.directionText(pos, node)), "DermaDefault",
-            (node.remaining or 0) <= 0 and UI.Theme.danger or UI.Theme.muted)
-        details:SetPos(10, 32)
-        details:SetSize(width - 160, 22)
         local nearest = nearestBuyer(pos)
+        local detail = stateText .. string.format("   |   %s away", Shared.directionText(pos, node))
         if nearest then
-            local hint = UI.Label(row, "Sell at " .. tostring(nearest.name) .. ": " .. Shared.directionText(pos, nearest), "LifeRP.Small", UI.Theme.muted)
-            hint:SetPos(10, 54)
-            hint:SetSize(width - 160, 16)
+            detail = detail .. "\nSell at " .. tostring(nearest.name) .. ": " .. Shared.directionText(pos, nearest)
         end
+        row:SetDetail(detail)
+        row.detail:SetTextColor((node.remaining or 0) <= 0 and UI.Theme.danger or UI.Theme.muted)
         local busy = progress ~= nil
         local btn = UI.Button(row, busy and (progress.nodeId == node.id and "Collecting" or "Busy") or "Collect", function()
             if UI.State.collectionProgress then return end
@@ -181,15 +176,12 @@ local function buildCollect(scroll)
                 end)
             end)
         end, "primary")
-        btn:SetPos(width - 138, 18)
-        btn:SetSize(104, 32)
-        btn:SetEnabled(not busy and (node.remaining or 0) > 0 and distance <= 140)
-        if not busy and (node.remaining or 0) > 0 and distance > 140 then
+        row:AddAction(btn, 104)
+        btn:SetEnabled(not busy and (node.remaining or 0) > 0 and distance <= COLLECT_RANGE)
+        if not busy and (node.remaining or 0) > 0 and distance > COLLECT_RANGE then
             btn:SetText("Too far")
         end
-        y = y + 86
     end
-    content:SetTall(y + 8)
 end
 
 -- =========================================================================================================

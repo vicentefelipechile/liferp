@@ -20,6 +20,9 @@ local Shared = Heists.Shared
 
 local HALO_COLOR = Color(255, 255, 255)
 local RING_SEGMENTS = 36
+local WASH_TITLE_HEIGHT = 24
+local WASH_HINT_HEIGHT = 22
+local WASH_BUTTON_WIDTH = 160
 
 Shared.state = Shared.state or { vaults = {}, washers = {}, raids = {}, wanted = {} }
 Shared.alert = Shared.alert or nil
@@ -68,17 +71,16 @@ local function requestId()
 end
 
 local function buildWash(scroll)
-    local content = vgui.Create("DPanel", scroll)
-    content:SetSize(scroll.ContentWidth or 740, 220)
-    content.Paint = function() end
-    scroll:AddItem(content)
+    local content = UI.FillScroll(scroll)
     local title = UI.Label(content, "Wash dirty money bags from a bank heist.", "LifeRP.Subtitle", UI.Theme.text)
-    title:SetPos(8, 8)
-    title:SetSize(700, 24)
+    title:Dock(TOP)
+    title:SetTall(WASH_TITLE_HEIGHT)
     local hint = UI.Label(content, "Stand next to the washer. The payout uses the configured wash percent.", "DermaDefault", UI.Theme.muted)
-    hint:SetPos(8, 36)
-    hint:SetSize(700, 22)
-    local wash = UI.Button(content, "Wash bags", function()
+    hint:Dock(TOP)
+    hint:SetTall(WASH_HINT_HEIGHT)
+    hint:DockMargin(0, UI.Spacing.xs, 0, UI.Spacing.md)
+    local actions = UI.Toolbar(content)
+    local wash = UI.Button(actions, "Wash bags", function()
         Core.Request("heists.wash", { requestId = requestId() }, function(result)
             if result.ok then
                 UI.Notify("Dirty money washed.", "success")
@@ -87,8 +89,7 @@ local function buildWash(scroll)
             end
         end)
     end)
-    wash:SetPos(8, 72)
-    wash:SetSize(160, 32)
+    wash:SetWide(WASH_BUTTON_WIDTH)
 end
 
 -- =========================================================================================================

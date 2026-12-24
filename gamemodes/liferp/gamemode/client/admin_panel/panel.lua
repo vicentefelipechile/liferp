@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -57,12 +58,6 @@ local function loadPanelData()
             end)
         end)
 
-        table.insert(steps, function(nextStep)
-            Core.Request("config.history", {}, function(result)
-                if result.ok then Shared.Admin.history = result.data end
-                nextStep()
-            end)
-        end)
     end
 
     if Shared.can(Priv.AUDIT_VIEW) then

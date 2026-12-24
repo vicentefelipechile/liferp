@@ -376,7 +376,19 @@ local function equipItem(actor, itemId, requestId)
     end)
 end
 
-local function unequipItem(actor, itemId, requestId)
+local function dropAttachedContents(actor, characterId, holderItemId)
+    local row = Shared.containerRow(characterId, Shared.attachedKind(holderItemId))
+    if not row then return end
+    for _, content in ipairs(Shared.rowsToItems(Shared.gridItems(row.id))) do
+        local result = Shared.dropItem(actor, characterId, content.id, content.quantity, Shared.Storage.GenerateId("drop"))
+        if not result or not result.ok then
+            local err = result and result.error or {}
+            Shared.throw(err.code or "drop_failed", err.message or "Could not drop the backpack contents.")
+        end
+    end
+end
+
+local function unequipItem(actor, itemId, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not actor:Alive() then return U.Err("dead", "Wait until you respawn.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
@@ -401,6 +413,9 @@ local function unequipItem(actor, itemId, requestId)
         local rows = Shared.rowsToItems(Shared.gridItems(bag.id))
         local holderRow, holderMoves
         if Shared.containerDefOf(Shared.definition(item.definitionId)) then
+            if data and data.dropContents then
+                dropAttachedContents(actor, characterId, item.id)
+            end
             local plannedRow, moves, packedRows = planVacateAttached(characterId, item.id, bag, rows)
             if plannedRow == false then
                 Shared.throw("container_full", "The bag has no space for this container and all of its contents.")
@@ -521,6 +536,6 @@ Equipment.Start(function()
     end, { rate = { max = 10, window = 10 } })
 
     Equipment.Action("inventory.unequip", function(ply, data)
-        return unequipItem(ply, data.itemId, data.requestId)
+        return unequipItem(ply, data.itemId, data.requestId, data)
     end, { rate = { max = 10, window = 10 } })
 end)

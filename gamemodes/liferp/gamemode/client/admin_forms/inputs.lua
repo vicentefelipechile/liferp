@@ -18,47 +18,59 @@ local Inputs = LifeRP.Core.Extend("admin_forms").To("inputs")
 local Shared = Inputs.Category().Shared
 local activeEditor
 
+local LABEL_HEIGHT = 24
+local FIELD_HEIGHT = 32
+local BOOL_SIZE = 24
+local COLOR_HEIGHT = 180
+local LIST_HEIGHT = 100
+local TEXT_HEIGHT = 90
+local CHECK_HEIGHT = 24
+local ROW_HEIGHT = 26
+local REMOVE_WIDTH = 72
+local ADD_WIDTH = 80
+local STATUS_HEIGHT = 72
+local SAVE_WIDTH = 180
+local CANCEL_WIDTH = 120
+local EDITOR_WIDTH = 600
+local EDITOR_HEIGHT = 700
+local DEFAULT_COLOR = { 200, 200, 200 }
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
-local function addInput(content, field, value, y, existing, payload)
+local function addInput(content, field, value, existing, payload)
     local key, title, kind = field[1], field[2], field[3]
-    local width = content:GetWide() - 24
-    local label = UI.Label(content, title)
-    label:SetPos(12, y)
-    label:SetSize(width, 24)
-    local top = y
     local stacked = kind == "text" or kind == "color" or kind == "capabilities" or kind == "list"
-    local inputX = stacked and 12 or math.floor(content:GetWide() * 0.48)
-    local inputWidth = stacked and width or content:GetWide() - inputX - 12
-    label:SetSize(stacked and width or inputX - 24, 24)
-    if stacked then y = y + 28 end
+    local block = vgui.Create("DPanel", content)
+    block:Dock(TOP)
+    block:DockMargin(0, 0, 0, UI.Spacing.sm)
+    block.Paint = function() end
+    local label = UI.Label(block, title)
     local control, read
-    local height = 32
+    local height = FIELD_HEIGHT
     if kind == "bool" then
-        control = vgui.Create("DCheckBox", content)
+        control = vgui.Create("DCheckBox", block)
         control:SetChecked(value == true or (value == nil and field[1] == "enabled"))
         read = function() return control:GetChecked() end
     elseif kind == "color" then
-        height = 180
-        control = vgui.Create("DColorMixer", content)
+        height = COLOR_HEIGHT
+        control = vgui.Create("DColorMixer", block)
         control:SetPalette(false)
         control:SetAlphaBar(false)
         control:SetWangs(true)
-        value = value or { 200, 200, 200 }
+        value = value or DEFAULT_COLOR
         control:SetColor(Color(value[1], value[2], value[3]))
         read = function()
             local color = control:GetColor()
             return { math.floor(color.r + 0.5), math.floor(color.g + 0.5), math.floor(color.b + 0.5) }
         end
     elseif kind == "capabilities" then
-        height = 100
-        control = UI.StringListEditor(content, value, inputWidth, height, nil, Shared.CAPABILITIES)
+        height = LIST_HEIGHT
+        control = UI.StringListEditor(block, value, nil, height, nil, Shared.CAPABILITIES)
         read = function() return control:GetValues() end
     elseif kind == "list" then
-        height = 100
+        height = LIST_HEIGHT
         local choices = {}
         local source = field[4]
         if source == "items" then
@@ -112,10 +124,10 @@ local function addInput(content, field, value, y, existing, payload)
             table.sort(keys)
             for _, key in ipairs(keys) do choices[#choices + 1] = { key, key } end
         end
-        control = UI.StringListEditor(content, value, inputWidth, height, nil, choices)
+        control = UI.StringListEditor(block, value, nil, height, nil, choices)
         read = function() return control:GetValues() end
     elseif kind == "choice" or kind == "item" or kind == "location" then
-        control = UI.ComboBox(content)
+        control = UI.ComboBox(block)
         local choices = field[4] or {}
         if kind == "item" then
             choices = {}
@@ -130,9 +142,9 @@ local function addInput(content, field, value, y, existing, payload)
         control:SetEnabled(not (existing and kind == "location"))
         read = function() return selected end
     else
-        control = UI.TextEntry(content)
+        control = UI.TextEntry(block)
         if kind == "text" then
-            height = 90
+            height = TEXT_HEIGHT
             control:SetMultiline(true)
         end
         control:SetText(value == nil and "" or tostring(value))
@@ -143,9 +155,21 @@ local function addInput(content, field, value, y, existing, payload)
             return kind == "number" and (tonumber(raw) or (raw == "" and 0 or raw)) or raw
         end
     end
-    control:SetPos(inputX, y)
-    control:SetSize(kind == "bool" and 24 or inputWidth, kind == "bool" and 24 or height)
-    return read, stacked and (y + height + 8) or (top + 36)
+    if stacked then
+        label:Dock(TOP)
+        label:SetTall(LABEL_HEIGHT)
+        control:Dock(TOP)
+        control:SetTall(kind == "bool" and BOOL_SIZE or height)
+        if kind == "bool" then control:SetWide(BOOL_SIZE) end
+        block:SetTall(LABEL_HEIGHT + height + UI.Spacing.sm)
+    else
+        control:Dock(RIGHT)
+        control:SetWide(kind == "bool" and BOOL_SIZE or 260)
+        control:SetTall(kind == "bool" and BOOL_SIZE or height)
+        label:Dock(FILL)
+        block:SetTall(FIELD_HEIGHT + UI.Spacing.xs)
+    end
+    return read
 end
 
 -- =========================================================================================================
@@ -153,17 +177,21 @@ end
 -- =========================================================================================================
 
 function UI.StringListEditor(parent, initial, width, height, onChange, options)
-    local panel = UI.Panel(parent, 0, 0, width, height)
+    local panel = UI.Card(parent)
+    panel:Dock(TOP)
+    if height then panel:SetTall(height) end
+    if width then panel:SetWide(width) end
     local values = U.Copy(initial or {})
     function panel:GetValues() return U.Copy(values) end
     local function changed()
         if onChange then onChange(U.Copy(values)) end
     end
     if options then
-        for index, option in ipairs(options) do
+        for _, option in ipairs(options) do
             local check = vgui.Create("DCheckBoxLabel", panel)
-            check:SetPos(8, 8 + (index - 1) * 28)
-            check:SetSize(width - 16, 24)
+            check:Dock(TOP)
+            check:SetTall(CHECK_HEIGHT)
+            check:DockMargin(0, 0, 0, UI.Spacing.xs)
             check:SetText(option[2])
             check:SetTextColor(UI.Theme.text)
             local selected = false
@@ -177,31 +205,17 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
         end
         return panel
     end
-    local list = UI.CreateScroll(panel)
-    list:SetPos(8, 8)
-    list:SetSize(width - 16, height - 56)
-    local function render()
-        list:GetCanvas():Clear()
-        for index, value in ipairs(values) do
-            local row = UI.Panel(list, 0, (index - 1) * 30, width - 32, 26)
-            list:AddItem(row)
-            local label = UI.Label(row, value)
-            label:SetPos(6, 3)
-            label:SetSize(width - 130, 20)
-            local remove = UI.Button(row, "Remove", function()
-                table.remove(values, index)
-                changed()
-                render()
-            end)
-            remove:SetPos(width - 110, 2)
-            remove:SetSize(72, 22)
-        end
-    end
-    local entry = UI.TextEntry(panel)
-    entry:SetPos(8, height - 40)
-    entry:SetSize(width - 104, 30)
+    local addBar = UI.Toolbar(panel)
+    addBar:Dock(BOTTOM)
+    addBar:DockMargin(0, UI.Spacing.sm, 0, 0)
+    local entry = UI.TextEntry(addBar)
+    entry:Dock(FILL)
     entry:SetPlaceholderText("Tool name")
-    local add = UI.Button(panel, "Add", function()
+    local list = UI.Scroll(panel)
+    list:Dock(FILL)
+    local rows = UI.FillScroll(list)
+    local render
+    local add = UI.Button(addBar, "Add", function()
         local value = U.Trim(entry:GetValue())
         if value == "" then return end
         for _, existing in ipairs(values) do if existing == value then return end end
@@ -210,33 +224,49 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
         changed()
         render()
     end)
-    add:SetPos(width - 88, height - 40)
-    add:SetSize(80, 30)
+    add:SetWide(ADD_WIDTH)
+    render = function()
+        rows:Clear()
+        for index, value in ipairs(values) do
+            local row = UI.Card(rows)
+            row:Dock(TOP)
+            row:SetTall(ROW_HEIGHT)
+            row:DockMargin(0, 0, 0, UI.Spacing.xs)
+            local remove = UI.Button(row, "Remove", function()
+                table.remove(values, index)
+                changed()
+                render()
+            end)
+            remove:Dock(RIGHT)
+            remove:SetWide(REMOVE_WIDTH)
+            local label = UI.Label(row, value)
+            label:Dock(FILL)
+        end
+    end
     render()
     return panel
 end
 local function openEditor(owner, title, fields, record, existing, payload, apply)
     if IsValid(activeEditor) then activeEditor:Remove() end
-    local frame = UI.CreateFrame(title, 600, 700)
+    local frame = UI.Frame(title, EDITOR_WIDTH, EDITOR_HEIGHT)
     activeEditor = frame
-    local scroll = UI.CreateScroll(frame)
-    scroll:SetPos(12, 44)
-    scroll:SetSize(frame:GetWide() - 24, frame:GetTall() - 190)
-    local content = UI.Panel(scroll, 0, 0, frame:GetWide() - 40, 100)
-    scroll:AddItem(content)
-    local getters, y = {}, 12
+    local actions = UI.Toolbar(frame)
+    actions:Dock(BOTTOM)
+    actions:DockMargin(0, UI.Spacing.sm, 0, 0)
+    local status = UI.ReadOnlyText(frame, "")
+    status:Dock(BOTTOM)
+    status:SetTall(0)
+    status:SetVisible(false)
+    local scroll = UI.Scroll(frame)
+    scroll:Dock(FILL)
+    local content = UI.FillScroll(scroll)
+    local getters = {}
     for _, field in ipairs(fields) do
         if not (existing and field[1] == "id") then
-            getters[field[1]], y = addInput(content, field, record[field[1]], y, existing, payload)
+            getters[field[1]] = addInput(content, field, record[field[1]], existing, payload)
         end
     end
-    content:SetTall(y)
-    scroll:SetTall(frame:GetTall() - 104)
-    local status = UI.ReadOnlyText(frame, "")
-    status:SetPos(12, frame:GetTall() - 134)
-    status:SetSize(frame:GetWide() - 24, 72)
-    status:SetVisible(false)
-    local save = UI.Button(frame, "Apply to draft", function()
+    local save = UI.Button(actions, "Apply to draft", function()
         if not IsValid(frame) or not IsValid(owner) then return end
         local value = U.Copy(record)
         for key, getter in pairs(getters) do value[key] = getter() end
@@ -245,16 +275,15 @@ local function openEditor(owner, title, fields, record, existing, payload, apply
             status:SetText(message)
             status:SetTextColor(UI.Theme.danger)
             status:SetVisible(true)
-            scroll:SetTall(frame:GetTall() - 190)
+            status:SetTall(STATUS_HEIGHT)
+            status:DockMargin(0, UI.Spacing.sm, 0, 0)
             return
         end
         frame:Remove()
     end, "primary")
-    save:SetPos(12, frame:GetTall() - 50)
-    save:SetSize(180, 32)
-    local cancel = UI.Button(frame, "Cancel", function() frame:Remove() end)
-    cancel:SetPos(204, frame:GetTall() - 50)
-    cancel:SetSize(120, 32)
+    save:SetWide(SAVE_WIDTH)
+    local cancel = UI.Button(actions, "Cancel", function() frame:Remove() end)
+    cancel:SetWide(CANCEL_WIDTH)
     local think = frame.Think
     frame.Think = function(self)
         if think then think(self) end

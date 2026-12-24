@@ -22,8 +22,13 @@ local Shared = AdminPanel.Shared
 
 local Priv = Enums.Privilege
 
-
-
+local FIELD_HEIGHT = 56
+local MULTILINE_HEIGHT = 152
+local CONTROL_WIDTH = 300
+local STRINGLIST_HEIGHT = 94
+local LABEL_HEIGHT = 22
+local ERROR_HEIGHT = 18
+local SLIDER_HEIGHT = 32
 
 Shared.Admin = Shared.Admin or {
     frame = nil,
@@ -60,25 +65,15 @@ local function markInvalid(key, valid, reason)
     if Shared.Admin.refreshDiff then Shared.Admin.refreshDiff() end
 end
 
-local function createContent(scroll, width, height)
-    width = scroll.ContentWidth or width
-    local content = vgui.Create("DPanel", scroll)
-    content:SetSize(width, height)
-    content.Paint = function() end
-    scroll:AddItem(content)
-    content:SetSize(width, height)
-    return content
+local function createContent(scroll)
+    return UI.FillScroll(scroll)
 end
 
-local function addCategory(content, text, y)
-    local panel = UI.Panel(content, 4, y, content:GetWide() - 8, 30)
-    local label = UI.Label(panel, text, "LifeRP.Subtitle", UI.Theme.text)
-    label:SetPos(8, 4)
-    label:SetSize(panel:GetWide() - 16, 22)
-    return y + 38
+local function addCategory(content, text)
+    UI.Heading(content, text, "")
 end
 
-local function addField(content, definition, y)
+local function addField(content, definition)
     local simple = Shared.Admin.mode == Enums.AdminMode.SIMPLE
     local editor = definition.editor or {}
     local choices = editor.presets
@@ -93,26 +88,26 @@ local function addField(content, definition, y)
         choices = {}
         for _, job in ipairs(Shared.Admin.payload.jobs or {}) do choices[#choices + 1] = { job.name, job.id } end
     end
-    if simple and not choices then return y end
+    if simple and not choices then return end
     local multiline = not simple and (definition.type == "text" or definition.type == "stringlist")
-    local height = multiline and 152 or 52
-    local row = UI.Panel(content, 4, y, content:GetWide() - 8, height)
+    local row = UI.Card(content)
+    row:Dock(TOP)
+    row:DockMargin(0, 0, 0, UI.Spacing.sm)
+    row:SetTall(multiline and MULTILINE_HEIGHT or FIELD_HEIGHT)
     local label = UI.Label(row, definition.label)
     label:SetTooltip(definition.description)
-    label:SetPos(8, 7)
     local errorLabel = UI.Label(row, "", "DermaDefault", UI.Theme.danger)
-    errorLabel:SetPos(8, multiline and (height - 18) or 32)
-    errorLabel:SetSize(row:GetWide() - 16, 18)
+    errorLabel:SetTall(ERROR_HEIGHT)
     local function refreshError()
         local reason = Shared.Admin.invalid[definition.key]
         errorLabel:SetText(reason and U.Truncate(tostring(reason), 120) or "")
+        errorLabel:SetTall(reason and ERROR_HEIGHT or 0)
         label:SetTextColor(reason and UI.Theme.danger or UI.Theme.text)
+        row:SetTall((multiline and MULTILINE_HEIGHT or FIELD_HEIGHT) + (reason and ERROR_HEIGHT or 0))
     end
     Shared.Admin.fieldErrorRefreshers = Shared.Admin.fieldErrorRefreshers or {}
     Shared.Admin.fieldErrorRefreshers[#Shared.Admin.fieldErrorRefreshers + 1] = refreshError
     refreshError()
-    local inputWidth = math.min(300, math.floor(row:GetWide() * 0.45))
-    label:SetSize(row:GetWide() - inputWidth - 24, 22)
     local function update(newValue)
         U.SetPath(Shared.Admin.payload, definition.key, U.Copy(newValue))
         markInvalid(definition.key, true)
@@ -132,7 +127,7 @@ local function addField(content, definition, y)
     elseif definition.type == "stringlist" then
         local options = definition.key == "chat.enabled_channels"
             and { { "ic", "In character" }, { "ooc", "Out of character" }, { "me", "Actions" }, { "ano", "Anonymous" } } or nil
-        control = UI.StringListEditor(row, value, row:GetWide() - 16, 94, update, options)
+        control = UI.StringListEditor(row, value, CONTROL_WIDTH, STRINGLIST_HEIGHT, update, options)
     elseif definition.type == "int" or definition.type == "number" then
         if editor.control == "slider" then
             control = vgui.Create("DNumSlider", row)
@@ -140,6 +135,7 @@ local function addField(content, definition, y)
             control:SetMinMax(definition.min, definition.max)
             control:SetDecimals(definition.type == "int" and 0 or 2)
             control:SetValue(value)
+            control:SetTall(SLIDER_HEIGHT)
             control.Label:SetTextColor(UI.Theme.text)
             control.Label:SetVisible(false)
         else
@@ -147,6 +143,7 @@ local function addField(content, definition, y)
             control:SetMinMax(definition.min, definition.max)
             control:SetDecimals(definition.type == "int" and 0 or 2)
             control:SetValue(value)
+            control:SetTall(SLIDER_HEIGHT)
         end
         control.OnValueChanged = function(self, raw)
             local number = tonumber(raw)
@@ -163,16 +160,20 @@ local function addField(content, definition, y)
         control.OnValueChange = function(self) update(self:GetValue()) end
     end
     if multiline then
-        label:SetSize(row:GetWide() - 16, 22)
-        control:SetPos(8, 30)
-        control:SetSize(row:GetWide() - 16, height - 58)
+        label:Dock(TOP)
+        label:SetTall(LABEL_HEIGHT)
+        errorLabel:Dock(BOTTOM)
+        control:Dock(FILL)
+        control:DockMargin(0, UI.Spacing.xs, 0, UI.Spacing.xs)
     else
-        control:SetPos(row:GetWide() - inputWidth - 8, 4)
-        control:SetSize(inputWidth, 26)
+        control:Dock(RIGHT)
+        control:SetWide(CONTROL_WIDTH)
+        control:DockMargin(UI.Spacing.sm, 0, 0, 0)
+        errorLabel:Dock(BOTTOM)
+        label:Dock(FILL)
     end
     control:SetTooltip(definition.description)
     control:SetEnabled(can(Priv.CONFIG_EDIT))
-    return y + height + 2
 end
 
 local function pocketClasses()

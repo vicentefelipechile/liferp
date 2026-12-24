@@ -17,52 +17,84 @@ local UI = LifeRP.UI
 local Pay = LifeRP.Core.Extend("menus").To("pay")
 local Shared = Pay.Category().Shared
 
+local COLUMN_HEIGHT = 300
+local TARGETS_WIDTH = 300
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
 local function buildPay(scroll)
-    local content = Shared.makeScrollContent(scroll, 740, 620)
-    local width = content:GetWide()
-    UI.PageHeading(content, "Direct payments", "Give cash to a nearby player. Review target, source and amount before confirming.", width)
+    local content = Shared.makeScrollContent(scroll)
+    UI.Heading(content, "Direct payments", "Give cash to a nearby player. Review target, source and amount before confirming.")
 
     local selectedTarget, pendingQuote = UI.State._payTarget, UI.State._pendingPayQuote
 
-    local targetsPanel = UI.Panel(content, 4, 96, 300, 300, UI.Theme.border)
-    local targetsTitle = UI.Label(targetsPanel, "NEARBY PLAYERS", "LifeRP.Subtitle", UI.Theme.accent)
-    targetsTitle:SetPos(14, 10); targetsTitle:SetSize(200, 22)
-    local refresh = UI.Button(targetsPanel, "Refresh", function() UI.RefreshWorkPanel("pay") end)
-    refresh:SetPos(212, 8); refresh:SetSize(76, 26)
+    local columns = vgui.Create("DPanel", content)
+    columns:Dock(TOP)
+    columns:SetTall(COLUMN_HEIGHT)
+    columns:DockMargin(0, 0, 0, UI.Spacing.sm)
+    columns.Paint = function() end
+
+    local targetsPanel = UI.Card(columns)
+    targetsPanel:Dock(LEFT)
+    targetsPanel:SetWide(TARGETS_WIDTH)
+    targetsPanel:DockMargin(0, 0, UI.Spacing.sm, 0)
+    local targetsHead = UI.Toolbar(targetsPanel)
+    local targetsTitle = UI.Label(targetsHead, "NEARBY PLAYERS", "LifeRP.Subtitle", UI.Theme.accent)
+    targetsTitle:Dock(FILL)
+    local refresh = UI.Button(targetsHead, "Refresh", function() UI.RefreshWorkPanel("pay") end)
+    refresh:Dock(RIGHT)
+    refresh:SetWide(76)
     local rangeLabel = UI.Label(targetsPanel, "Searching nearby characters...", "LifeRP.Small", UI.Theme.muted)
-    rangeLabel:SetPos(14, 36); rangeLabel:SetSize(272, 16)
-    local targetList = UI.Panel(targetsPanel, 10, 58, 280, 232, UI.Theme.border)
+    rangeLabel:Dock(TOP)
+    rangeLabel:SetTall(16)
+    local targetList = UI.Scroll(targetsPanel)
+    targetList:Dock(FILL)
+    local targetRows = UI.FillScroll(targetList)
 
-    local payPanel = UI.Panel(content, 316, 96, 420, 300, UI.Theme.border)
+    local payPanel = UI.Card(columns)
+    payPanel:Dock(FILL)
     local payTitle = UI.Label(payPanel, "NEW PAYMENT", "LifeRP.Subtitle", UI.Theme.accent)
-    payTitle:SetPos(16, 10); payTitle:SetSize(388, 22)
+    payTitle:Dock(TOP)
+    payTitle:SetTall(22)
     local targetSummary = UI.Label(payPanel, "Select a nearby player on the left.", "DermaDefault", UI.Theme.muted)
-    targetSummary:SetPos(16, 38); targetSummary:SetSize(388, 22)
+    targetSummary:Dock(TOP)
+    targetSummary:SetTall(22)
 
-    local sourceLabel = UI.Label(payPanel, "SOURCE", "LifeRP.Small", UI.Theme.muted)
-    sourceLabel:SetPos(16, 74); sourceLabel:SetSize(180, 14)
-    local sourceCombo = vgui.Create("DComboBox", payPanel)
-    sourceCombo:SetPos(16, 90); sourceCombo:SetSize(180, 30)
+    local fields = UI.Toolbar(payPanel)
+    fields:SetTall(52)
+    local sourceCol = vgui.Create("DPanel", fields)
+    sourceCol:Dock(LEFT)
+    sourceCol:SetWide(180)
+    sourceCol.Paint = function() end
+    local sourceLabel = UI.Label(sourceCol, "SOURCE", "LifeRP.Small", UI.Theme.muted)
+    sourceLabel:Dock(TOP)
+    sourceLabel:SetTall(14)
+    local sourceCombo = UI.ComboBox(sourceCol)
+    sourceCombo:Dock(TOP)
     sourceCombo:AddChoice("Cash in pocket", "cash")
     sourceCombo:AddChoice("Bank balance", "bank")
     sourceCombo:ChooseOptionID(1)
     local sourceKind = "cash"
     sourceCombo.OnSelect = function(_, _, value) sourceKind = value end
 
-    local amountLabel = UI.Label(payPanel, "AMOUNT", "LifeRP.Small", UI.Theme.muted)
-    amountLabel:SetPos(212, 74); amountLabel:SetSize(180, 14)
-    local amountEntry = UI.TextEntry(payPanel)
-    amountEntry:SetPos(212, 90); amountEntry:SetSize(180, 30)
+    local amountCol = vgui.Create("DPanel", fields)
+    amountCol:Dock(LEFT)
+    amountCol:SetWide(180)
+    amountCol:DockMargin(UI.Spacing.md, 0, 0, 0)
+    amountCol.Paint = function() end
+    local amountLabel = UI.Label(amountCol, "AMOUNT", "LifeRP.Small", UI.Theme.muted)
+    amountLabel:Dock(TOP)
+    amountLabel:SetTall(14)
+    local amountEntry = UI.TextEntry(amountCol)
+    amountEntry:Dock(TOP)
     amountEntry:SetPlaceholderText("Amount")
 
     local balances = UI.Label(payPanel, string.format("Cash %s  |  Bank %s",
         UI.Money(UI.State.cash or UI.State.balance or 0), UI.Money(UI.State.bank or 0)), "DermaDefault", UI.Theme.text)
-    balances:SetPos(16, 130); balances:SetSize(388, 20)
+    balances:Dock(TOP)
+    balances:SetTall(20)
 
     local review = UI.Button(payPanel, "Review payment", function()
         if not selectedTarget then UI.Notify("Select a nearby player first.", "error") return end
@@ -85,21 +117,20 @@ local function buildPay(scroll)
             UI.RefreshWorkPanel("pay")
         end)
     end, "primary")
-    review:SetPos(16, 162); review:SetSize(180, 34)
+    review:Dock(TOP)
+    review:SetTall(34)
+    review:SetWide(180)
     local hint = UI.Label(payPanel, "The server revalidates distance, identity and funds when you confirm.", "LifeRP.Small", UI.Theme.muted)
-    hint:SetPos(16, 204); hint:SetSize(388, 32)
+    hint:Dock(TOP)
+    hint:SetTall(32)
 
-    local confirmPanel = UI.Panel(payPanel, 10, 238, 400, 54, pendingQuote and UI.Theme.accent or UI.Theme.border)
-    local confirmLabel = UI.Label(confirmPanel, pendingQuote and string.format(
-        "Pay %s  |  %s  |  from %s  |  Your %s -> %s  |  Their cash %s -> %s",
-        tostring(pendingQuote.target.name), UI.Money(tonumber(pendingQuote.amount) or 0),
-        tostring(pendingQuote.sourceLabel), UI.Money(tonumber(pendingQuote.sourceBalance) or 0),
-        UI.Money(tonumber(pendingQuote.sourceAfter) or 0), UI.Money(tonumber(pendingQuote.targetBalance) or 0),
-        UI.Money(tonumber(pendingQuote.targetAfter) or 0))
-        or "Review a payment to see the confirmation breakdown.", "LifeRP.Small",
-        pendingQuote and UI.Theme.text or UI.Theme.muted)
-    confirmLabel:SetPos(10, 8); confirmLabel:SetSize(230, 38)
-    local confirm = UI.Button(confirmPanel, "Confirm", function()
+    local confirmPanel = UI.Card(payPanel, pendingQuote and UI.Theme.accent or UI.Theme.border)
+    confirmPanel:Dock(BOTTOM)
+    confirmPanel:SetTall(54)
+    local confirmActions = UI.Toolbar(confirmPanel)
+    confirmActions:Dock(RIGHT)
+    confirmActions:SetWide(150)
+    local confirm = UI.Button(confirmActions, "Confirm", function()
         if not pendingQuote then return end
         Core.Request("economy.payConfirm", { quoteId = pendingQuote.quoteId, requestId = UI.RequestId() }, function(result)
             pendingQuote = nil
@@ -115,9 +146,9 @@ local function buildPay(scroll)
             UI.RefreshWorkPanel("pay")
         end)
     end, "primary")
-    confirm:SetPos(250, 10); confirm:SetSize(68, 32)
+    confirm:SetWide(68)
     confirm:SetEnabled(pendingQuote ~= nil)
-    local cancel = UI.Button(confirmPanel, "Cancel", function()
+    local cancel = UI.Button(confirmActions, "Cancel", function()
         if not pendingQuote then return end
         local quoteId = pendingQuote.quoteId
         pendingQuote = nil
@@ -127,13 +158,25 @@ local function buildPay(scroll)
             UI.RefreshWorkPanel("pay")
         end)
     end, "danger")
-    cancel:SetPos(324, 10); cancel:SetSize(68, 32)
+    cancel:SetWide(68)
     cancel:SetEnabled(pendingQuote ~= nil)
+    local confirmLabel = UI.Label(confirmPanel, pendingQuote and string.format(
+        "Pay %s  |  %s  |  from %s  |  Your %s -> %s  |  Their cash %s -> %s",
+        tostring(pendingQuote.target.name), UI.Money(tonumber(pendingQuote.amount) or 0),
+        tostring(pendingQuote.sourceLabel), UI.Money(tonumber(pendingQuote.sourceBalance) or 0),
+        UI.Money(tonumber(pendingQuote.sourceAfter) or 0), UI.Money(tonumber(pendingQuote.targetBalance) or 0),
+        UI.Money(tonumber(pendingQuote.targetAfter) or 0))
+        or "Review a payment to see the confirmation breakdown.", "LifeRP.Small",
+        pendingQuote and UI.Theme.text or UI.Theme.muted)
+    confirmLabel:Dock(FILL)
 
     local receipt = UI.State.paymentReceipt
-    local receiptPanel = UI.Panel(content, 4, 408, 732, 86, receipt and UI.Theme.accent or UI.Theme.border)
+    local receiptPanel = UI.Card(content, receipt and UI.Theme.accent or UI.Theme.border)
+    receiptPanel:Dock(TOP)
+    receiptPanel:SetTall(86)
     local receiptTitle = UI.Label(receiptPanel, "PAYMENT RECEIPT", "LifeRP.Small", UI.Theme.accent)
-    receiptTitle:SetPos(14, 8); receiptTitle:SetSize(300, 16)
+    receiptTitle:Dock(TOP)
+    receiptTitle:SetTall(16)
     local receiptLabel = UI.Label(receiptPanel, receipt and string.format(
         "%s  |  %s -> %s  |  Amount %s  |  Source %s  |  Ledger #%s\nFrom cash %s / bank %s  |  To cash %s / bank %s  |  Request %s",
         os.date("%H:%M:%S", tonumber(receipt.at) or os.time()),
@@ -143,13 +186,11 @@ local function buildPay(scroll)
         UI.Money(tonumber(receipt.toCash) or 0), UI.Money(tonumber(receipt.toBank) or 0), tostring(receipt.requestId))
         or "No payment receipt yet. Confirm a reviewed payment to print a receipt for both players.",
         "DermaDefault", receipt and UI.Theme.text or UI.Theme.muted)
-    receiptLabel:SetPos(14, 28); receiptLabel:SetSize(704, 50)
-
-    if IsValid(targetList) then end
+    receiptLabel:Dock(FILL)
 
     Core.Request("economy.payTargets", {}, function(result)
-        if not IsValid(targetList) then return end
-        for _, child in ipairs(targetList:GetChildren()) do child:Remove() end
+        if not IsValid(targetRows) then return end
+        targetRows:Clear()
         if not result.ok then
             rangeLabel:SetText(result.error and result.error.message or "Could not load nearby players.")
             return
@@ -160,32 +201,27 @@ local function buildPay(scroll)
         rangeLabel:SetText(string.format("Range %d m  |  %d nearby", tonumber(result.data.range) or 0, #(result.data.targets or {})))
         local targets = result.data.targets or {}
         if #targets == 0 then
-            local none = UI.Label(targetList, "No other characters nearby.", "DermaDefault", UI.Theme.muted)
-            none:SetPos(10, 10); none:SetSize(260, 20)
+            local none = UI.Label(targetRows, "No other characters nearby.", "DermaDefault", UI.Theme.muted)
+            none:Dock(TOP)
+            none:SetTall(20)
             return
         end
-        local y = 8
         for _, target in ipairs(targets) do
-            local row = UI.Panel(targetList, 8, y, 264, 48, target.inRange and UI.Theme.border or UI.Theme.muted)
-            local nameLabel = UI.Label(row, target.name, "LifeRP.Body", target.inRange and UI.Theme.text or UI.Theme.muted)
-            nameLabel:SetPos(8, 4); nameLabel:SetSize(120, 18)
-            local distLabel = UI.Label(row, string.format("%d m%s", tonumber(target.distance) or 0, target.inRange and "" or " (too far)"),
-                "LifeRP.Small", target.inRange and UI.Theme.accent or UI.Theme.danger)
-            distLabel:SetPos(8, 24); distLabel:SetSize(120, 16)
+            local row = UI.ItemRow(targetRows)
+            row:SetTall(48)
+            row:SetTitle(target.name)
+            row:SetDetail(string.format("%d m%s", tonumber(target.distance) or 0, target.inRange and "" or " (too far)"))
+            row.title:SetTextColor(target.inRange and UI.Theme.text or UI.Theme.muted)
+            row.detail:SetTextColor(target.inRange and UI.Theme.accent or UI.Theme.danger)
             local pick = UI.Button(row, "Select", function()
                 UI.State._payTarget = target
                 UI.RefreshWorkPanel("pay")
             end)
-            pick:SetPos(176, 10); pick:SetSize(80, 28)
+            row:AddAction(pick, 80)
             pick:SetEnabled(target.inRange == true)
             if UI.State._payTarget and UI.State._payTarget.characterId == target.characterId then
-                row:SetPaintBackground(true)
-                row.PaintOver = function(_, w, h)
-                    surface.SetDrawColor(UI.Theme.accent)
-                    surface.DrawOutlinedRect(0, 0, w, h, 2)
-                end
+                row:SetAccent(UI.Theme.accent)
             end
-            y = y + 54
         end
     end)
 
@@ -195,7 +231,6 @@ local function buildPay(scroll)
             tonumber(selectedTarget.distance) or 0, tostring(selectedTarget.characterId)))
         targetSummary:SetTextColor(UI.Theme.text)
     end
-    content:SetTall(510)
 end
 
 -- =========================================================================================================

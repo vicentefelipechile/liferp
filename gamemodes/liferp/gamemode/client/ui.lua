@@ -71,6 +71,7 @@ UI.State = UI.State or {
     sellSnapshot = nil,
     lastReceipt = nil,
     firstIncome = nil,
+    skipFullBagConfirm = false,
     zonesActive = nil,
     zonesPreviewEnabled = false,
     zonePreviewZones = nil,
@@ -104,6 +105,7 @@ function UI.Refresh()
     local mainOpen = IsValid(UI.MainFrame)
     if mainOpen then
         local tab = UI.CurrentMainTab
+        UI.Close(UI.MainFrame)
         UI.OpenMain(tab)
     end
     if not mainOpen then UI.RefreshInventory() end
@@ -362,6 +364,10 @@ Ui.Start(function(ctx)
             else
                 Shared.drawHUD()
             end
+        end)
+
+        -- DrawOverlay runs after VGUI, so toasts stay visible above the inventory.
+        Ui.Hook("DrawOverlay", function()
             Shared.drawNotifications()
         end)
 

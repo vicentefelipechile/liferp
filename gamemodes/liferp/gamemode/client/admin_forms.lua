@@ -120,6 +120,16 @@ Shared.ACTION_LABELS = {
     ["inventory.reconcile"] = "Pending inventory operations retried", ["economy.adjust"] = "Balance adjusted",
     ["properties.release"] = "Property released", ["police.arrest"] = "Character arrested",
     ["protection.cleanup"] = "Player props removed",
+    ["place"] = "World point placed", ["remove"] = "World point removed",
+    ["buyer.place"] = "Buyer placed", ["collection.place"] = "Resource placed",
+    ["zones.publish"] = "Zones published", ["properties.sell"] = "Property sold",
+    ["properties.rent"] = "Property rented", ["radio.placeScreen"] = "Radio screen placed",
+    ["radio.removeScreen"] = "Radio screen removed",
+}
+Shared.HIDDEN_DETAIL_KEYS = {
+    id = true, itemId = true, item_id = true, nodeId = true, buyerId = true,
+    entityKey = true, key = true, steamid = true, steamId = true, characterId = true,
+    x = true, y = true, z = true, map = true, offerId = true, categoryId = true,
 }
 
 -- =========================================================================================================

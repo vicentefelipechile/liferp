@@ -15,13 +15,29 @@ local UI = LifeRP.UI
 -- =========================================================================================================
 
 local Bank = LifeRP.Core.Extend("menus").To("bank")
-local Shared = Bank.Category().Shared
 
+local KEYPAD_WIDTH = 220
+local STAT_HEIGHT = 62
+local RECEIPT_HEIGHT = 78
+local ACTION_HEIGHT = 40
+local KEY_HEIGHT = 38
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
+local function statCard(parent, caption, value, color)
+    local card = UI.Card(parent)
+    card:Dock(LEFT)
+    card:SetWide(210)
+    card:DockMargin(0, 0, UI.Spacing.sm, 0)
+    local cap = UI.Label(card, caption, "LifeRP.Small", UI.Theme.muted)
+    cap:Dock(TOP)
+    cap:SetTall(14)
+    local val = UI.Label(card, UI.Money(value), "LifeRP.Subtitle", color or UI.Theme.text)
+    val:Dock(FILL)
+    return val
+end
 
 -- =========================================================================================================
 -- Main logic
@@ -31,37 +47,46 @@ function UI.OpenBank(data)
     data = data or {}
     if IsValid(UI.BankFrame) then UI.BankFrame:Remove() end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
-    local frame = UI.CreateFrame(data.label and ("Bank Terminal - " .. tostring(data.label)) or "Bank Terminal", 720, 520)
+    local frame = UI.Frame(data.label and ("Bank Terminal - " .. tostring(data.label)) or "Bank Terminal", 720, 520)
     UI.BankFrame = frame
     frame.OnRemove = function(self)
         if UI.BankFrame == self then UI.BankFrame = nil end
     end
 
-    local header = UI.Panel(frame, 12, 38, frame:GetWide() - 24, 64, UI.Theme.accent)
+    local header = UI.Card(frame, UI.Theme.accent)
+    header:Dock(TOP)
+    header:SetTall(64)
+    header:DockMargin(0, 0, 0, UI.Spacing.sm)
     local title = UI.Label(header, "CHAOBANK ATM", "LifeRP.Subtitle", UI.Theme.accent)
-    title:SetPos(16, 10)
-    title:SetSize(300, 22)
+    title:Dock(TOP)
+    title:SetTall(22)
     local subtitle = UI.Label(header, string.format("Terminal %s  |  Keep the panel open only while you are at the terminal.",
         tostring(data.terminalId or "unknown")), "LifeRP.Small", UI.Theme.muted)
-    subtitle:SetPos(16, 34)
-    subtitle:SetSize(660, 16)
+    subtitle:Dock(FILL)
 
-    local function statCard(parent, x, caption, value, color)
-        local card = UI.Panel(parent, x, 112, 210, 62, UI.Theme.border)
-        local cap = UI.Label(card, caption, "LifeRP.Small", UI.Theme.muted)
-        cap:SetPos(12, 6); cap:SetSize(186, 14)
-        local val = UI.Label(card, UI.Money(value), "LifeRP.Subtitle", color or UI.Theme.text)
-        val:SetPos(12, 24); val:SetSize(186, 24)
-        return card, val
-    end
-    local cashCard, cashValue = statCard(frame, 12, "CASH IN POCKET", UI.State.cash or UI.State.balance or 0, UI.Theme.text)
-    local bankCard, bankValue = statCard(frame, 234, "BANK BALANCE", UI.State.bank or 0, UI.Theme.accent)
+    local stats = vgui.Create("DPanel", frame)
+    stats:Dock(TOP)
+    stats:SetTall(STAT_HEIGHT)
+    stats:DockMargin(0, 0, 0, UI.Spacing.sm)
+    stats.Paint = function() end
+    local cashValue = statCard(stats, "CASH IN POCKET", UI.State.cash or UI.State.balance or 0, UI.Theme.text)
+    local bankValue = statCard(stats, "BANK BALANCE", UI.State.bank or 0, UI.Theme.accent)
 
-    local keypadPanel = UI.Panel(frame, 12, 186, 210, 258, UI.Theme.border)
+    local body = vgui.Create("DPanel", frame)
+    body:Dock(FILL)
+    body.Paint = function() end
+
+    local keypadPanel = UI.Card(body)
+    keypadPanel:Dock(LEFT)
+    keypadPanel:SetWide(KEYPAD_WIDTH)
+    keypadPanel:DockMargin(0, 0, UI.Spacing.sm, 0)
     local keypadTitle = UI.Label(keypadPanel, "AMOUNT", "LifeRP.Small", UI.Theme.muted)
-    keypadTitle:SetPos(12, 8); keypadTitle:SetSize(186, 14)
+    keypadTitle:Dock(TOP)
+    keypadTitle:SetTall(14)
     local amountDisplay = UI.Label(keypadPanel, "$0", "LifeRP.Subtitle", UI.Theme.text)
-    amountDisplay:SetPos(12, 24); amountDisplay:SetSize(186, 28)
+    amountDisplay:Dock(TOP)
+    amountDisplay:SetTall(28)
+    amountDisplay:DockMargin(0, 0, 0, UI.Spacing.sm)
     local amountText = ""
     local function refreshAmount()
         amountDisplay:SetText(UI.Money(tonumber(amountText) or 0))
@@ -73,22 +98,31 @@ function UI.OpenBank(data)
         refreshAmount()
     end
     local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "<" }
-    for index, key in ipairs(keys) do
-        local col = (index - 1) % 3
-        local row = math.floor((index - 1) / 3)
-        local btn = UI.Button(keypadPanel, key, function()
-            if key == "CLR" then amountText = ""
-            elseif key == "<" then amountText = amountText:sub(1, -2)
-            else pressDigit(key) end
-            refreshAmount()
-        end, key == "CLR" and "danger" or nil)
-        btn:SetPos(12 + col * 62, 60 + row * 44)
-        btn:SetSize(56, 38)
+    for rowIndex = 0, 3 do
+        local row = UI.Toolbar(keypadPanel)
+        row:SetTall(KEY_HEIGHT)
+        for col = 1, 3 do
+            local key = keys[rowIndex * 3 + col]
+            local btn = UI.Button(row, key, function()
+                if key == "CLR" then amountText = ""
+                elseif key == "<" then amountText = amountText:sub(1, -2)
+                else pressDigit(key) end
+                refreshAmount()
+            end, key == "CLR" and "danger" or nil)
+            btn:SetWide(56)
+        end
     end
 
-    local receiptBox = UI.Panel(frame, 234, 186, 474, 78, UI.Theme.border)
+    local right = vgui.Create("DPanel", body)
+    right:Dock(FILL)
+    right.Paint = function() end
+
+    local receiptBox = UI.Card(right)
+    receiptBox:Dock(TOP)
+    receiptBox:SetTall(RECEIPT_HEIGHT)
+    receiptBox:DockMargin(0, 0, 0, UI.Spacing.sm)
     local receiptLabel = UI.Label(receiptBox, "Select Deposit or Withdraw to print a receipt.", "DermaDefault", UI.Theme.muted)
-    receiptLabel:SetPos(12, 10); receiptLabel:SetSize(450, 58)
+    receiptLabel:Dock(FILL)
     local reconcileLabel, historyLabel
 
     local function refreshHistory()
@@ -145,24 +179,30 @@ function UI.OpenBank(data)
             refreshHistory()
         end)
     end
-    local deposit = UI.Button(frame, "Deposit cash", function() execute("economy.deposit", "Deposited") end, "primary")
-    deposit:SetPos(234, 278); deposit:SetSize(214, 40)
-    local withdraw = UI.Button(frame, "Withdraw cash", function() execute("economy.withdraw", "Withdrew") end)
-    withdraw:SetPos(462, 278); withdraw:SetSize(214, 40)
 
-    local historyBox = UI.Panel(frame, 234, 330, 474, 166, UI.Theme.border)
-    local historyTitle = UI.Label(historyBox, "BANK STATEMENT", "LifeRP.Small", UI.Theme.accent)
-    historyTitle:SetPos(12, 8); historyTitle:SetSize(200, 14)
-    reconcileLabel = UI.Label(historyBox, "Loading ledger...", "LifeRP.Small", UI.Theme.muted)
-    reconcileLabel:SetPos(220, 8); reconcileLabel:SetSize(240, 14)
+    local actions = UI.Toolbar(right)
+    actions:SetTall(ACTION_HEIGHT)
+    local deposit = UI.Button(actions, "Deposit cash", function() execute("economy.deposit", "Deposited") end, "primary")
+    deposit:SetWide(214)
+    local withdraw = UI.Button(actions, "Withdraw cash", function() execute("economy.withdraw", "Withdrew") end)
+    withdraw:SetWide(214)
+
+    local historyBox = UI.Card(right)
+    historyBox:Dock(FILL)
+    local historyHead = UI.Toolbar(historyBox)
+    historyHead:SetTall(18)
+    local historyTitle = UI.Label(historyHead, "BANK STATEMENT", "LifeRP.Small", UI.Theme.accent)
+    historyTitle:SetWide(200)
+    reconcileLabel = UI.Label(historyHead, "Loading ledger...", "LifeRP.Small", UI.Theme.muted)
+    reconcileLabel:Dock(FILL)
     historyLabel = UI.Label(historyBox, "", "LifeRP.Small", UI.Theme.muted)
-    historyLabel:SetPos(12, 28); historyLabel:SetSize(450, 130)
+    historyLabel:Dock(FILL)
 
     local function insideRange()
         if not data.x then return true end
         local ply = LocalPlayer()
         if not IsValid(ply) then return false end
-        local range = tonumber(LifeRP.Config.Get("economy.bank_range")) or 150
+        local range = LifeRP.Config.Get("economy.bank_range")
         return ply:GetPos():Distance(Vector(data.x, data.y, data.z)) <= range
     end
     frame.Think = function(self)

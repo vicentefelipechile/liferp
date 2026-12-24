@@ -17,40 +17,68 @@ local U = LifeRP.Internal.Util
 local Audit = LifeRP.Core.Extend("admin_panel").To("audit")
 local Shared = Audit.Category().Shared
 
+local LIST_WIDTH = 320
+local ROW_HEIGHT = 56
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
+local function actorName(actor)
+    local value = tostring(actor or "")
+    if value == "" or value == "console" then return "Console" end
+    for _, ply in ipairs(player.GetAll()) do
+        if IsValid(ply) and (ply:SteamID64() == value or ply:SteamID() == value) then
+            return ply:Nick()
+        end
+    end
+    return "Staff"
+end
+
+local function showEntry(detailTitle, detailBody, entry)
+    detailTitle:SetText(UI.AdminAuditTitle(entry))
+    detailBody:SetText(U.DateStamp(entry.timestamp) .. "\n" .. actorName(entry.actor) .. "\n\n"
+        .. UI.AdminDetailText(entry.details))
+end
 
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
 
 local function buildAudit(sheet)
-    local scroll = UI.CreateScroll(sheet)
-    sheet:AddSheet("Audit", scroll, "icon16/book.png")
-    local content = Shared.createContent(scroll, 900, 100)
+    local page = vgui.Create("DPanel", sheet)
+    page.Paint = function() end
+    sheet:AddSheet("Audit", page, "icon16/book.png")
     if not Shared.Admin.audit or #Shared.Admin.audit == 0 then
-        local label = UI.Label(content, "No audit entries.", "DermaDefault", UI.Theme.muted)
-        label:SetPos(12, 8)
-        label:SetSize(content:GetWide() - 24, 24)
-        content:SetTall(50)
+        UI.Empty(page, "No audit entries", "")
         return
     end
-    for index, entry in ipairs(Shared.Admin.audit) do
-        local row = UI.Panel(content, 0, 0, content:GetWide(), 112)
-        local label = UI.Label(row, U.DateStamp(entry.timestamp) .. " | " .. tostring(entry.actor), "LifeRP.Small", UI.Theme.muted)
-        label:SetPos(8, 4)
-        label:SetSize(row:GetWide() - 16, 22)
-        label:SetTooltip(U.DateStamp(entry.timestamp) .. " | " .. tostring(entry.actor))
-        local details = UI.ReadOnlyText(row, UI.AdminDetailText(entry.details))
-        details:SetPos(8, 30)
-        details:SetSize(row:GetWide() - 16, 74)
-        UI.Collapsible(content, UI.AdminAuditTitle(entry), "audit." .. tostring(entry.id or index),
-            content:GetWide(), row, false)
+
+    local listScroll = UI.Scroll(page)
+    listScroll:Dock(LEFT)
+    listScroll:SetWide(LIST_WIDTH)
+    listScroll:DockMargin(0, 0, UI.Spacing.sm, 0)
+    local list = UI.FillScroll(listScroll)
+
+    local detail = UI.Card(page)
+    detail:Dock(FILL)
+    local detailTitle = UI.Label(detail, "", "LifeRP.Subtitle")
+    detailTitle:Dock(TOP)
+    detailTitle:SetTall(28)
+    local detailBody = UI.ReadOnlyText(detail, "")
+    detailBody:Dock(FILL)
+
+    for _, entry in ipairs(Shared.Admin.audit) do
+        local row = UI.ItemRow(list)
+        row:SetTall(ROW_HEIGHT)
+        row:SetTitle(UI.AdminAuditTitle(entry))
+        row:SetDetail(U.DateStamp(entry.timestamp) .. "  ·  " .. actorName(entry.actor))
+        row.OnMousePressed = function()
+            showEntry(detailTitle, detailBody, entry)
+        end
+        row:SetCursor("hand")
     end
-    content.PerformLayout = function(self) self:SizeToChildren(false, true) end
+    showEntry(detailTitle, detailBody, Shared.Admin.audit[1])
 end
 
 Shared.buildAudit = buildAudit

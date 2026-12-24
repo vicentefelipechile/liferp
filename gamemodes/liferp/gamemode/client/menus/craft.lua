@@ -18,29 +18,49 @@ local UI = LifeRP.UI
 local Craft = LifeRP.Core.Extend("menus").To("craft")
 local Shared = Craft.Category().Shared
 
+local COLUMN_HEIGHT = 430
+local RECIPE_WIDTH = 420
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
 local function buildCraft(scroll)
-    local content = Shared.makeScrollContent(scroll, 740, 560)
-    local width = content:GetWide()
-    UI.PageHeading(content, "Crafting", "Reserve materials, craft at the required station, pause when you leave and claim finished products once.", width)
+    local content = Shared.makeScrollContent(scroll)
+    UI.Heading(content, "Crafting", "Reserve materials, craft at the required station, pause when you leave and claim finished products once.")
     local craft = UI.State.craft
-    local recipesPanel = UI.Panel(content, 4, 96, 420, 430, UI.Theme.border)
-    local recipesTitle = UI.Label(recipesPanel, "RECIPES", "LifeRP.Subtitle", UI.Theme.accent)
-    recipesTitle:SetPos(12, 8); recipesTitle:SetSize(260, 20)
-    local refresh = UI.Button(recipesPanel, "Refresh", function() UI.RefreshWorkPanel("craft") end)
-    refresh:SetPos(326, 6); refresh:SetSize(82, 26)
-    local listScroll = UI.CreateScroll(recipesPanel)
-    listScroll:SetPos(8, 40); listScroll:SetSize(404, 380)
-    local craftPanel = UI.Panel(content, 436, 96, 300, 430, UI.Theme.border)
+
+    local columns = vgui.Create("DPanel", content)
+    columns:Dock(TOP)
+    columns:SetTall(COLUMN_HEIGHT)
+    columns.Paint = function() end
+
+    local recipesPanel = UI.Card(columns)
+    recipesPanel:Dock(LEFT)
+    recipesPanel:SetWide(RECIPE_WIDTH)
+    recipesPanel:DockMargin(0, 0, UI.Spacing.sm, 0)
+    local recipesHead = UI.Toolbar(recipesPanel)
+    local recipesTitle = UI.Label(recipesHead, "RECIPES", "LifeRP.Subtitle", UI.Theme.accent)
+    recipesTitle:Dock(FILL)
+    local refresh = UI.Button(recipesHead, "Refresh", function() UI.RefreshWorkPanel("craft") end)
+    refresh:Dock(RIGHT)
+    refresh:SetWide(82)
+    local listScroll = UI.Scroll(recipesPanel)
+    listScroll:Dock(FILL)
+    local recipeList = UI.FillScroll(listScroll)
+
+    local craftPanel = UI.Card(columns)
+    craftPanel:Dock(FILL)
     local craftTitle = UI.Label(craftPanel, "ACTIVE CRAFT", "LifeRP.Subtitle", UI.Theme.accent)
-    craftTitle:SetPos(12, 8); craftTitle:SetSize(276, 20)
+    craftTitle:Dock(TOP)
+    craftTitle:SetTall(20)
     local craftInfo = UI.Label(craftPanel, "Select a recipe to start crafting.", "DermaDefault", UI.Theme.muted)
-    craftInfo:SetPos(12, 38); craftInfo:SetSize(276, 100)
-    local bar = UI.Panel(craftPanel, 12, 146, 276, 16, UI.Theme.border)
+    craftInfo:Dock(TOP)
+    craftInfo:SetTall(100)
+    local bar = vgui.Create("DPanel", craftPanel)
+    bar:Dock(TOP)
+    bar:SetTall(16)
+    bar:DockMargin(0, UI.Spacing.sm, 0, UI.Spacing.sm)
     bar.Paint = function(_, w, h)
         surface.SetDrawColor(UI.Theme.border); surface.DrawRect(0, 0, w, h)
         local current = LifeRP.UI.State.craft
@@ -56,7 +76,9 @@ local function buildCraft(scroll)
             UI.RefreshWorkPanel("craft")
         end)
     end, "primary")
-    claimButton:SetPos(12, 180); claimButton:SetSize(150, 34)
+    claimButton:Dock(TOP)
+    claimButton:SetTall(34)
+    claimButton:SetWide(150)
     claimButton:SetEnabled(craft and craft.status == Enums.CraftStatus.CLAIMABLE)
 
     if craft then
@@ -76,24 +98,20 @@ local function buildCraft(scroll)
             return
         end
         if UI.State.craft == nil and result.data.craft then UI.State.craft = result.data.craft end
-        local canvas = listScroll:GetCanvas()
-        local y = 0
         if #(result.data.recipes or {}) == 0 then
-            local none = UI.Label(canvas, "No recipes configured on this map yet.", "DermaDefault", UI.Theme.muted)
-            none:SetPos(8, 8); none:SetSize(380, 20)
+            local none = UI.Label(recipeList, "No recipes configured on this map yet.", "DermaDefault", UI.Theme.muted)
+            none:Dock(TOP)
+            none:SetTall(20)
         end
         for _, recipe in ipairs(result.data.recipes or {}) do
-            local row = UI.Panel(canvas, 0, y, 388, 104, UI.Theme.border)
+            local row = UI.ItemRow(recipeList)
+            row:SetTall(104)
             local ing, res = {}, {}
             for _, e in ipairs(recipe.ingredients or {}) do ing[#ing + 1] = string.format("%s x%d", tostring(e.name), tonumber(e.quantity) or 1) end
             for _, e in ipairs(recipe.results or {}) do res[#res + 1] = string.format("%s x%d", tostring(e.name), tonumber(e.quantity) or 1) end
-            local name = UI.Label(row, string.format("%s  |  %s  |  %ds", tostring(recipe.name), tostring(recipe.stationName), tonumber(recipe.duration) or 0),
-                "LifeRP.Body", UI.Theme.text)
-            name:SetPos(10, 8); name:SetSize(300, 18)
-            local detail = UI.Label(row, string.format("In: %s\nOut: %s\n%s", table.concat(ing, ", "), table.concat(res, ", "),
-                #(recipe.requirements or {}) > 0 and ("Requires job: " .. table.concat(recipe.requirements, ", ")) or "No job requirement"),
-                "LifeRP.Small", UI.Theme.muted)
-            detail:SetPos(10, 28); detail:SetSize(280, 64)
+            row:SetTitle(string.format("%s  |  %s  |  %ds", tostring(recipe.name), tostring(recipe.stationName), tonumber(recipe.duration) or 0))
+            row:SetDetail(string.format("In: %s\nOut: %s\n%s", table.concat(ing, ", "), table.concat(res, ", "),
+                #(recipe.requirements or {}) > 0 and ("Requires job: " .. table.concat(recipe.requirements, ", ")) or "No job requirement"))
             local start = UI.Button(row, "Start", function()
                 Core.Request("economy.craftStart", { recipeId = recipe.id, requestId = UI.RequestId() }, function(res)
                     if not res.ok then UI.Notify(res.error and res.error.message or "Could not start craft.", "error") return end
@@ -102,13 +120,10 @@ local function buildCraft(scroll)
                     UI.RefreshWorkPanel("craft")
                 end)
             end, "primary")
-            start:SetPos(300, 34); start:SetSize(78, 32)
+            row:AddAction(start, 78)
             start:SetEnabled((UI.State.craft == nil) or (UI.State.craft.status ~= Enums.CraftStatus.CRAFTING and UI.State.craft.status ~= Enums.CraftStatus.CLAIMABLE))
-            y = y + 112
         end
-        canvas:SetTall(math.max(60, y + 8))
     end)
-    content:SetTall(540)
 end
 
 -- =========================================================================================================

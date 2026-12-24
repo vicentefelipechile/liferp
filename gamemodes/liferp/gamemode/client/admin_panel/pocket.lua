@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 local Schema = LifeRP.ConfigSchema
 
 -- =========================================================================================================
@@ -20,6 +21,41 @@ local Pocket = LifeRP.Core.Extend("admin_panel").To("pocket")
 local Shared = Pocket.Category().Shared
 local Priv = Enums.Privilege
 
+local LIST_WIDTH = 312
+local SEARCH_WIDTH = 300
+local HELP_WIDTH = 28
+local FILTER_ALL_WIDTH = 66
+local FILTER_DEFINED_WIDTH = 78
+local FILTER_POCKET_WIDTH = 66
+local FILTER_UNDEF_WIDTH = 78
+local ROW_HEIGHT = 40
+local NAME_HEIGHT = 20
+local SUB_HEIGHT = 16
+local HEADER_HEIGHT = 80
+local ICON_SIZE = 60
+local TITLE_HEIGHT = 24
+local TOGGLE_HEIGHT = 28
+local LABEL_HEIGHT = 18
+local ENTRY_HEIGHT = 28
+local MULTILINE_HEIGHT = 56
+local SLIDER_HEIGHT = 26
+local CHECK_HEIGHT = 22
+local CHECK_SIZE = 18
+local COMBO_HEIGHT = 28
+local SAVE_WIDTH = 260
+local SAVE_HEIGHT = 34
+local BROWSE_WIDTH = 110
+local MODEL_ROW_HEIGHT = 32
+local BROWSER_WIDTH = 800
+local BROWSER_HEIGHT = 600
+local BROWSER_SEARCH_WIDTH = 560
+local COUNT_WIDTH = 120
+local CELL_W = 118
+local CELL_H = 132
+local CELL_CAP = 180
+local CELL_ICON = 96
+local CELL_LABEL_HEIGHT = 20
+local DEFAULT_MODEL = "models/props_junk/cardboard_box004a.mdl"
 
 -- =========================================================================================================
 -- Helpers
@@ -75,17 +111,12 @@ local function buildPocketTab(sheet)
     local selected = nil
     local listFilter = "all"
     local selectClass
-    local formPanel, formScroll = nil, nil
+    local formHost
     local filterButtons = {}
 
-    local helpButton = UI.Button(page, "?", function() end)
-    helpButton:SetTooltip("Enable a class so the pocket converts it into the item with the same id. Disabled means nothing external is touched. Placing installed entities with the spawn menu requires the protection bypass.")
-    helpButton:SetPos(page:GetWide() - 40, 8)
-    helpButton:SetSize(28, 26)
-
-    local search = UI.TextEntry(page)
-    search:SetPos(12, 10)
-    search:SetSize(300, 30)
+    local top = UI.Toolbar(page)
+    local search = UI.TextEntry(top)
+    search:SetWide(SEARCH_WIDTH)
     search:SetPlaceholderText("Search name or class...")
     local lastFilter = ""
     local renderList
@@ -99,27 +130,40 @@ local function buildPocketTab(sheet)
     search.OnValueChange = function(self) renderList(self:GetValue()) end
 
     local FILTERS = {
-        { "all", "All", 66 }, { "defined", "Defined", 78 },
-        { "pocketable", "Pocket", 66 }, { "undefined", "No def.", 78 },
+        { "all", "All", FILTER_ALL_WIDTH }, { "defined", "Defined", FILTER_DEFINED_WIDTH },
+        { "pocketable", "Pocket", FILTER_POCKET_WIDTH }, { "undefined", "No def.", FILTER_UNDEF_WIDTH },
     }
-    local fx = 12
     for _, filter in ipairs(FILTERS) do
         local key = filter[1]
-        local btn = UI.Button(page, filter[2], function()
+        local btn = UI.Button(top, filter[2], function()
             listFilter = key
             renderList(search:GetValue())
         end)
-        btn:SetPos(fx, 48)
-        btn:SetSize(filter[3], 26)
+        btn:SetWide(filter[3])
         filterButtons[key] = btn
-        fx = fx + filter[3] + 4
     end
 
-    local listScroll = UI.CreateScroll(page)
-    listScroll:SetPos(12, 82)
-    listScroll:SetSize(300, page:GetTall() - 94)
-    local listPanel = UI.Panel(listScroll, 0, 0, 288, 100)
-    listScroll:AddItem(listPanel)
+    local helpButton = UI.Button(top, "?", function() end)
+    helpButton:SetTooltip("Enable a class so the pocket converts it into the item with the same id. Disabled means nothing external is touched. Placing installed entities with the spawn menu requires the protection bypass.")
+    helpButton:SetWide(HELP_WIDTH)
+
+    local columns = vgui.Create("DPanel", page)
+    columns:Dock(FILL)
+    columns.Paint = function() end
+
+    local left = vgui.Create("DPanel", columns)
+    left:Dock(LEFT)
+    left:SetWide(LIST_WIDTH)
+    left:DockMargin(0, 0, UI.Spacing.sm, 0)
+    left.Paint = function() end
+
+    local listScroll = UI.Scroll(left)
+    listScroll:Dock(FILL)
+    local listPanel = UI.FillScroll(listScroll)
+
+    formHost = vgui.Create("DPanel", columns)
+    formHost:Dock(FILL)
+    formHost.Paint = function() end
 
     local function isPocketable(class)
         for _, current in ipairs(Shared.pocketClasses()) do
@@ -151,7 +195,7 @@ local function buildPocketTab(sheet)
         end)
         local needle = (filter or ""):lower()
         local counts = { all = 0, defined = 0, pocketable = 0, undefined = 0 }
-        local y, shown = 6, 0
+        local shown = 0
         for _, class in ipairs(ids) do
             local def = Shared.itemDefinition(class)
             local pocketable = isPocketable(class)
@@ -166,20 +210,22 @@ local function buildPocketTab(sheet)
             if passFilter and (needle == "" or haystack:find(needle, 1, true)) then
                 shown = shown + 1
                 local row = UI.Button(listPanel, "", function() selectClass(class) end)
-                row:SetPos(6, y)
-                row:SetSize(listPanel:GetWide() - 12, 40)
+                row:Dock(TOP)
+                row:SetTall(ROW_HEIGHT)
+                row:DockMargin(0, 0, 0, UI.Spacing.xs)
                 row.LifeRPActive = selected == class
                 local nameLabel = UI.Label(row, displayOf(class), "LifeRP.Body")
-                nameLabel:SetPos(8, 3)
-                nameLabel:SetSize(row:GetWide() - 16, 20)
+                nameLabel:Dock(TOP)
+                nameLabel:SetTall(NAME_HEIGHT)
+                nameLabel:DockMargin(UI.Spacing.sm, UI.Spacing.xs, UI.Spacing.sm, 0)
                 nameLabel:SetMouseInputEnabled(false)
                 local state = pocketable and "Pocketable" or (def and "Defined" or "No definition")
                 local subLabel = UI.Label(row, class .. " · " .. state, "LifeRP.Small",
                     pocketable and UI.Theme.accent or UI.Theme.muted)
-                subLabel:SetPos(8, 22)
-                subLabel:SetSize(row:GetWide() - 16, 16)
+                subLabel:Dock(TOP)
+                subLabel:SetTall(SUB_HEIGHT)
+                subLabel:DockMargin(UI.Spacing.sm, 0, UI.Spacing.sm, 0)
                 subLabel:SetMouseInputEnabled(false)
-                y = y + 44
             end
         end
         for key, btn in pairs(filterButtons) do
@@ -190,25 +236,29 @@ local function buildPocketTab(sheet)
         end
         if shown == 0 then
             local none = UI.Label(listPanel, "No matches.", "LifeRP.Body", UI.Theme.muted)
-            none:SetPos(8, y)
-            none:SetSize(listPanel:GetWide() - 16, 20)
-            y = y + 24
+            none:Dock(TOP)
+            none:SetTall(NAME_HEIGHT)
         end
-        listPanel:SetTall(y + 6)
     end
 
     selectClass = function(class)
         selected = class
-        if IsValid(formPanel) then formPanel:Remove() end
-        if IsValid(formScroll) then formScroll:Remove() end
+        formHost:Clear()
         local info, def = entityInfo[class], Shared.itemDefinition(class)
-        local x = 324
-        local w = page:GetWide() - x - 12
 
-        formPanel = UI.Panel(page, x, 10, w, 72)
+        local formPanel = UI.Card(formHost)
+        formPanel:Dock(TOP)
+        formPanel:SetTall(HEADER_HEIGHT)
+        formPanel:DockMargin(0, 0, 0, UI.Spacing.sm)
+        local icon = UI.ModelIcon(formPanel,
+            (def and def.model) or (info and info.worldModel) or "", ICON_SIZE)
+        if icon then
+            icon:Dock(RIGHT)
+            icon:DockMargin(UI.Spacing.sm, 0, 0, 0)
+        end
         local title = UI.Label(formPanel, (info and info.name or displayOf(class)) .. "  ·  " .. class, "LifeRP.Title")
-        title:SetPos(10, 6)
-        title:SetSize(w - 90, 24)
+        title:Dock(TOP)
+        title:SetTall(TITLE_HEIGHT)
         local pocketable = isPocketable(class)
         local toggle = UI.Button(formPanel,
             pocketable and "Pocketable: YES (click to disable)" or "Pocketable: NO (click to allow)",
@@ -229,7 +279,7 @@ local function buildPocketTab(sheet)
                             category = (info and info.category ~= "" and info.category) or "Gear",
                             description = "",
                             model = (info and info.worldModel ~= "" and info.worldModel)
-                                or "models/props_junk/cardboard_box004a.mdl",
+                                or DEFAULT_MODEL,
                             width = 1, height = 1, stackable = false, max_stack = 1,
                             weapon_class = "", adapter = "", usable = "none", use_health = 0,
                             sell_price = 0, sellable = true, enabled = true, sort = 90,
@@ -242,40 +292,36 @@ local function buildPocketTab(sheet)
                 Shared.Admin.draftId = nil
                 selectClass(class)
             end, pocketable and "primary" or nil)
-        toggle:SetPos(10, 38)
-        toggle:SetSize(w - 90, 28)
+        toggle:Dock(TOP)
+        toggle:SetTall(TOGGLE_HEIGHT)
+        toggle:DockMargin(0, UI.Spacing.xs, 0, 0)
         toggle:SetEnabled(editable)
-        local icon = UI.ModelIcon(formPanel,
-            (def and def.model) or (info and info.worldModel) or "", w - 68, 4, 60)
 
-        formScroll = UI.CreateScroll(page)
-        formScroll:SetPos(x, 90)
-        formScroll:SetSize(w, page:GetTall() - 102)
-        local inner = UI.Panel(formScroll, 0, 0, w - 12, 100)
-        formScroll:AddItem(inner)
-        local iw = w - 28
-        local y = 10
+        local formScroll = UI.Scroll(formHost)
+        formScroll:Dock(FILL)
+        local inner = UI.FillScroll(formScroll)
         local getters = {}
 
         local function addText(label, key, value, multiline)
             local lab = UI.Label(inner, label, "LifeRP.Body", UI.Theme.muted)
-            lab:SetPos(8, y)
-            lab:SetSize(iw, 18)
+            lab:Dock(TOP)
+            lab:SetTall(LABEL_HEIGHT)
             local entry = UI.TextEntry(inner)
-            local h = multiline and 56 or 28
-            entry:SetPos(8, y + 20)
-            entry:SetSize(iw, h)
+            local h = multiline and MULTILINE_HEIGHT or ENTRY_HEIGHT
+            entry:Dock(TOP)
+            entry:SetTall(h)
+            entry:DockMargin(0, 0, 0, UI.Spacing.sm)
             if multiline then entry:SetMultiline(true) end
             entry:SetText(value == nil and "" or tostring(value))
             entry:SetEnabled(editable)
             getters[key] = function() return entry:GetValue() end
-            y = y + 20 + h + 10
             return entry
         end
         local function addSlider(label, key, value, min, max)
             local slider = vgui.Create("DNumSlider", inner)
-            slider:SetPos(8, y)
-            slider:SetSize(iw, 26)
+            slider:Dock(TOP)
+            slider:SetTall(SLIDER_HEIGHT)
+            slider:DockMargin(0, 0, 0, UI.Spacing.sm)
             slider:SetText(label)
             slider:SetMinMax(min, max)
             slider:SetDecimals(0)
@@ -286,27 +332,31 @@ local function buildPocketTab(sheet)
             end
             slider:SetEnabled(editable)
             getters[key] = function() return math.floor(slider:GetValue() + 0.5) end
-            y = y + 34
         end
         local function addCheck(label, key, value)
-            local box = vgui.Create("DCheckBox", inner)
-            box:SetPos(8, y + 2)
-            box:SetSize(18, 18)
+            local row = vgui.Create("DPanel", inner)
+            row:Dock(TOP)
+            row:SetTall(CHECK_HEIGHT)
+            row:DockMargin(0, 0, 0, UI.Spacing.sm)
+            row.Paint = function() end
+            local box = vgui.Create("DCheckBox", row)
+            box:Dock(LEFT)
+            box:SetWide(CHECK_SIZE)
+            box:DockMargin(0, 2, UI.Spacing.sm, 2)
             box:SetChecked(value == true)
             box:SetEnabled(editable)
-            local lab = UI.Label(inner, label, "LifeRP.Body")
-            lab:SetPos(32, y)
-            lab:SetSize(iw - 32, 22)
+            local lab = UI.Label(row, label, "LifeRP.Body")
+            lab:Dock(FILL)
             getters[key] = function() return box:GetChecked() end
-            y = y + 30
         end
         local function addCombo(label, key, options, value)
             local lab = UI.Label(inner, label, "LifeRP.Body", UI.Theme.muted)
-            lab:SetPos(8, y)
-            lab:SetSize(iw, 18)
+            lab:Dock(TOP)
+            lab:SetTall(LABEL_HEIGHT)
             local box = UI.ComboBox(inner)
-            box:SetPos(8, y + 20)
-            box:SetSize(iw, 28)
+            box:Dock(TOP)
+            box:SetTall(COMBO_HEIGHT)
+            box:DockMargin(0, 0, 0, UI.Spacing.sm)
             local chosen = value
             for _, option in ipairs(options) do
                 box:AddChoice(option[2], option[1])
@@ -315,7 +365,6 @@ local function buildPocketTab(sheet)
             box.OnSelect = function(_, _, _, data) chosen = data end
             box:SetEnabled(editable)
             getters[key] = function() return chosen end
-            y = y + 56
         end
 
         addText("Name", "name", def and def.name or (info and info.name) or class)
@@ -336,8 +385,19 @@ local function buildPocketTab(sheet)
         addCombo("Category", "category", categoryOptions,
             (def and def.category) or (info and info.category ~= "" and info.category) or "Gear")
         addText("Description", "description", def and def.description or "", true)
-        local modelEntry = addText("Model (world + icon preview)", "model",
-            def and def.model or (info and info.worldModel) or "")
+        local modelLab = UI.Label(inner, "Model (world + icon preview)", "LifeRP.Body", UI.Theme.muted)
+        modelLab:Dock(TOP)
+        modelLab:SetTall(LABEL_HEIGHT)
+        local modelRow = vgui.Create("DPanel", inner)
+        modelRow:Dock(TOP)
+        modelRow:SetTall(MODEL_ROW_HEIGHT)
+        modelRow:DockMargin(0, 0, 0, UI.Spacing.sm)
+        modelRow.Paint = function() end
+        local modelEntry = UI.TextEntry(modelRow)
+        modelEntry:Dock(FILL)
+        modelEntry:SetText(def and def.model or (info and info.worldModel) or "")
+        modelEntry:SetEnabled(editable)
+        getters.model = function() return modelEntry:GetValue() end
         if icon then
             modelEntry.OnValueChange = function(self)
                 local model = self:GetValue()
@@ -347,50 +407,54 @@ local function buildPocketTab(sheet)
             end
         end
         local function openModelBrowser()
-            local frame = UI.CreateFrame("Select model", 800, 600)
-            local countLabel = UI.Label(frame, "", "LifeRP.Small", UI.Theme.muted)
-            countLabel:SetPos(frame:GetWide() - 190, 52)
-            countLabel:SetSize(178, 18)
-            local browserSearch = UI.TextEntry(frame)
-            browserSearch:SetPos(12, 44)
-            browserSearch:SetSize(frame:GetWide() - 214, 30)
+            local frame = UI.Frame("Select model", BROWSER_WIDTH, BROWSER_HEIGHT)
+            local bar = UI.Toolbar(frame)
+            local browserSearch = UI.TextEntry(bar)
+            browserSearch:SetWide(BROWSER_SEARCH_WIDTH)
             browserSearch:SetPlaceholderText("Search models...")
-            local grid = UI.CreateScroll(frame)
-            grid:SetPos(12, 84)
-            grid:SetSize(frame:GetWide() - 24, frame:GetTall() - 96)
-            local panel = UI.Panel(grid, 0, 0, grid:GetWide() - 12, 100)
+            local countLabel = UI.Label(bar, "", "LifeRP.Small", UI.Theme.muted)
+            countLabel:SetWide(COUNT_WIDTH)
+            local grid = UI.Scroll(frame)
+            grid:Dock(FILL)
+            local panel = vgui.Create("DPanel", grid)
+            panel.Paint = function() end
             grid:AddItem(panel)
             local function renderModels()
                 for _, child in ipairs(panel:GetChildren()) do child:Remove() end
+                local wide = math.max(panel:GetWide(), grid:GetWide() - UI.Spacing.md)
+                panel:SetWide(wide)
                 local needle = (browserSearch:GetValue() or ""):lower()
-                local cellW, cellH, cap = 118, 132, 180
-                local cols = math.max(1, math.floor(panel:GetWide() / cellW))
+                local cols = math.max(1, math.floor(wide / CELL_W))
                 local shown = 0
                 for _, path in ipairs(allModels()) do
-                    if shown >= cap then break end
+                    if shown >= CELL_CAP then break end
                     if needle == "" or path:lower():find(needle, 1, true) then
                         shown = shown + 1
-                        local cx = ((shown - 1) % cols) * cellW + 6
-                        local cy = math.floor((shown - 1) / cols) * cellH + 6
+                        local cx = ((shown - 1) % cols) * CELL_W + 6
+                        local cy = math.floor((shown - 1) / cols) * CELL_H + 6
                         local btn = UI.Button(panel, "", function()
                             modelEntry:SetText(path)
                             if icon then pcall(function() icon:SetModel(path) end) end
                             frame:Remove()
                         end)
                         btn:SetPos(cx, cy)
-                        btn:SetSize(cellW - 8, cellH - 8)
+                        btn:SetSize(CELL_W - 8, CELL_H - 8)
                         btn:SetTooltip(path)
-                        UI.ModelIcon(btn, path, 7, 4, 96)
+                        local cellIcon = UI.ModelIcon(btn, path, CELL_ICON)
+                        if cellIcon then
+                            cellIcon:SetPos(7, 4)
+                        end
                         local short = path:gsub("^models/", ""):gsub("%.mdl$", "")
-                        local lab = UI.Label(btn, UI.FitText(short, "LifeRP.Small", cellW - 16),
+                        local lab = UI.Label(btn, UI.FitText(short, "LifeRP.Small", CELL_W - 16),
                             "LifeRP.Small", UI.Theme.muted)
-                        lab:SetPos(6, 102)
-                        lab:SetSize(cellW - 16, 20)
+                        lab:Dock(BOTTOM)
+                        lab:SetTall(CELL_LABEL_HEIGHT)
+                        lab:DockMargin(UI.Spacing.xs, 0, UI.Spacing.xs, UI.Spacing.xs)
                         lab:SetMouseInputEnabled(false)
                     end
                 end
                 local rows = math.max(1, math.ceil(shown / cols))
-                panel:SetTall(rows * cellH + 12)
+                panel:SetTall(rows * CELL_H + 12)
                 countLabel:SetText(shown .. " shown")
             end
             browserSearch.OnValueChange = function() renderModels() end
@@ -404,10 +468,10 @@ local function buildPocketTab(sheet)
             end
             renderModels()
         end
-        modelEntry:SetSize(iw - 118, 28)
-        local browse = UI.Button(inner, "Browse...", openModelBrowser)
-        browse:SetPos(8 + iw - 110, modelEntry:GetY())
-        browse:SetSize(110, 28)
+        local browse = UI.Button(modelRow, "Browse...", openModelBrowser)
+        browse:Dock(RIGHT)
+        browse:SetWide(BROWSE_WIDTH)
+        browse:DockMargin(UI.Spacing.sm, 0, 0, 0)
         browse:SetEnabled(editable)
         addSlider("Bag width (cells)", "width", def and def.width or 1, 1, 8)
         addSlider("Bag height (cells)", "height", def and def.height or 1, 1, 8)
@@ -461,17 +525,16 @@ local function buildPocketTab(sheet)
             UI.Notify("Definition saved to the draft. Use Save draft and Publish in the footer.", "success")
             selectClass(class)
         end, "primary")
-        save:SetPos(8, y)
-        save:SetSize(260, 34)
+        save:Dock(TOP)
+        save:SetTall(SAVE_HEIGHT)
+        save:SetWide(SAVE_WIDTH)
         save:SetEnabled(editable)
-        y = y + 44
-        inner:SetTall(y + 8)
         renderList(search:GetValue())
     end
 
     local loading = UI.Label(listPanel, "Loading installed classes...", "LifeRP.Body", UI.Theme.muted)
-    loading:SetPos(8, 8)
-    loading:SetSize(listPanel:GetWide() - 16, 20)
+    loading:Dock(TOP)
+    loading:SetTall(NAME_HEIGHT)
     renderList("")
     Core.Request("admin.entityClasses", {}, function(result)
         if not IsValid(page) then return end

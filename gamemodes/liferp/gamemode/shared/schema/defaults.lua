@@ -291,7 +291,7 @@ local defaults = {
         },
         {
             id = "backpack", name = "Backpack", category = "Gear",
-            description = "Equip it to carry a second 8x6 grid. Empty it before unequipping.",
+            description = "Equip it to carry a second 8x6 grid.",
             model = "models/props_c17/suitcase001a.mdl",
             width = 2, height = 2, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",

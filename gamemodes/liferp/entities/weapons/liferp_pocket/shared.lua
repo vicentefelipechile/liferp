@@ -42,7 +42,7 @@ end
 
 function SWEP:PrimaryAttack()
     self:SetNextPrimaryFire(CurTime() + self.Primary.Delay)
-    if CLIENT then RunConsoleCommand("liferp_inventory") return end
+    if CLIENT then return end
     local inventory = LifeRP.Core.Service("Inventory")
     inventory.PocketStore(self.Owner)
 end

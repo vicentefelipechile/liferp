@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
 local Schema = LifeRP.ConfigSchema
 
 -- =========================================================================================================
@@ -20,36 +21,39 @@ local Configuration = LifeRP.Core.Extend("admin_panel").To("configuration")
 local Shared = Configuration.Category().Shared
 local Priv = Enums.Privilege
 
+local DIFF_HEIGHT = 118
+local DIFF_TITLE_HEIGHT = 22
+local IMPORT_LABEL_HEIGHT = 36
+local IMPORT_BUTTON_WIDTH = 220
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
 
+local function sizeToChildren(panel)
+    panel.Paint = function() end
+    panel.PerformLayout = function(self) self:SizeToChildren(false, true) end
+    return panel
+end
 
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
 
 local function buildSettings(sheet)
-    local scroll = UI.CreateScroll(sheet)
+    local scroll = UI.Scroll(sheet)
     sheet:AddSheet("Settings", scroll, "icon16/cog.png")
 
-    local content = Shared.createContent(scroll, 900, 1000)
-    local diff = UI.Panel(content, 0, 0, content:GetWide(), 118)
+    local content = Shared.createContent(scroll)
+    local diff = UI.Card(content)
     diff:Dock(TOP)
-    diff:DockMargin(0, 0, 0, 4)
-    diff.Paint = function(_, w, h)
-        surface.SetDrawColor(UI.Theme.panel)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(UI.Theme.border)
-        surface.DrawOutlinedRect(0, 0, w, h, 1)
-    end
+    diff:SetTall(DIFF_HEIGHT)
+    diff:DockMargin(0, 0, 0, UI.Spacing.sm)
     local diffTitle = UI.Label(diff, "Draft vs active revision", "LifeRP.Subtitle", UI.Theme.text)
-    diffTitle:SetPos(10, 4)
-    diffTitle:SetSize(content:GetWide() - 20, 22)
+    diffTitle:Dock(TOP)
+    diffTitle:SetTall(DIFF_TITLE_HEIGHT)
     local diffText = UI.ReadOnlyText(diff, "")
-    diffText:SetPos(10, 28)
-    diffText:SetSize(content:GetWide() - 20, 84)
+    diffText:Dock(FILL)
     Shared.Admin.refreshDiff = function()
         local active = Shared.Admin.activePayload or {}
         local current = Shared.Admin.payload or {}
@@ -93,13 +97,10 @@ local function buildSettings(sheet)
         end
     end
     for _, category in ipairs(order) do
-        local body = UI.Panel(content, 0, 0, content:GetWide(), 100)
-        local y = 4
-        for _, definition in ipairs(categories[category]) do y = Shared.addField(body, definition, y) end
-        body:SetTall(y + 2)
-        UI.Collapsible(content, category, "settings." .. category, content:GetWide(), body, category == "General")
+        local body = sizeToChildren(vgui.Create("DPanel", content))
+        for _, definition in ipairs(categories[category]) do Shared.addField(body, definition) end
+        UI.Collapsible(content, category, "settings." .. category, body, category == "General")
     end
-    content.PerformLayout = function(self) self:SizeToChildren(false, true) end
 end
 local function buildCatalog(sheet)
     UI.BuildAdminCatalog(sheet, Shared.Admin.payload, Shared.can(Priv.CONFIG_EDIT), function()
@@ -192,26 +193,16 @@ local function exportConfig()
 end
 local function openImport()
     if IsValid(Shared.Admin.importFrame) then Shared.Admin.importFrame:Remove() end
-    local frame = UI.CreateFrame("Import saved configuration", 620, 240)
+    local frame = UI.Frame("Import saved configuration", 620, 240)
     Shared.Admin.importFrame = frame
-
-    local label = UI.Label(frame, "Choose a saved export. Import creates a draft; it does not activate it.",
-        "DermaDefault", UI.Theme.muted)
-    label:SetPos(18, 42)
-    label:SetSize(584, 36)
 
     local files = file.Find("liferp/*.json", "DATA") or {}
     local selected
-    local picker = UI.ComboBox(frame)
-    picker:SetPos(18, 84)
-    picker:SetSize(frame:GetWide() - 36, 32)
-    for index, name in ipairs(files) do
-        picker:AddChoice(name, index)
-    end
-    picker:SetValue(#files > 0 and "Select an export" or "No saved exports")
-    picker.OnSelect = function(_, _, _, index) selected = files[index] end
 
-    local load = UI.Button(frame, "Validate and save draft", function()
+    local actions = UI.Toolbar(frame)
+    actions:Dock(BOTTOM)
+    actions:DockMargin(0, UI.Spacing.sm, 0, 0)
+    local load = UI.Button(actions, "Validate and save draft", function()
         if not selected then UI.Notify("Select a saved export first.", "warning"); return end
         local parsed = util.JSONToTable(file.Read("liferp/" .. selected, "DATA") or "")
         if type(parsed) ~= "table" then
@@ -247,8 +238,21 @@ local function openImport()
             UI.OpenAdminPanel(true)
         end)
     end)
-    load:SetPos(18, 164)
-    load:SetSize(220, 32)
+    load:SetWide(IMPORT_BUTTON_WIDTH)
+
+    local label = UI.Label(frame, "Choose a saved export. Import creates a draft; it does not activate it.",
+        "DermaDefault", UI.Theme.muted)
+    label:Dock(TOP)
+    label:SetTall(IMPORT_LABEL_HEIGHT)
+    label:DockMargin(0, 0, 0, UI.Spacing.sm)
+
+    local picker = UI.ComboBox(frame)
+    picker:Dock(TOP)
+    for index, name in ipairs(files) do
+        picker:AddChoice(name, index)
+    end
+    picker:SetValue(#files > 0 and "Select an export" or "No saved exports")
+    picker.OnSelect = function(_, _, _, index) selected = files[index] end
 end
 
 Shared.buildSettings = buildSettings

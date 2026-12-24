@@ -18,6 +18,17 @@ local UI = LifeRP.UI
 local Operations = LifeRP.Core.Extend("inventory_panel").To("operations")
 local Shared = Operations.Category().Shared
 
+local DIALOG_WIDTH = 440
+local DIALOG_HEIGHT = 220
+local LABEL_HEIGHT = 24
+local ACTION_WIDTH = 140
+local ICON_INSET = 3
+local ICON_PAD = 10
+local ICON_MAX = 96
+local ICON_MIN = 14
+local LABEL_BAND = 16
+local QTY_BADGE_WIDTH = 32
+local QTY_BADGE_HEIGHT = 16
 
 -- =========================================================================================================
 -- Helpers
@@ -25,15 +36,18 @@ local Shared = Operations.Category().Shared
 
 local function promptQuantity(title, callback)
     local owner = Shared.Inv.frame
-    local dialog = UI.CreateFrame(title, 440, 220)
+    local dialog = UI.Frame(title, DIALOG_WIDTH, DIALOG_HEIGHT)
     local label = UI.Label(dialog, "How many items?", "LifeRP.Subtitle")
-    label:SetPos(20, 50)
-    label:SetSize(360, 24)
+    label:Dock(TOP)
+    label:SetTall(LABEL_HEIGHT)
     local entry = UI.TextEntry(dialog)
-    entry:SetPos(20, 90)
-    entry:SetSize(dialog:GetWide() - 40, 36)
+    entry:Dock(TOP)
+    entry:DockMargin(0, UI.Spacing.sm, 0, 0)
     entry:SetText("1")
-    local accept = UI.Button(dialog, "Continue", function()
+    local actions = UI.Toolbar(dialog)
+    actions:Dock(BOTTOM)
+    actions:DockMargin(0, UI.Spacing.sm, 0, 0)
+    local accept = UI.Button(actions, "Continue", function()
         if not IsValid(dialog) or not IsValid(owner) then return end
         local quantity = tonumber(entry:GetValue())
         if not quantity or quantity < 1 or quantity % 1 ~= 0 then
@@ -43,16 +57,50 @@ local function promptQuantity(title, callback)
         dialog:Remove()
         callback(math.floor(quantity))
     end, "primary")
-    accept:SetPos(20, 152)
-    accept:SetSize(140, 36)
-    local cancel = UI.Button(dialog, "Cancel", function() dialog:Remove() end)
-    cancel:SetPos(172, 152)
-    cancel:SetSize(140, 36)
+    accept:SetWide(ACTION_WIDTH)
+    local cancel = UI.Button(actions, "Cancel", function() dialog:Remove() end)
+    cancel:SetWide(ACTION_WIDTH)
     local think = dialog.Think
     dialog.Think = function(self)
         if think then think(self) end
         if not IsValid(owner) then dialog:Remove() end
     end
+end
+
+local function splitHalf(item)
+    if not item or (item.quantity or 1) < 2 then return end
+    local quantity = math.floor(item.quantity / 2)
+    Core.Request("inventory.move", {
+        requestId = UI.RequestId(), itemId = item.id, quantity = quantity,
+    }, function(result) Shared.afterOperation(result, "Stack split.") end)
+end
+
+local function holderHasItems(item)
+    if not item or (item.containerCols or 0) <= 0 then return false end
+    local attachedId = "att_" .. item.id
+    for _, carried in ipairs((Shared.Inv.snapshot and Shared.Inv.snapshot.items) or {}) do
+        if carried.containerId == attachedId then return true end
+    end
+    return false
+end
+
+local function requestUnequip(item)
+    local function send(dropContents)
+        Core.Request("inventory.unequip", {
+            itemId = item.id,
+            requestId = UI.RequestId(),
+            dropContents = dropContents and true or false,
+        }, function(result)
+            Shared.afterOperation(result, "Item unequipped.")
+        end)
+    end
+    if holderHasItems(item) then
+        UI.ConfirmAction(Shared.Inv.frame, "Taking off the backpack will drop everything inside.", function()
+            send(true)
+        end, { title = "Take off backpack", confirm = "Drop and take off", cancel = "No", danger = true })
+        return
+    end
+    send(false)
 end
 local function itemTooltip(item)
     local lines = { item.name or "Unknown item" }
@@ -104,18 +152,28 @@ local function rotateItem(item)
 end
 local function selectItem(item)
     Shared.Inv.selectedId = Shared.Inv.selectedId == item.id and nil or item.id
-    UI.BuildInventory()
+    UI.RefreshInventorySelection()
 end
 local function clearSelection()
     if CurTime() - Shared.Inv.lastDragEnd < 0.05 then return end
     if not Shared.Inv.selectedId then return end
     Shared.Inv.selectedId = nil
-    UI.BuildInventory()
+    UI.RefreshInventorySelection()
 end
 local function showItemMenu(item, x, y)
     local inCarried = item.location == Enums.InventoryLocation.GRID and Shared.containerById(Shared.Inv.snapshot, item.containerId) ~= nil
     local isHolder = (item.containerCols or 0) > 0
     local menu = DermaMenu()
+
+    if item.location == Enums.InventoryLocation.RECOVERY then
+        menu:AddOption("Take", function()
+            Core.Request("inventory.claim", { itemId = item.id, requestId = UI.RequestId() }, function(result)
+                Shared.afterOperation(result, "Item taken.")
+            end)
+        end):SetIcon("icon16/brick_add.png")
+        menu:Open(x, y)
+        return
+    end
 
     if inCarried and (item.usable == "heal" or item.usable == "place") then
         menu:AddOption("Use", function()
@@ -133,9 +191,7 @@ local function showItemMenu(item, x, y)
     end
     if item.location == Enums.InventoryLocation.EQUIPMENT and item.definitionId ~= "pocket" then
         menu:AddOption("Unequip", function()
-            Core.Request("inventory.unequip", { itemId = item.id, requestId = UI.RequestId() }, function(result)
-                Shared.afterOperation(result, "Item unequipped.")
-            end)
+            Shared.requestUnequip(item)
         end):SetIcon("icon16/box.png")
     end
     if inCarried and item.width ~= item.height then
@@ -164,15 +220,7 @@ local function showItemMenu(item, x, y)
     end
     if inCarried and item.quantity > 1 then
         menu:AddOption("Split", function()
-            promptQuantity("Split item", function(quantity)
-                if quantity >= item.quantity then
-                    UI.Notify("Choose a quantity smaller than the stack.", "warning")
-                    return
-                end
-                Core.Request("inventory.move", {
-                    requestId = UI.RequestId(), itemId = item.id, quantity = quantity,
-                }, function(result) Shared.afterOperation(result, "Stack split.") end)
-            end)
+            Shared.splitHalf(item)
         end):SetIcon("icon16/page_copy.png")
     end
     if inCarried and item.sellable and (item.sellPrice or 0) > 0 then
@@ -227,19 +275,22 @@ local function makeItemButton(parent, item, x, y, width, height, readOnly)
             surface.DrawOutlinedRect(0, 0, w, h, 1)
         end
     end
-    local labelH = item.height >= 2 and 16 or 0
-    local iconSize = math.max(14, math.min(width - 10, height - labelH - 8, 96))
-    UI.ModelIcon(button, item.model, math.floor((width - iconSize) / 2), 3, iconSize)
+    local labelH = item.height >= 2 and LABEL_BAND or 0
+    local iconSize = math.max(ICON_MIN, math.min(width - ICON_PAD, height - labelH - 8, ICON_MAX))
+    local icon = UI.ModelIcon(button, item.model, iconSize)
+    if icon then
+        icon:SetPos(math.floor((width - iconSize) / 2), ICON_INSET)
+    end
     button.PaintOver = function(_, w, h)
         if labelH > 0 then
-            local label = UI.FitText(item.name or "?", "LifeRP.Small", w - 10)
+            local label = UI.FitText(item.name or "?", "LifeRP.Small", w - ICON_PAD)
             surface.SetDrawColor(0, 0, 0, 120)
-            surface.DrawRect(2, h - 16, w - 4, 14)
+            surface.DrawRect(2, h - LABEL_BAND, w - 4, 14)
             draw.SimpleText(label, "LifeRP.Small", 5, h - 15, UI.Theme.text)
         end
         if item.quantity and item.quantity > 1 then
             surface.SetDrawColor(UI.Theme.background)
-            surface.DrawRect(math.max(4, w - 36), 3, 32, 16)
+            surface.DrawRect(math.max(4, w - 36), ICON_INSET, QTY_BADGE_WIDTH, QTY_BADGE_HEIGHT)
             draw.SimpleText("x" .. item.quantity, "LifeRP.Small", w - 5, 4, UI.Theme.accent, TEXT_ALIGN_RIGHT)
         end
     end
@@ -250,7 +301,7 @@ local function makeItemButton(parent, item, x, y, width, height, readOnly)
     button.DoRightClick = function()
         local mx, my = button:LocalToScreen(button:GetWide(), 0)
         Shared.Inv.selectedId = item.id
-        UI.BuildInventory()
+        UI.RefreshInventorySelection()
         Shared.showItemMenu(item, mx, my)
     end
     Shared.Inv.clickSelect[button] = item.id
@@ -268,6 +319,8 @@ Shared.selectItem = selectItem
 Shared.clearSelection = clearSelection
 Shared.showItemMenu = showItemMenu
 Shared.makeItemButton = makeItemButton
+Shared.splitHalf = splitHalf
+Shared.requestUnequip = requestUnequip
 
 -- =========================================================================================================
 -- Registration
