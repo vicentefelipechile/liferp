@@ -52,6 +52,9 @@ explora el repo, edita archivos y ejecuta los checks vos mismo.
 __MODE_NOTE__
 3. Haz el cambio más pequeño posible en una sola categoría, editando los archivos
    directamente en este worktree.
+   Si el cambio toca interfaz, aplica AGENTS.md §6.1, §6.1.16 y §9.1.
+   Un endpoint, un botón en código o los tests en verde no cierran un cambio de interfaz.
+   Si no hay cliente del juego, no declares la interfaz verificada.
 4. Antes de terminar ejecuta, sin motor de juego: `pip install lupa` si falta, luego
    `python3 tools/test.py`, `python3 tools/test_storage.py` y
    `python3 tools/test_backup.py`. Si alguno falla, arréglalo antes de terminar.

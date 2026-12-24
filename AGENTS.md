@@ -6,6 +6,8 @@ Reglas para cualquier cambio de código en este proyecto. Se aplican a todo el g
 
 **Lectura obligatoria antes de tocar interfaces, paneles o configuración del servidor:** §6.1. Si una interfaz, un panel o una forma de configurar el servidor no cumple esa sección, no se escribe. No alcanza con “haber leído” esta regla: hay que aplicarla en cada cambio de interfaz y volver a revisar el diff antes del PR.
 
+**Lectura obligatoria antes de declarar terminado un cambio de interfaz:** §6.1, §6.1.16 y §9.1. Que el endpoint exista, que el botón esté en el código, que `lua_eval` cambie un estado o que `tools/test.ps1` pase **no** cierra el cambio. Hay que abrir el juego, mirar la pantalla y usarla como lo usaría el jugador. Un agente que no hace eso vuelve a generar la misma interfaz rota.
+
 ## 1. Core manda
 
 - Todo pasa por `LifeRP.Core`. Está prohibido inventar registros, buses o APIs paralelas por módulo (nada de `Modules.Define` propio, nada de singletons locales que hagan de registry).
@@ -78,6 +80,10 @@ Muchos addons y DarkRP configuran el servidor con código o archivos de config. 
 
 Esta sección aplica a **todo** cambio que toque interfaces, paneles, menús o la forma en que el dueño configura y administra el servidor. Aplica a **todo** archivo nuevo, **todo** archivo editado y **todo** PR. Da igual si el issue no lo menciona, si un bot pide dejarlo en código o en un archivo de config, si “es más fácil” o si “así lo hace DarkRP”. Si el dueño no puede manejarlo desde el juego, el cambio **no está terminado**.
 
+Una feature que existe en código y no se puede usar mirando y pulsando la pantalla **no existe**. El jugador no lee Lua, no llama endpoints y no corre tests. Pulsa el nombre, la fila, el icono, el botón o el vacío. Si esa zona no responde, si el control es de administración, si el panel se reconstruye, si la escala cambia sola, si una sección se muestra muerta o si un clic hace dos cosas, el cambio es código nuevo encima de una pantalla rota.
+
+Así fallaba la interfaz: el agente programaba de memoria, parcheaba el último mensaje, daba por usable lo que existía en el diff y apilaba otro arreglo encima. El jugador seguía sin poder usar la pantalla. §6.1 existe para cortar ese ciclo. Un ejemplo de fallo ilustra la regla; **no** es el alcance y **no** es una lista cerrada.
+
 Esta mentalidad **no se abusa** y **no se lleva al extremo**. Ese límite es general y rige cómo se aplica en todo el modo.
 
 ### 6.1.1 Procedimiento obligatorio antes de diseñar o tocar una interfaz
@@ -89,8 +95,16 @@ Antes de decidir cómo se configura, se abre o se administra algo, responder en 
 3. ¿Es una característica de juego nueva? → **No entra en F4.** F4 conserva solo Jobs/Shop/Properties/Character/Help/Admin. Se abre desde entidades/objetos del mundo con paneles de trabajo dedicados (`UI.RegisterWorkPanel`), más su comando de proximidad si aplica (§6).
 4. ¿El panel mezclaría jobs, weapons y entities? → **Prohibido** (§11).
 5. ¿La solución amontona controles, infla un menú existente, inventa arquitectura o trata un ejemplo como regla universal? → **Eso es llevar la mentalidad al extremo.** Se corrige.
+6. ¿Ya miré la pantalla en el cliente, si el juego está disponible? → Un reporte de interfaz se reproduce. No se contesta solo con código.
+7. ¿Qué va a pulsar el jugador primero, sin leer código ni tooltips? → Esa zona **tiene que responder**. Nombre, fila, color, icono, botón y vacío cuentan.
+8. ¿El control es de juego o se copió de admin, auditoría, config o de una página web? → Confirmaciones, listas y acciones de juego usan label, botón, fila y gesto de juego. Un recuadro de texto, un párrafo de ayuda o un layout de admin **no** cierran una pantalla de juego.
+9. ¿El cambio altera tamaño, escala, posición o capas de lo que ya estaba en pantalla? → **Prohibido** encoger celdas, reescalar el panel, tapar avisos o mover el layout porque apareció un contenedor, un ítem o un estado.
+10. ¿La sección que se va a mostrar se puede operar? → Si se ve, se selecciona y se usa. Una lista visible e inerte es un fallo.
+11. ¿Un clic o una tecla va a hacer una sola acción? → Un input, un trabajo. No se abre un menú y se agarra un ítem con el mismo clic.
+12. ¿Estoy cerrando solo el síntoma del último mensaje? → Recorrer el flujo completo que el jugador va a hacer, no solo el control que se acaba de nombrar.
+13. ¿La queja describe un fallo o el comportamiento deseado? → Si el usuario dice que algo “sí ocurre” en un sitio, puede estar señalando el bug. No se copia ese comportamiento al resto del panel.
 
-Si falta la forma ingame de configurar o usar algo, el hueco tiene que verse. Dejarlo solo en código o en un archivo de config no cierra el cambio.
+Si falta la forma ingame de configurar o usar algo, el hueco tiene que verse. Dejarlo solo en código o en un archivo de config no cierra el cambio. Si la forma ingame existe pero no se puede usar con el clic obvio, el cambio tampoco está cerrado.
 
 ### 6.1.2 Prohibido: dejar fuera del juego lo que el dueño tiene que poder manejar
 
@@ -137,7 +151,220 @@ Ejemplo de lo que **no** se debe hacer: al implementar cosas, un agente metió e
 | Contenido de un panel | Jobs, weapons y entities nunca se mezclan (§11) |
 | Addons de terceros | Se pueden seguir escribiendo en código |
 
-### 6.1.6 Checklist obligatoria antes de commit y antes de PR
+### 6.1.6 El panel no se reconstruye en cada acción
+
+Un panel de juego se arma al abrirse. Un clic, una selección, un hover, una búsqueda o un cambio menor **actualiza** lo que cambió. **Prohibido** destruir y volver a crear el panel entero, o el árbol VGUI completo, cada vez que el jugador hace una acción.
+
+Ningún juego reconstruye toda la interfaz al seleccionar un ítem, marcar una fila, escribir en el buscador o pulsar un botón. Eso produce parpadeo, pierde el scroll y se siente roto.
+
+**PROHIBIDO**
+
+- Llamar a `Clear()`, `Remove()` o a la función `build*` del panel entero como respuesta a un clic, una selección, un hover o una tecla en el buscador.
+- Recrear grillas, listas, inspectores o el frame porque cambió el ítem, el job o la fila seleccionada.
+- Tratar cada acción del jugador como si el menú se abriera de nuevo.
+- Reabrir F4 o un work panel reconstruyendo todo cuando el panel ya estaba armado y solo cambió un dato.
+
+**OBLIGATORIO**
+
+- Construir el panel al abrirlo o cuando llega un snapshot que cambia su estructura.
+- En un clic, una selección o una búsqueda, actualizar solo el estado visible: borde, inspector, botón, texto, cantidad o las filas que el filtro deja ver.
+- Si un dato cambió de verdad (se movió un ítem, se compró, se desequipó), actualizar esa pieza. El resto del panel se queda.
+- Conservar scroll, selección y foco cuando la acción no pide otra cosa.
+
+### 6.1.7 El jugador pulsa lo que ve
+
+Una fila, un ítem, un job, una propiedad, una categoría o una acción se usa pulsando lo que está dibujado. El handler en el panel padre **no basta** si un label, un swatch, un chip, un icono o un panel hijo se queda con el clic.
+
+**PROHIBIDO**
+
+- Dejar una fila seleccionable solo en un padding, un margen o un recuadro invisible.
+- Poner `OnMousePressed` o `DoClick` en el padre y dejar labels, colores, chips o iconos con mouse activo encima.
+- Dar por seleccionable una lista porque “la fila tiene el evento”, sin pulsar el nombre y el resto de la fila.
+- Tratar un hitbox oculto como reemplazo de un botón o de una fila.
+- Quitar un botón visible (`Join`, `Select`) y dejar la selección dependiendo de un píxel que el jugador no ve.
+- Obligar al jugador a descubrir qué píxel sí responde.
+
+**OBLIGATORIO**
+
+- Hacer clicable toda la superficie visible de la fila o del control: texto, color, icono, chips y fondo.
+- Si un hijo es decorativo, quitarle el mouse o reenviar el clic al padre.
+- Si un hijo es un botón de verdad (`Buy`, `Take job`, `Use`, `Lock`, `Sell`), ese hijo sí recibe su propio clic y no dispara la selección de la fila por accidente.
+- Probar el clic en el nombre, en el color o icono, en un chip y en el fondo de la misma fila.
+
+Ejemplo de fallo real: en F4 Jobs se quitó Join y se puso preview. El evento estaba en la fila. El nombre, el color y los chips se comían el clic. Solo un recuadro invisible seleccionaba. Eso **no** era un reemplazo válido del botón.
+
+### 6.1.8 Pantalla de juego, no de administración ni de página web
+
+Una pantalla de juego usa controles de juego. Un control de admin, auditoría, config o un bloque de texto de página web no se recicla porque ya existe. F4, inventario, tienda y work panels son menús de juego: se entienden mirándolos y se usan pulsándolos.
+
+**PROHIBIDO**
+
+- Usar `UI.ReadOnlyText`, `DTextEntry` multilinea o cualquier caja de texto para una confirmación, un aviso o una pregunta de sí/no.
+- Pedir una cantidad, un split, una compra o una selección escribiendo en un `DTextEntry` cuando la acción de juego tiene un gesto o un botón.
+- Titular un diálogo de juego solo `Confirm` cuando la acción tiene nombre: quitar mochila, vender, comprar.
+- Dejar un confirm como un recuadro vacío con una frase arriba y botones de formulario debajo.
+- Copiar el layout de Audit, Maintenance o un formulario de config a inventario, F4, tienda o un work panel.
+- Llenar el panel con encabezados explicativos, descripciones duplicadas, IDs internos, SteamIDs, coordenadas o párrafos que el jugador no pidió ver.
+- Dejar un panel cuya única función es un botón, o un encabezado que repite lo que el arma, el HUD o la fila ya dicen.
+- Hacer que el buscador rompa el layout, reconstruya el menú entero o deje la lista inutilizable.
+- Mostrar una sección de juego como lista muerta, sin selección, sin acción y sin forma de sacar lo que hay dentro.
+
+**OBLIGATORIO**
+
+- Confirmación de juego: título de la acción, mensaje en label, botones de la acción. Compacta. Sin caja de texto.
+- Split de un stack: la acción por defecto parte a la mitad. Una cantidad a medida, si hace falta, es un control hecho para eso, no el único camino y no un input de texto disfrazado de menú.
+- Combinar stacks: arrastrar uno encima del mismo tipo. El menú contextual no es el único camino.
+- Búsqueda: filtra la lista y deja el resto del panel quieto.
+- Si una sección muestra ítems u objetos del jugador, esos objetos se seleccionan y se operan. Una lista visible e inerte es un fallo, no un placeholder.
+- Reutilizar `UI.ConfirmAction` solo si ese diálogo ya es de juego. Si el widget sigue siendo de admin, se arregla el widget; no se envuelve otra vez.
+- Reutilizar `UI.ItemRow` solo si la fila entera responde al clic. Si los hijos se comen el mouse, se arregla la fila.
+
+Ejemplo de fallo real: al quitar una mochila con ítems, el aviso era una ventana `Confirm` con un `ReadOnlyText` enorme y vacío. El jugador veía el mismo contenedor que el panel de administración. Otro fallo real: Split abría un input de texto para escribir la cantidad.
+
+### 6.1.9 El layout de juego no se reescala solo
+
+El tamaño de una celda, de una ventana, de una grilla o de un modelo no cambia porque el jugador equipe algo, abra un contenedor, reciba un ítem o seleccione una fila. Lo nuevo se añade. Lo que ya estaba se queda igual. Si no cabe, hay scroll. La ventana no se encoge ni se estira para “hacer sitio”.
+
+**PROHIBIDO**
+
+- Encoger celdas para que quepan bolsa, bolsillo y mochila en el alto visible.
+- Cambiar el tamaño de la ventana de inventario al equipar o quitar una mochila u otro contenedor.
+- Estirar una grilla al ancho del panel para rellenar hueco.
+- Recalcular la escala de todo el inventario porque apareció Held, Confiscated o la mochila.
+- Calcular columnas o tamaño con el ancho por defecto del panel (`64` u otro tamaño de creación) antes del layout real.
+- Dejar el modelo del personaje lejos, recortado o inutilizable porque el panel cambió de tamaño.
+- Tapar toasts, avisos o el HUD con el panel. Un aviso que el panel cubre no existe.
+
+**OBLIGATORIO**
+
+- Celdas de inventario cuadradas y de tamaño fijo.
+- Ventana de inventario de tamaño fijo.
+- Contenedor nuevo: se añade debajo o al lado, con las mismas celdas. Si no cabe, scroll.
+- Cada grilla mide columnas × filas × celda. Dock no estira el backpack al ancho del panel.
+- Held u otra lista de recuperación: grilla usable, no una columna rota de iconos.
+- El modelo del personaje se ve de cerca, entero y usable.
+- Los avisos quedan por encima del panel abierto.
+
+Ejemplo de fallo real: al ponerse la mochila, `chooseCell` bajaba la celda de 48 a 44 y Bag y Pocket se veían más chicos. En un juego la celda no cambia porque aparezca otro contenedor. Otro fallo real: la grilla del backpack se estiraba al ancho del panel.
+
+### 6.1.10 Zonas de clic: cada zona tiene un trabajo
+
+Cada panel tiene zonas con significado distinto. Un clic vacío no hace lo mismo en el área de trabajo que en la ficha, el preview o la barra de acciones. El criterio se define por el panel de significado, no por “cualquier vacío de la ventana” y no por el primer padre que coincida.
+
+**PROHIBIDO**
+
+- Detectar “clic vacío” comparando el panel hovered con una lista incompleta de padres, y dejar fuera el vacío real que el jugador ve.
+- Tratar toda la ventana como zona de deselección.
+- Deseleccionar al pulsar una acción, un label de la ficha o el hueco encima de un botón. Un clic accidental no puede obligar a volver a buscar el ítem, el job o la fila.
+- Dejar la deselección solo dentro de la grilla o solo dentro de la ficha, y no en el vacío del área de trabajo.
+- Ampliar un arreglo de clic a “cualquier vacío de la ventana” porque el primer criterio era demasiado estrecho.
+- Hacer que el panel izquierdo de equipo, el preview o la ficha suelten la selección al pulsar su vacío.
+
+**OBLIGATORIO**
+
+- Inventario: clic en vacío del panel central, incluido el hueco fuera de Bag y Pocket, suelta la selección.
+- Inventario: clic en vacío de la ficha derecha **no** suelta la selección.
+- Inventario: clic en vacío de la columna izquierda de equipo **no** suelta la selección.
+- Inventario: clic en `Use`, `Drop`, `Take`, `Unequip` o equivalente ejecuta la acción y conserva el ítem mientras siga existiendo.
+- En F4 y en work panels, el vacío de la lista o del área de trabajo puede soltar la selección; el vacío del preview, de la ficha o de las acciones no.
+- Definir la zona por el panel de significado (trabajo, ficha, preview, acciones), no por el primer padre que coincida.
+
+### 6.1.11 Lo que se muestra se opera
+
+Si una sección está en pantalla, el jugador tiene que poder usarla. Mostrar ítems, jobs, propiedades o una cola de recuperación sin selección, sin acción y sin forma de sacarlos es un fallo, no un placeholder ni un “después”.
+
+**PROHIBIDO**
+
+- Dejar Held, Confiscated u otra recuperación como iconos muertos.
+- Añadir una sección visible y posponer la interacción “para más adelante”.
+- Recuperar un ítem solo por un camino oculto, sin selección, sin `Take` y sin arrastre a un hueco libre.
+- Negar con un error una acción que el jugador puede confirmar: quitarse una mochila con ítems dentro tira el contenido; se pregunta, no se rechaza.
+- Inventar un rechazo de uso que el jugador no pidió y que un juego no haría. Ejemplo: no dejar beber agua con la vida llena.
+- Poner en un mismo clic dos trabajos distintos. El clic principal del pocket guarda el ítem apuntado. Abrir el inventario es `R` o `/inventory`.
+
+**OBLIGATORIO**
+
+- Toda sección visible de ítems u objetos del jugador se selecciona y se opera.
+- Held: seleccionar, `Take` o arrastrar a un hueco o a un stack del mismo tipo.
+- Una acción destructiva o que tira ítems pide confirmación de juego (§6.1.8).
+- Un input, una acción. Si hace falta otra acción, tiene su tecla, su botón o su gesto.
+
+### 6.1.12 Cómo se lee un reporte de interfaz
+
+El usuario describe lo que pulsó y lo que no pasó. Eso es el bug. No es una especificación para copiar el comportamiento roto al resto de la pantalla. Un mensaje con insultos, teclas faltantes o varios fallos juntos sigue siendo un reporte: se traduce, se abre el juego y se recorre cada fallo.
+
+**PROHIBIDO**
+
+- Leer “en el panel de información sí se deselecciona” como si eso fuera lo deseado, cuando el mensaje lo está señalando como fallo.
+- Arreglar solo el control nombrado y no abrir la pantalla.
+- Contestar un reporte de UI solo con código, sin captura del cliente.
+- Dar por cerrado el reporte porque el endpoint, el botón o el preview ya existen.
+- Interpretar un ejemplo del usuario como lista cerrada y dejar el mismo fallo en la fila, el panel o el diálogo de al lado.
+- Pedir al usuario que explique el Lua, el hitbox o el nombre del panel. Él describe lo que vio y lo que pulsó.
+
+**OBLIGATORIO**
+
+- Sacar captura del cliente antes de tocar, si el juego está disponible.
+- Reproducir el clic o la acción que el usuario describió, en la misma zona que él pulsó.
+- Separar síntoma, zona y resultado esperado. Si el mensaje mezcla varios fallos, se recorren todos.
+- Si una frase puede ser queja o pedido, se toma como queja hasta reproducirla.
+- Si el mismo fallo puede estar en la fila, el panel o el diálogo de al lado, se revisa. El ejemplo no cierra el alcance.
+
+### 6.1.13 No se apila un parche sobre una pantalla rota
+
+Un arreglo local que deja el flujo del jugador igual de inusable **no** es avance. Es más código encima del mismo fallo. El trabajo siguiente, si la pantalla todavía no se puede usar, es terminar esa pantalla.
+
+**PROHIBIDO**
+
+- Añadir Take, claim, un preview o un botón y dejar la sección muerta, en columna rota o sin hitbox usable.
+- Declarar “Held ya es interactivo”, “Jobs ya tiene preview” o “el confirm ya pregunta” sin usar esa pantalla.
+- Parchear el último mensaje y no volver a pulsar el flujo anterior.
+- Dejar un apaño de layout (`chooseCell`, fallback de ancho, caja de texto, hitbox invisible) porque el primer intento ya compiló.
+- Seguir construyendo pantallas nuevas encima de un panel que todavía no se puede usar.
+- Arreglar un widget compartido y no abrir las pantallas que lo usan.
+- Dejar el apaño anterior en el código “por si acaso”.
+
+**OBLIGATORIO**
+
+- Cerrar el flujo que el jugador ve: ver, pulsar, seleccionar, deseleccionar, confirmar, cancelar, arrastrar, recuperar, equipar, buscar.
+- Si el arreglo cambia un widget compartido (`UI.ConfirmAction`, `UI.ItemRow`, `UI.Scroll`), revisar las pantallas que lo usan.
+- Si el primer arreglo deja otro agujero en la misma pantalla, se corrige antes de dar el cambio por terminado.
+- Código muerto del apaño anterior se saca. No se deja `chooseCell`, una caja de texto o un hitbox invisible.
+- Si el usuario reporta que la pantalla sigue rota, se mira la pantalla otra vez. No se añade otra capa de controles encima.
+
+### 6.1.14 Un cambio de interfaz se mira en el cliente
+
+Programar una interfaz de memoria, sin captura y sin clic, es la causa de la mayor parte de la interfaz rota. El diff no muestra un hitbox, una celda encogida, un confirm de admin ni un toast tapado.
+
+**PROHIBIDO**
+
+- Editar un panel sin haberlo abierto, si el cliente está disponible.
+- Declarar el arreglo por el código, por el test o por un `lua_eval` que selecciona un ítem o abre un frame.
+- Verificar Jobs clicando un hueco de la fila y no el nombre.
+- Verificar deselección clicando solo la grilla o solo la ficha.
+- Verificar la mochila con una sola captura, sin comparar Bag y Pocket antes y después.
+- Verificar un confirm sin abrir el diálogo y mirar si hay caja de texto.
+
+**OBLIGATORIO**
+
+- Seguir §9.1 cuando el cliente está disponible.
+- Si el cliente no está disponible, decir qué clic no se pudo probar. No se declara la interfaz verificada.
+
+### 6.1.15 Qué no cierra un cambio de interfaz
+
+Ninguno de estos hechos cierra un cambio de interfaz, aunque todos sean ciertos a la vez:
+
+- El archivo compiló.
+- `tools/test.ps1` pasó.
+- El endpoint, la acción de red o el comando existen.
+- El botón está en el Lua.
+- `lua_eval` cambió `selectedId`, abrió un frame o llamó un callback.
+- Hay una captura con el panel abierto, sin haber pulsado.
+- El último mensaje del usuario ya no nombra ese control.
+
+El cambio cierra cuando el jugador puede hacer el flujo en la pantalla: ver, pulsar lo que se ve, confirmar o cancelar, y obtener el resultado sin descubrir un píxel oculto ni pelear con un control de admin.
+
+### 6.1.16 Checklist obligatoria antes de commit y antes de PR
 
 Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si alguna respuesta es sí, se corrige antes de commit / PR:
 
@@ -149,6 +376,17 @@ Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si al
 6. ¿Un panel mezcla jobs, weapons y entities?
 7. ¿Se tomó el incidente de meter jobs en F4 como el límite, o como regla para todo lo demás?
 8. ¿Se inventó un menú, un flujo o una arquitectura que nadie pidió?
+9. ¿Un clic, una selección, una búsqueda o una acción menor reconstruye el panel entero?
+10. ¿Una fila, nombre, color, icono o chip visible no responde al clic?
+11. ¿Una confirmación, un split, un aviso o una acción de juego usa caja de texto, `ReadOnlyText` o layout de admin?
+12. ¿El panel se llenó de texto explicativo, IDs, encabezados duplicados o un buscador que rompe el layout?
+13. ¿Equipar, abrir o añadir un contenedor cambia el tamaño de celda, grilla o ventana de lo que ya estaba, o estira una grilla al ancho del panel?
+14. ¿Un clic vacío del área de trabajo no deselecciona, o un clic vacío de la ficha, el preview o las acciones sí deselecciona?
+15. ¿Una sección visible quedó muerta, sin selección ni acción?
+16. ¿Un clic o una tecla hace dos trabajos, o una acción de juego se negó con error en vez de confirmarse o permitirse?
+17. ¿Se dio por usable una sección porque el endpoint o el botón existen, sin pulsar lo que se ve?
+18. ¿Se apiló un parche y se dejó el mismo flujo del jugador sin recorrer?
+19. ¿Se declaró verificada una interfaz sin captura, sin clic real o solo con `tools/test.ps1` / `lua_eval`?
 
 Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
 
@@ -164,6 +402,8 @@ Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no es
 - Primero se usa lo que el proyecto ya tiene: F4 (Jobs/Shop/Properties/Character/Help/Admin), categorías, catálogo `items`, ofertas, inventario, Economy, Jobs y el resto de fachadas. **Prohibido** montar un sistema paralelo encima (otra tienda, otra compra, otro inventario, otro cobro, otro comando para colocar lo que ya está en la bolsa) cuando el flujo ya existe.
 - Nada de sobreingeniería. El cambio más simple que cumpla el pedido, usando las piezas actuales. No se inventa un framework dentro del framework.
 - En respuestas al jugador o en GitHub: ir al grano. **Prohibido** relleno como «tienes razón», repetir el pedido o alargar la disculpa. Decir solo qué cambió.
+- Un parche que deja la misma pantalla inusable no cuenta como cambio hecho. Ver §6.1.13 y §6.1.15.
+- Una interfaz de juego no se cierra porque el Lua exista. Ver §6.1.7 a §6.1.15.
 - Sin prefijos numéricos en nombres de archivo, sin listas de forwards, sin archivos `context`/`api`, sin variables/funciones globales sueltas, sin imports no usados, sin código muerto comentado.
 - Funciones chicas y de un solo propósito; retornos tempranos en errores; anidación mínima.
 - Checks innecesarios: ver §8.1. No se inventan `if` de existencia, fallbacks de schema ni `== true` de costumbre.
@@ -333,9 +573,37 @@ Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no es
 
 - Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
 - Antes de commit, antes de abrir el PR y antes de cada update del PR: pasar la checklist de §8.1.8 sobre el diff completo. Un test verde no autoriza checks prohibidos.
-- Antes de commit, antes de abrir el PR y antes de cada update del PR: si el cambio toca interfaces, paneles o configuración del servidor, pasar también la checklist de §6.1.6 sobre el diff completo.
+- Antes de commit, antes de abrir el PR y antes de cada update del PR: si el cambio toca interfaces, paneles o configuración del servidor, pasar también la checklist de §6.1.16 sobre el diff completo.
+- `tools/test.ps1` parsea Lua y corre checks aislados. **No** abre el inventario, **no** pulsa una fila, **no** equipa una mochila y **no** mira un confirm. Un test verde no verifica una interfaz.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
+
+### 9.1 Verificación viva de una interfaz
+
+Si el cambio toca un panel, menú, inventario, F4, admin o work panel, y el cliente del juego está disponible, esta secuencia es obligatoria. Saltársela deja el cambio **no terminado**. Ver también §6.1.14 y §6.1.15.
+
+1. Captura del estado actual **antes** de editar, si el fallo se puede ver.
+2. Reproducir el clic o la acción en la misma zona que usaría el jugador: nombre de la fila, color, icono, chip, botón, vacío del área de trabajo, vacío de la ficha, vacío del preview.
+3. Aplicar el cambio y recargar el módulo o el cliente. Un archivo guardado no es un cliente recargado.
+4. Repetir el mismo clic. Comparar captura y estado: selección, tamaño de celda, ventana, diálogo, grilla, scroll, toast.
+5. Recorrer el flujo completo, no solo el control del último mensaje. Ejemplo de inventario: seleccionar ítem, pulsar vacío del centro, volver a seleccionar, pulsar vacío de la ficha, pulsar `Use`. Ejemplo de Jobs: pulsar el nombre, el color, un chip y el fondo de la misma fila; confirmar que el preview cambia.
+6. Si el cambio añade un contenedor o un estado (mochila, Held, confirm, búsqueda), medir o capturar **antes y después**. El tamaño de lo que ya estaba no puede cambiar. El buscador no puede romper el layout.
+7. Si el cambio toca un widget compartido, abrir cada pantalla que lo usa y repetir el clic.
+8. `lua_eval` que selecciona un ítem, abre un panel o llama un callback **no** sustituye el clic. Sirve para inspeccionar. No sirve para declarar que la fila o el vacío responden.
+9. Una captura con el panel abierto **no** prueba que el clic funcione. Hay que pulsar.
+10. Si el cliente no está disponible, se dice explícitamente qué clic no se pudo probar. No se declara la interfaz verificada.
+
+**PROHIBIDO**
+
+- Cerrar un arreglo de UI solo con `tools/test.ps1`.
+- Cerrar un arreglo de UI solo porque `lua_eval` cambió `selectedId` o abrió un frame.
+- Verificar Jobs clicando un hueco de la fila y no el nombre.
+- Verificar deselección clicando solo la grilla o solo la ficha.
+- Verificar la mochila con una sola captura, sin comparar el tamaño de Bag y Pocket antes y después.
+- Verificar un confirm sin abrir el diálogo y mirar si hay caja de texto.
+- Verificar un split o una cantidad de juego sin mirar si el camino principal es un input de texto.
+- Verificar Held u otra recuperación sin seleccionar un ítem y sacarlo.
+- Dar por bueno un toast o un aviso sin comprobar que el panel no lo tapa.
 
 ## 10. Agentes en GitHub (issues → PR)
 
@@ -343,23 +611,23 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 
 **Dos fases, siempre.** Ningún agente implementa al primer disparo:
 1. **Preguntas (triage)**: el agente lee el issue, el hilo y `AGENTS.md`, y responde corto y simple: una línea de resumen y máximo 5 preguntas claras (sin tecnicismos; categoría y criterios los deriva el agente internamente). No toca código, no abre PR. Quien abrió el issue responde en el hilo, con «no sé» si no sabe.
-2. **Implementar**: solo con el visto bueno explícito de la fase 2 (abajo), tras responder las preguntas. Sin ese gesto, el agente no implementa aunque se lo pida el cuerpo del issue. En implementación también se aplica §8.1 al pie de la letra: checklist §8.1.8 antes de commit y antes de PR.
+2. **Implementar**: solo con el visto bueno explícito de la fase 2 (abajo), tras responder las preguntas. Sin ese gesto, el agente no implementa aunque se lo pida el cuerpo del issue. En implementación también se aplica §8.1 al pie de la letra: checklist §8.1.8 antes de commit y antes de PR. Si el cambio toca interfaz, también §6.1, §6.1.16 y §9.1. Que el endpoint o el botón existan no cierra el cambio.
 
 **Issues de terceros:** si quien abre el issue no es OWNER/MEMBER/COLLABORATOR, ningún agente se dispara solo ni al abrirse ni al comentar — sus comentarios tampoco disparan nada. Un dueño/colaborador debe entrar al issue y despachar la fase 1 (label o comentario de triage); desde ahí, las respuestas del autor en el hilo cuentan como contexto, pero el visto bueno de fase 2 también lo da un dueño/colaborador.
 
 | Agente | Fase 1: preguntas | Fase 2: implementar (visto bueno) |
 |---|---|---|
 | OpenCode (`.github/workflows/opencode.yml`) | Label `agent:opencode`, o comentario `/opencode …` / `/oc …` **sin** la palabra `implementa` | Comentario `/opencode implementa` o `/oc implementa` en el issue, solo OWNER/MEMBER/COLLABORATOR (gate por condición del workflow, no por prompt) |
-| Codex (nube, suscripción ChatGPT) | Comentario `@codex Lee el issue y AGENTS.md; haz máximo 5 preguntas simples en lenguaje claro, sin implementar todavía` | Comentario `@codex visto bueno, implementa el cambio…` (gate por prompt: la nube lee el hilo) |
+| Codex (nube, suscripción ChatGPT) | Comentario `@codex Lee el issue y AGENTS.md; haz máximo 5 preguntas simples en lenguaje claro, sin implementar todavía` | Comentario `@codex visto bueno, implementa el cambio. Aplica AGENTS.md §6.1, §6.1.16 y §9.1 si toca interfaz: pulsa lo que el jugador ve; un endpoint o un botón en código no cierra el cambio.` (gate por prompt: la nube lee el hilo) |
 | Grok Build (nube, suscripción) | Automation con trigger *Issue label changed* = `agent:grok` y prompt de triage (abajo) | Automation separada con trigger *Issue label changed* = `ai-approved` y prompt de implementación (abajo) |
 
 - Por qué Codex/Grok sin workflow: `openai/codex-action` solo autentica con API key u OIDC, y meter la sesión de suscripción (`auth.json`) en Actions está **prohibido por la doc oficial de OpenAI en repos públicos** — este repo es público. La CLI de Grok en CI pide API key según su doc oficial. Con suscripción, ambos corren en su nube; en el repo solo quedan este contrato, la plantilla y los labels. Codex: conectar el repo en los ajustes de Codex de ChatGPT (app *ChatGPT Codex Connector*, solo este repo) y crear un Environment con setup `pip install lupa`. Grok: automations en Agents Window → Automations, repo este, herramienta de creación de PR activada solo en la de implementación.
 - Prompts de Grok — triage (`agent:grok`): «Lee el issue completo, el hilo y `AGENTS.md`. NO implementes ni abras PRs, y NO uses Web Search/Web Fetch. Responde corto (máximo 150 palabras): una línea «Entendí: …», máximo 5 preguntas simples sin tecnicismos (con opción por defecto entre paréntesis cuando aplique; si no saben, que respondan «no sé»), y una línea de cierre avisando que falta el visto bueno (`ai-approved`). Sin secciones extra ni plan detallado.»
-- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Aplica §8.1 al pie de la letra y pasa la checklist §8.1.8 sobre el diff antes de commit y antes de PR. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
+- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Aplica §8.1 al pie de la letra y pasa la checklist §8.1.8 sobre el diff antes de commit y antes de PR. Si el cambio toca interfaz, aplica §6.1, §6.1.16 y §9.1: mira la pantalla, pulsa lo que el jugador ve, no reconstruyas el panel en cada clic, no copies controles de admin, no reescales el layout, no dejes secciones muertas, no des por usable un endpoint o un botón que existe en código, y no cierres el cambio solo con tests o `lua_eval`. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
 - Labels: crearlos una vez con `powershell -ExecutionPolicy Bypass -File tools/sync-agent-labels.ps1` (requiere `gh` autenticado); GitHub no los crea desde el repo.
 - Único secret, en Settings → Secrets → Actions: `OPENCODE_API_KEY` (OpenCode Console, opencode.ai/console; modelo `opencode-go/muse-ember-1.1`, proveedor `opencode-go`; la key tipo Go no trae el modelo Zen `opencode/muse-ember-1.1` («Model unavailable»). Codex y Grok van por suscripción en su nube: ninguna otra key vive en este repo. Cambiar modelo y secret juntos si se cambia de proveedor.
 - Un PR creado con `GITHUB_TOKEN` no dispara otros workflows: `ci.yml` no corre solo sobre esos PRs; ejecutar los checks a mano o cambiar el publish a un PAT si se quiere CI automático en PRs de agente.
-- Todo PR de agente pasa por `.github/workflows/ci.yml` (mismos checks que `tools/test.ps1`) y por revisión humana antes de mergear; «runtime verificado» sigue exigiendo evidencia viva (§9).
+- Todo PR de agente pasa por `.github/workflows/ci.yml` (mismos checks que `tools/test.ps1`) y por revisión humana antes de mergear; «runtime verificado» sigue exigiendo evidencia viva (§9). Un PR de interfaz que no recorrió §6.1.16 y §9.1 **no está terminado**, aunque CI esté verde.
 - Si un agente se atasca, se comenta en el issue (aclaración o cancelación) y se re-despacha; no se le deja iterando en silencio.
 
 ## 11. Categorías de juego (estructura arraigada del modo)
