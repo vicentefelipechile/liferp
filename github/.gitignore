@@ -1,9 +1,0 @@
-.env
-*.pem
-state.db
-state.db-journal
-repos/
-worktrees/
-__pycache__/
-triage-answer.md
-blocked.md
