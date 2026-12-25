@@ -553,6 +553,10 @@ Ownership.Start(function()
         end
         if isBypass(ply) then return true end
         local trace = IsValid(ply) and ply:GetEyeTrace() or nil
+        if trace and IsValid(trace.Entity) and trace.Entity:IsPlayer() then
+            notify(ply, "You cannot spawn props on players.", "error")
+            return false
+        end
         local position = trace and trace.HitPos or (ply:GetPos() + ply:GetAimVector() * 64)
         local allowed, reason = constructionCheck(ply, position)
         if not allowed then
@@ -635,6 +639,12 @@ Ownership.Start(function()
             ent:SetPos(origin.pos)
             ent:SetVelocity(Vector(0, 0, 0))
             notify(ply, constructionMessage(reason), "warning")
+            return false
+        end
+        if Shared.overlapsPlayer(ent, ply) then
+            ent:SetPos(origin.pos)
+            ent:SetVelocity(Vector(0, 0, 0))
+            notify(ply, "You cannot drop that on a player.", "warning")
             return false
         end
     end

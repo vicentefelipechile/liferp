@@ -25,6 +25,13 @@ local ITEM_USE = Enums.ItemUse
 -- Helpers
 -- =========================================================================================================
 
+local function playUseSound(actor, def)
+    -- use_sound is an optional catalog field; an empty or missing value stays silent.
+    if type(def) == "table" and type(def.use_sound) == "string" and def.use_sound ~= "" then
+        actor:EmitSound(def.use_sound)
+    end
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -45,7 +52,9 @@ local function useItem(actor, itemId, requestId)
         end
         local def = Shared.definition(item.definitionId)
         if def and def.usable == ITEM_USE.PLACE then
-            return Core.Service("radio.station").PlaceFromInventory(actor, item, requestId)
+            local placed = Core.Service("radio.station").PlaceFromInventory(actor, item, requestId)
+            if placed.ok then playUseSound(actor, def) end
+            return placed
         end
         if not def or def.usable ~= ITEM_USE.HEAL then Shared.throw("not_usable", "That item cannot be used.") end
         if Shared.isRestrictedDefinition(item.definitionId) then
@@ -59,6 +68,7 @@ local function useItem(actor, itemId, requestId)
             })
         end)
         actor:SetHealth(math.min(actor:GetMaxHealth(), actor:Health() + heal))
+        playUseSound(actor, def)
         Shared.notifyCharacter(characterId)
         return U.Ok({ itemId = item.id, health = heal })
     end)

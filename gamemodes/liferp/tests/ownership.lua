@@ -165,6 +165,8 @@ local function fakePlayer(spec)
     function ply:Nick() return self._nick end
     function ply:GetNWString() return self._nick end
     function ply:Alive() return true end
+    function ply:GetPos() return { x = 0, y = 0, z = 0 } end
+    function ply:GetCollisionBounds() return { x = -16, y = -16, z = 0 }, { x = 16, y = 16, z = 72 } end
     return ply
 end
 
@@ -183,7 +185,8 @@ local function fakeEntity(spec)
     function ent:IsPlayer() return false end
     function ent:GetPos() return { x = 0, y = 0, z = 0 } end
     function ent:GetParent() return spec.parent end
-    function ent:GetPhysicsObject() return { _valid = false } end
+    function ent:GetPhysicsObject() return spec.phys or { _valid = false } end
+    function ent:WorldSpaceCollisionBounds() return { x = -8, y = -8, z = 0 }, { x = 8, y = 8, z = 16 } end
     function ent:GetCollisionGroup() return 0 end
     function ent:SetCollisionGroup() end
     function ent:GetCreator() return nil end
@@ -306,5 +309,31 @@ assert(Shared.shouldBlockPlayerDamage(stranger, {
     GetInflictor = function() return thrown end,
     GetAttacker = function() return owner end,
 }) == true, "thrown props cannot kill players")
+
+assert(Shared.canAct(owner, stranger, "move") == true, "players are not props and never crash the kind checks")
+assert(Shared.canAct(stranger, sent, "move") == true, "entities stay movable even without a share")
+assert(Shared.overlapsPlayer(sent, owner) == false, "no players nearby means no overlap")
+player._all = { stranger }
+assert(Shared.overlapsPlayer(sent, owner) == true, "entity bounds overlapping a player are detected")
+assert(Shared.overlapsPlayer(sent, stranger) == false, "the excepted player does not count as overlap")
+
+local function physRecorder()
+    local phys = { _valid = true, frozen = nil }
+    function phys:EnableMotion(enabled) self.frozen = enabled == false end
+    function phys:Sleep() end
+    return phys
+end
+player._all = {}
+local droppedProp = fakeEntity({ class = "prop_physics", phys = physRecorder() })
+Shared.handleDrop(owner, droppedProp)
+assert(droppedProp:GetPhysicsObject().frozen == true, "dropped props still freeze on drop")
+local droppedSent = fakeEntity({ class = "liferp_radio", phys = physRecorder() })
+Shared.handleDrop(owner, droppedSent)
+assert(droppedSent:GetPhysicsObject().frozen == nil, "dropped entities do not freeze")
+player._all = { stranger }
+local trappedProp = fakeEntity({ class = "prop_physics", phys = physRecorder() })
+Shared.handleDrop(owner, trappedProp)
+assert(trappedProp:GetPhysicsObject().frozen == nil, "props dropped on a player do not freeze around them")
+player._all = {}
 
 assert(Shared.GetOwner(prop).steamid == "1", "GetOwner returns the runtime record")

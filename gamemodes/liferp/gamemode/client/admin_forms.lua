@@ -63,6 +63,7 @@ Shared.ITEM_FIELDS = {
     { "adapter", "Weapon adapter", "choice", { { "", "None" }, { "swep", "Native / scripted weapon" } } },
     { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" }, { "place", "Place in the world" } } },
     { "use_health", "Health restored", "number" },
+    { "use_sound", "Sound played on use (path under sound/, empty for none)", "string" },
     { "sellable", "Allow selling", "bool" },
     { "purchasable", "Allow buying in the shop", "bool" },
     { "sell_price", "Sale value", "number" },
@@ -111,7 +112,7 @@ Shared.DETAIL_LABELS = {
     map_points = "Map points",
     container_cols = "Container columns", container_rows = "Container rows",
     weapon_class = "Weapon class", weapon_batch = "Weapon batch", max_stack = "Maximum stack",
-    sell_price = "Sale value", use_health = "Health restored", itemId = "Item",
+    sell_price = "Sale value", use_health = "Health restored", use_sound = "Use sound", itemId = "Item",
     sandbox_build = "Building", police_arrest = "Arrest", players_heal = "Healing",
 }
 Shared.ACTION_LABELS = {

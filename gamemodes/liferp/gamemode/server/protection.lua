@@ -238,11 +238,15 @@ local function canAct(ply, ent, action)
     if not IsValid(ply) or not IsValid(ent) then return false end
     -- Sandbox tools and traces often hit worldspawn; that is map geometry, not a world prop.
     if ent:IsWorld() then return true end
+    -- Players are not props: kindOf is nil for them and staff helpers must never see that nil.
+    if ent:IsPlayer() then return true end
     -- Dimensions stay a hard boundary even for staff and when protection is off.
     if not sameDimension(ply, ent) then return false end
     -- Sitting is owned by third-party addons; never deny use on chairs or vehicles.
     if action == ACTION_USE and isSitTarget(ent) then return true end
     if action == ACTION_USE and not useRestricted(ent) then return true end
+    -- Scripted entities are not props: they stay freely movable instead of owned like spawned props.
+    if action == ACTION_MOVE and kindOf(ent) == KIND_ENTITY then return true end
     if not configEnabled() then return true end
     local kind = kindOf(ent)
     if not kindEnabled(kind) then return true end
@@ -288,6 +292,24 @@ local function vehicleInvolved(ent)
     return false
 end
 
+-- True when the entity bounds already overlap a player hull, so a drop would trap them inside it.
+local function overlapsPlayer(ent, exceptPly)
+    if not IsValid(ent) or ent:IsPlayer() then return false end
+    local mins, maxs = ent:WorldSpaceCollisionBounds()
+    for _, ply in ipairs(player.GetAll()) do
+        if IsValid(ply) and ply ~= exceptPly and ply:Alive() then
+            local pMins, pMaxs = ply:GetCollisionBounds()
+            local pos = ply:GetPos()
+            if pos.x + pMins.x <= maxs.x and pos.x + pMaxs.x >= mins.x
+                and pos.y + pMins.y <= maxs.y and pos.y + pMaxs.y >= mins.y
+                and pos.z + pMins.z <= maxs.z and pos.z + pMaxs.z >= mins.z then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -309,6 +331,7 @@ Shared.staffOthers = staffOthers
 Shared.defaultShareFlags = defaultShareFlags
 Shared.parseShareFlags = parseShareFlags
 Shared.vehicleInvolved = vehicleInvolved
+Shared.overlapsPlayer = overlapsPlayer
 Shared.cfg = cfg
 Shared.GRACE_MAX_SECONDS = GRACE_MAX_SECONDS
 Shared.ACTION_MOVE = ACTION_MOVE

@@ -250,21 +250,21 @@ local defaults = {
             id = "bread", name = "Bread", category = "Food", description = "A simple meal.",
             model = "models/props_junk/garbage_takeoutcarton001a.mdl",
             width = 1, height = 1, stackable = true, max_stack = 5,
-            weapon_class = "", adapter = "", usable = "heal", use_health = 10,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 10, use_sound = "ambient/creatures/pigeon_peck1.wav",
             sell_price = 8, sellable = true, purchasable = true, enabled = true, sort = 10,
         },
         {
             id = "water", name = "Water Bottle", category = "Food", description = "Cold water.",
             model = "models/props_junk/garbage_plasticbottle001a.mdl",
             width = 1, height = 1, stackable = true, max_stack = 5,
-            weapon_class = "", adapter = "", usable = "heal", use_health = 5,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 5, use_sound = "ambient/water/water_splash2.wav",
             sell_price = 5, sellable = true, purchasable = true, enabled = true, sort = 20,
         },
         {
             id = "medkit", name = "Medkit", category = "Medical", description = "Restores health.",
             model = "models/items/healthkit.mdl",
             width = 2, height = 2, stackable = false, max_stack = 1,
-            weapon_class = "", adapter = "", usable = "heal", use_health = 40,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 40, use_sound = "items/battery_pickup.wav",
             sell_price = 60, sellable = true, purchasable = true, enabled = true, sort = 30,
         },
         {
@@ -321,7 +321,7 @@ local defaults = {
             model = "models/props_lab/citizenradio.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",
-            usable = "place", use_health = 0, sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
+            usable = "place", use_health = 0, use_sound = "ui/buttonclickrelease.wav", sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
         },
     },
     offers = {
@@ -442,6 +442,21 @@ local function migrateItemShopFlags(payload)
     for _, item in ipairs(payload.items or {}) do
         if type(item) == "table" and item.purchasable == nil then
             item.purchasable = item.sellable ~= false
+        end
+    end
+    return payload
+end
+
+-- Older catalogs omit use_sound; fill it from the default record with the same item id.
+local function migrateItemUseSounds(payload)
+    for _, item in ipairs(payload.items or {}) do
+        if type(item) == "table" and item.use_sound == nil then
+            for _, fallback in ipairs(defaults.items) do
+                if fallback.id == item.id and fallback.use_sound ~= nil then
+                    item.use_sound = fallback.use_sound
+                    break
+                end
+            end
         end
     end
     return payload
@@ -587,7 +602,7 @@ end
 
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateProtectionGrace(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))))))
+    return migrateProtectionGrace(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))))
 end
 
 function Schema.GetEntry(key)

@@ -121,6 +121,7 @@ local function purchase(actor, requestId)
         end)
 
         for _, groupKey in ipairs(keys) do Shared.invalidateProperty(map, groupKey) end
+        economy.SendState(actor)
         Shared.notifyList(actor)
         Core.Notify(actor, string.format("You bought %d door(s) for %s%d.", #keys,
             LifeRP.Config.Get("economy.currency") or "$", price), "success")
@@ -206,6 +207,7 @@ local function sell(actor, requestId, data)
             })
         end)
         for _, groupKey in ipairs(keys) do Shared.invalidateProperty(map, groupKey) end
+        economy.SendState(actor)
         if storageResults then
             for _, result in ipairs(storageResults) do
                 if result.returned then notifyInventory(result.characterId) end

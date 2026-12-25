@@ -22,7 +22,7 @@ MoneyGiver.Requires("Players", "Dimensions")
 local TOOL_CLASS = "liferp_money_giver"
 local MONEY_CLASS = "liferp_money"
 local CHEQUE_CLASS = "liferp_cheque"
-local MONEY_MODEL = "models/props/cs_assault/money.mdl"
+local MONEY_MODEL = "models/props/cs_assault/Money.mdl"
 local MONEY_FALLBACK_MODEL = "models/props_lab/box01a.mdl"
 local CHEQUE_MODEL = "models/props_c17/paper01.mdl"
 local CHEQUE_FALLBACK_MODEL = "models/props_lab/clipboard.mdl"

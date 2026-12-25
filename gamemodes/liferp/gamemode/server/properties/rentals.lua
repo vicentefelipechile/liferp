@@ -255,6 +255,7 @@ local function rent(actor, requestId)
             })
         end)
         for _, groupKey in ipairs(keys) do Shared.invalidateProperty(map, groupKey) end
+        economy.SendState(actor)
         audit(actor, "properties.rent", key, {
             map = map, keys = keys, price = price, duration = duration, expiresAt = expiresAt,
             characterId = character.id,

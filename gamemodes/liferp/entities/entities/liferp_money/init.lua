@@ -7,7 +7,7 @@ AddCSLuaFile("cl_init.lua")
 AddCSLuaFile("shared.lua")
 include("shared.lua")
 
-local MONEY_MODEL = "models/props/cs_assault/money.mdl"
+local MONEY_MODEL = "models/props/cs_assault/Money.mdl"
 local MONEY_FALLBACK_MODEL = "models/props_lab/box01a.mdl"
 
 function ENT:Initialize()

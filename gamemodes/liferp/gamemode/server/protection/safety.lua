@@ -119,17 +119,20 @@ local function handleDrop(ply, ent)
     rememberDrop(ent, ply)
     if not Shared.configEnabled() then return end
     if not Shared.cfg("freeze_on_drop") then return end
-    local kind = Shared.kindOf(ent)
-    if kind == "vehicle" or kind == "chair" then return end
+    -- Freeze-on-drop is a prop rule only; entities and inventory items keep their physics.
+    if Shared.kindOf(ent) ~= "prop" then return end
+    -- A prop dropped onto a player must not freeze around them and trap them inside it.
+    if Shared.overlapsPlayer(ent, ply) then return end
     freezeEntity(ent)
 end
 
 local function handlePickup(ply, ent)
     if not IsValid(ply) or not IsValid(ent) then return end
+    if ent:IsPlayer() then return end
     if Shared.configEnabled() and not Shared.canAct(ply, ent, Shared.ACTION_MOVE) then return end
     Shared.heldProps[ent] = { ply = ply, group = ent:GetCollisionGroup() }
     Shared.recentDrops[ent] = nil
-    if Shared.cfg("anti_propkill") then
+    if Shared.cfg("anti_propkill") and Shared.kindOf(ent) ~= "entity" then
         applyHeldCollision(ent, true)
     end
 end
@@ -170,7 +173,7 @@ Safety.Start(function()
         local prop, other
         if heldByPhysgun(a) then prop, other = a, b end
         if heldByPhysgun(b) then prop, other = b, a end
-        if not prop then return end
+        if not prop or Shared.kindOf(prop) ~= "prop" then return end
         if isPlayerVictim(other) then return false end
     end)
 

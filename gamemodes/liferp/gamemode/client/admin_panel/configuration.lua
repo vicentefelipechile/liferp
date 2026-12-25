@@ -87,7 +87,8 @@ local function buildSettings(sheet)
         if definition.type ~= "jobs" and definition.type ~= "items" and definition.type ~= "offers"
             and definition.type ~= "doors" and definition.type ~= "positions"
             and definition.type ~= "categories"
-            and definition.key ~= "inventory.pocketable_entities" then
+            and definition.key ~= "inventory.pocketable_entities"
+            and (definition.category ~= "Properties" or definition.key == "properties.enabled") then
             if not categories[definition.category] then
                 categories[definition.category] = {}
                 order[#order + 1] = definition.category

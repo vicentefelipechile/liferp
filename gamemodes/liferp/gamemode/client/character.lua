@@ -42,10 +42,9 @@ local Characters = {
 -- =========================================================================================================
 
 local function closeFrame()
-    if IsValid(Characters.frame) then
-        Characters.frame:Remove()
-        Characters.frame = nil
-    end
+    local frame = Characters.frame
+    if IsValid(frame) then frame:Remove() end
+    Characters.frame = nil
 end
 
 local function requestCharacters()
@@ -74,11 +73,20 @@ local function selectCharacter(characterId)
 end
 
 local function buildFrame()
-    if IsValid(Characters.frame) then Characters.frame:Remove() end
+    if IsValid(Characters.frame) then
+        Characters.rebuilding = true
+        Characters.frame:Remove()
+        Characters.rebuilding = false
+    end
     local frame = UI.Frame("Characters", FRAME_WIDTH, FRAME_HEIGHT)
     Characters.frame = frame
     frame.OnRemove = function(self)
         if Characters.frame == self then Characters.frame = nil end
+        -- Opened from the F4 menu: closing returns there. Opened by command: closing opens nothing.
+        if Characters.returnToMain and not Characters.rebuilding then
+            Characters.returnToMain = false
+            UI.OpenMain(UI.CurrentMainTab or "jobs")
+        end
     end
     frame.OnKeyCodePressed = function(self, key)
         if key == KEY_F2 then
@@ -207,7 +215,8 @@ function UI.OnCharacters(data)
     end
 end
 
-function UI.OpenCharacters()
+function UI.OpenCharacters(fromMain)
+    Characters.returnToMain = fromMain
     if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
     if IsValid(Characters.frame) then
         Characters.frame:MakePopup()

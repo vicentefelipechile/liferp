@@ -644,8 +644,8 @@ local function pocketStore(ply)
     if not IsValid(ply) or not ply:Alive() then return U.Err("invalid_actor", "Invalid player.") end
     local characterId, pocket = pocketRowFor(ply)
     if not pocket then return U.Err("not_pocket", "Equip your pocket first.") end
-    -- GetEyeTrace skips COLLISION_GROUP_DEBRIS entities (all world items), so
-    -- trace the aim vector explicitly instead.
+    -- Trace the aim vector explicitly so the aimed item is found even when it
+    -- overlaps other geometry or sits against the player.
     local range = LifeRP.Config.Get("inventory.pickup_range") or 120
     local eye = ply:EyePos()
     local trace = util.TraceLine({

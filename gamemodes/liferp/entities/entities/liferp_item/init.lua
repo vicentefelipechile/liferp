@@ -18,11 +18,11 @@ function ENT:Initialize()
     self:SetMoveType(MOVETYPE_VPHYSICS)
     self:SetSolid(SOLID_VPHYSICS)
     self:SetUseType(SIMPLE_USE)
-    self:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
 
     local physics = self:GetPhysicsObject()
     if IsValid(physics) then
-        physics:EnableMotion(false)
+        physics:EnableMotion(true)
+        physics:Wake()
     end
 end
 

@@ -64,7 +64,7 @@ function UI.OpenMain(initialTab)
             return
         elseif key == KEY_F2 then
             UI.Close(self)
-            UI.OpenCharacters()
+            UI.OpenCharacters(true)
             return
         end
     end
@@ -105,7 +105,7 @@ function UI.OpenMain(initialTab)
 
     sheet:AddAction("Character", function()
         UI.Close(UI.MainFrame)
-        UI.OpenCharacters()
+        UI.OpenCharacters(true)
     end)
 
     local help = Shared.createSheet(sheet, "Help", "icon16/help.png")
