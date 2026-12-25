@@ -3,6 +3,7 @@
     "base" "sandbox"
     "title" "LifeRP"
     "category" "roleplay"
+    "menusystem" "1"
     "author" "Mapping Latam"
     "version" "0.1.0"
     "description" "Modular roleplay for Mapping Latam."
