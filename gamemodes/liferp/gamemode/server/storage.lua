@@ -385,6 +385,40 @@ migrations[1] = function()
     execStatement("CREATE INDEX IF NOT EXISTS liferp_police_expires ON liferp_police(status, expires_at)")
 end
 
+migrations[2] = function()
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_weapon_tweaks (
+            weapon_class TEXT PRIMARY KEY,
+            damage_mult REAL NOT NULL DEFAULT 1,
+            fire_rate_mult REAL NOT NULL DEFAULT 1,
+            spread_mult REAL NOT NULL DEFAULT 1,
+            recoil_mult REAL NOT NULL DEFAULT 1,
+            clip_mult REAL NOT NULL DEFAULT 1,
+            reload_mult REAL NOT NULL DEFAULT 1,
+            automatic INTEGER NOT NULL DEFAULT -1,
+            base_json TEXT NOT NULL DEFAULT '{}',
+            updated_by TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL DEFAULT 0
+        )
+    ]])
+
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_weapon_usage_hourly (
+            bucket TEXT NOT NULL,
+            weapon_class TEXT NOT NULL,
+            equip_seconds REAL NOT NULL DEFAULT 0,
+            shots INTEGER NOT NULL DEFAULT 0,
+            hits INTEGER NOT NULL DEFAULT 0,
+            damage_players REAL NOT NULL DEFAULT 0,
+            damage_world REAL NOT NULL DEFAULT 0,
+            kills INTEGER NOT NULL DEFAULT 0,
+            deaths INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(bucket, weapon_class)
+        )
+    ]])
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_weapon_usage_class ON liferp_weapon_usage_hourly(weapon_class)")
+end
+
 local function ensureSchemaTable()
     rawQuery([[
         CREATE TABLE IF NOT EXISTS liferp_schema (

@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as directory:
             if name != "liferp_schema":
                 connection.execute(f"CREATE TABLE {name} (value TEXT)")
         connection.execute("CREATE TABLE liferp_schema (version INTEGER)")
-        connection.execute("INSERT INTO liferp_schema VALUES (1)")
+        connection.executemany("INSERT INTO liferp_schema VALUES (?)", [(1,), (2,)])
         connection.execute("INSERT INTO liferp_characters VALUES ('original')")
         connection.commit()
 
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert safety[0].read_bytes() == b"corrupt previous database"
 
     with closing(sqlite3.connect(database)) as connection:
-        connection.execute("INSERT INTO liferp_schema VALUES (2)")
+        connection.execute("INSERT INTO liferp_schema VALUES (3)")
         connection.commit()
     try:
         backup.verify(database)

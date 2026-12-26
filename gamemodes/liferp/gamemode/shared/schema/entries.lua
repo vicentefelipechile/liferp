@@ -512,6 +512,11 @@ entry("dimensions.max_dimensions", "Dimensions", "Maximum dimensions", "int", {
     description = "Maximum non-main dimensions that can exist. Zero means unlimited.",
 })
 
+entry("weapons.enabled", "Weapons", "Weapon balance module", "bool", {
+    default = true, public = true,
+    description = "Live weapon tuning and usage tracking. The fast toggle lives in the spawnmenu (LifeRP tab); this entry seeds the first boot and publishing it here also applies it.",
+})
+
 entry("chat.rate_window", "Chat", "Chat rate window", "int", {
     default = 10, min = 2, max = 120,
     description = "Rate limit window in seconds.",

@@ -368,6 +368,7 @@ local defaults = {
     },
     doors = { overrides = {} },
     positions = { maps = {} },
+    weapons = { enabled = true },
 }
 
 local function merge(defaultValue, value)

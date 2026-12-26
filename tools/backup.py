@@ -24,12 +24,12 @@ from uuid import uuid4
 # ==========================================================================================================
 
 # shortcut: schema version mirrors the current Storage migration; update it when a new migration is added.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 TABLES = {
     "liferp_accounts", "liferp_audit", "liferp_characters", "liferp_config_drafts",
     "liferp_config_revisions", "liferp_containers", "liferp_items", "liferp_ledger",
     "liferp_meta", "liferp_operations", "liferp_police", "liferp_properties",
-    "liferp_requests", "liferp_schema",
+    "liferp_requests", "liferp_schema", "liferp_weapon_tweaks", "liferp_weapon_usage_hourly",
 }
 
 # ==========================================================================================================

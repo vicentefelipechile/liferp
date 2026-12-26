@@ -178,7 +178,7 @@ def check_future_schema(directory):
     path = directory / "future.db"
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("CREATE TABLE liferp_schema (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)")
-        connection.executemany("INSERT INTO liferp_schema VALUES (?, 0)", [(1,), (2,)])
+        connection.executemany("INSERT INTO liferp_schema VALUES (?, 0)", [(1,), (2,), (3,)])
         connection.commit()
     with closing(sqlite3.connect(path)) as connection:
         before = (table_names(connection), schema_rows(connection))
@@ -271,7 +271,7 @@ def check_write_failure_and_rollback(directory):
     ok, error = lua.eval("_storage_start()")
     assert ok, error
     assert lua.eval("_storage_ready()") is True
-    assert lua.eval("_storage_health()")["schemaVersion"] == 1
+    assert lua.eval("_storage_health()")["schemaVersion"] == 2
     ok, error = lua.eval("_storage_query(\"INSERT INTO liferp_characters(id,steamid,name,job_id,created_at) VALUES('c1','s1','One','citizen',1)\")")
     assert ok, error
     bridge.fail_substring = "UPDATE liferp_characters"

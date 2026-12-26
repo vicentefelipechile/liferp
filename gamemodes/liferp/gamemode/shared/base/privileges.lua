@@ -79,6 +79,10 @@ LifeRP.Privileges = {
         MinAccess = "admin",
         Description = "Arrest, release or manage police records without a police job.",
     },
+    [Privilege.WEAPONS_MANAGE] = {
+        MinAccess = "admin",
+        Description = "Tune weapon stats live and view per-weapon usage.",
+    },
 }
 
 -- =========================================================================================================

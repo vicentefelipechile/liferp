@@ -114,4 +114,6 @@ schema_lua.execute("""
 """)
 schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "categories.lua").read_text(encoding="utf-8"))
 schema_lua.execute((GAMEMODE / "tests" / "categories.lua").read_text(encoding="utf-8"))
-print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, ownership, job template, radio host and category checks.")
+schema_lua.execute((GAMEMODE / "gamemode" / "shared" / "weapons.lua").read_text(encoding="utf-8"))
+schema_lua.execute((GAMEMODE / "tests" / "weapons.lua").read_text(encoding="utf-8"))
+print(f"Parsed {len(sources)} Lua files and passed the chat transport, grid/capacity, dimension, entity metadata, ownership, job template, radio host, category and weapon checks.")
