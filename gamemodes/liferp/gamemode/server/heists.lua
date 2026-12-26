@@ -737,13 +737,14 @@ Heists.Start(function()
 
     Heists.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) then return end
-        if not Core.ClaimUse(ply) then return false end
         if ent.LifeRPHeistVaultId then
+            if not Core.ClaimUse(ply) then return false end
             local result = startOrJoin(ply, ent.LifeRPHeistVaultId)
             if not result.ok then Core.Notify(ply, result.error.message, "error") end
             return false
         end
         if ent.LifeRPHeistWasherId then
+            if not Core.ClaimUse(ply) then return false end
             Core.OpenMenu(ply, "wash", { washerId = ent.LifeRPHeistWasherId, label = "Washer" })
             return false
         end
@@ -751,6 +752,7 @@ Heists.Start(function()
             local inventory = Core.Service("Inventory")
             local item = inventory.GetItem(ent.LifeRPInstanceId)
             if item and item.definitionId == BAG_ITEM and isPolice(ply) then
+                if not Core.ClaimUse(ply) then return false end
                 local bags = loadBags()
                 local info = bags[item.id]
                 local picked = inventory.PickupWorld(ply, item.id)

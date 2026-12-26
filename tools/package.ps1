@@ -1,6 +1,6 @@
 # ==========================================================================================================
 # LifeRP / tools/package.ps1
-# Build an allowlisted gamemode addon without local data, credentials or test files.
+# Build an allowlisted gamemode addon without local data or credentials.
 # ==========================================================================================================
 
 $ErrorActionPreference = "Stop"

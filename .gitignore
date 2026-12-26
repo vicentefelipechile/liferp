@@ -39,7 +39,7 @@ luac.out
 *.x86_64
 *.hex
 
-# Build and local test artifacts
+# Build artifacts
 build/
 __pycache__/
 *.pyc

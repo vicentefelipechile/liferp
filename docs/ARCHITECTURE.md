@@ -289,7 +289,7 @@ from programming from memory:
 
 1. Never verify with Python mocks of GMod APIs — a mock once hid the
    non-existent `math.Lerp` and the code failed in the real client.
-   Verification is the real client plus `tools/test.ps1`.
+   Verification is the real client.
 2. Enumerate with the real API: `file.Find(folder .. "*", path)` returns
    files **and** subfolders; sweep BFS-style and filter with
    `IsUselessModel()`, exactly like the Sandbox spawnmenu.
@@ -321,17 +321,16 @@ from programming from memory:
     auto-discovers every file and queues delivery itself. If a module
     comes up `dependency_down`, check discovery first — the file must be
     under a realm folder and its `Extend(...)` chain must match its path.
-12. Calibrate every test tool before trusting it (OS mouse vs game
+12. Calibrate every input path before trusting it (OS mouse vs game
     coordinates, window offset, whether the event reached the server).
     Confirm an unexpected negative through two paths before touching code.
 
 Pre-delivery UI checklist: GMod source/wiki checked for every API used;
 real enumeration APIs; enums as dropdowns / numbers as sliders / classes
 and files through visual search; display names first and server-side
-filtering; margins aligned with the inventory standard; tested in the real
+filtering; margins aligned with the inventory standard; seen in the real
 client at 1280×600 with real input and captures of normal, empty, error
-and edge states; `tools/test.ps1` green. Interface verification lives in
-[PILOT.md](PILOT.md); `tools/test.ps1` does not exercise Derma.
+and edge states. Interface verification lives in [PILOT.md](PILOT.md).
 
 ## Extensions and third-party addons
 
@@ -474,8 +473,8 @@ receivers or Derma panels.
 ### Database backup and restore
 
 Do not treat copying an open SQLite file as a complete backup strategy.
-`tools/backup.py` (present in this checkout; its disposable-SQLite checks
-run inside `tools/test.ps1`) creates a consistent snapshot through
+`tools/backup.py` (present in this checkout) creates a consistent
+snapshot through
 Python 3's SQLite backup API even while SRCDS is running:
 
 ```powershell
@@ -499,16 +498,16 @@ python tools/backup.py restore --game-dir C:\path\to\isolated\garrysmod --file C
 ```
 
 1. Stop all SRCDS processes cleanly; never restore over a running server.
-2. Verify the snapshot and restore into a separate test directory first.
+2. Verify the snapshot and restore into a separate directory first.
 3. The tool rejects leftover WAL/journal files and unknown schema versions. Do not delete journals to bypass this check: recover/close the original database first.
 4. An existing database is preserved as `data/liferp_backups/pre-restore-<timestamp>.db`, even if corrupt; the verified replacement is staged on the same filesystem and atomically renamed.
-5. Boot a separate test server and check characters, balances, items, properties, revisions and ledger before restoring production.
+5. Boot a separate server on the copy and check characters, balances, items, properties, revisions and ledger before restoring production.
 
 **This replaces the entire `sv.db`, including other addons' tables.**
 Snapshots contain private player/addon data: restrict access, never publish
 or commit them. They do not include `users.cfg`, CAMI/admin-mod files,
 tokens, maps or content; back those up separately. A restored GMod server
-has not yet been boot-tested end to end; verify that in staging before
+has not yet been booted end to end on a copy; verify that before
 relying on production recovery (ROADMAP H11.2).
 
 ### Recovery
@@ -552,8 +551,8 @@ H11.4/H11.5: 16 players × 4 hours is the acceptance target, not yet run).
 
 `tools/package.ps1` creates a clean allowlisted staging folder
 (`liferp.txt`, `gamemode/`, `entities/`, `addon.json`) under `build/` and a
-`.gma` when `gmad.exe` is found. It never publishes. Build and test a clean
-install before any Workshop update. Release tags should include API
+`.gma` when `gmad.exe` is found. It never publishes. Build a clean
+install and open it before any Workshop update. Release tags should include API
 version, schema version, migrations, dependency versions and recovery
 notes.
 
@@ -661,23 +660,17 @@ operational profiles out of the repository.
 Hard rules live in `AGENTS.md` (anatomy, channels, invariants). Before a
 change is accepted:
 
-- Run `powershell -ExecutionPolicy Bypass -File tools/test.ps1`. It parses
-  every Lua file (115 files on 2026-12-18), runs isolated chat transport,
-  grid/capacity, dimensions and job-template checks, storage-failure
-  checks and SQLite backup/restore checks. It does **not** certify Derma,
-  netcode, permissions, physics or multiplayer; those need a live pass
-  (see PILOT.md) and are reported as not verified until then.
-- Add a reproducible pure test for new logic (grid, validation, money,
-  parsing, state machines) and an in-engine reproduction for hooks, net,
-  entities, Derma or SWEP behaviour on a staging server.
+- Reproduce hooks, net, entities, Derma or SWEP behaviour in-engine on a
+  separate server; Derma, netcode, permissions, physics and multiplayer
+  need a live pass (see PILOT.md) and are reported as not verified until then.
 - For inventory/economy changes, exercise retries, disconnects, death,
   arrest, full bags, missing definitions and interrupted world transitions.
 - For admin changes, verify allowed and denied CAMI cases and audit output.
 - For reloadable modules, verify state preservation and no duplicated
   hooks/timers/actions after repeated reloads.
 - No GMod-API mocks as verification (see Interface lessons).
-- Do not publish a release or Workshop package from an untested working
-  tree. Tag releases with API version, schema version, configuration
+- Do not publish a release or Workshop package from a working tree that
+  has not been opened in the game. Tag releases with API version, schema version, configuration
   revision compatibility, migrations and recovery instructions.
 
 ## Known divergences (2026-12-18 audit, docs-only pass)

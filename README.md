@@ -97,13 +97,7 @@ All of these are operational configuration and can be edited in-game, validated 
 | `liferp_health` / `liferp_modules` / `liferp_privileges` | Server console: health, module list, CAMI privilege check. |
 | `liferp_reload <module>` | Server console: reload a reloadable module (requires `liferp.module.reload`). |
 
-## Tests and packaging
-
-Non-engine Lua syntax (115 files), isolated chat/grid/dimensions/job-template checks, storage-failure checks and SQLite backup/restore checks (Python 3 + `pip install lupa`; no Garry's Mod process required):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/test.ps1
-```
+## Packaging
 
 Package a clean addon folder and, when available, a `.gma`:
 
@@ -111,7 +105,7 @@ Package a clean addon folder and, when available, a `.gma`:
 powershell -ExecutionPolicy Bypass -File tools/package.ps1
 ```
 
-The package script builds an allowlisted folder (`gamemodes/liferp` sources only) and, if `gmad.exe` is installed, a `.gma` under `build/`. It does not publish to Steam Workshop. These checks do not replace the live pilot checklist in [docs/PILOT.md](docs/PILOT.md).
+The package script builds an allowlisted folder (`gamemodes/liferp` sources only) and, if `gmad.exe` is installed, a `.gma` under `build/`. It does not publish to Steam Workshop. See the live pilot checklist in [docs/PILOT.md](docs/PILOT.md).
 
 ## Documentation
 

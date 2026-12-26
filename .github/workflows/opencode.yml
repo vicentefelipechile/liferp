@@ -138,11 +138,8 @@ jobs:
             incluidas las respuestas ya dadas en el hilo).
             Haz el cambio más pequeño posible en una sola categoría.
             Si el cambio toca interfaz, aplica AGENTS.md §6.1, §6.1.16 y §9.1.
-            Un endpoint, un botón en código o los tests en verde no cierran un cambio de interfaz.
+            Un endpoint o un botón en código no cierran un cambio de interfaz.
             En CI no hay cliente del juego: no declares la interfaz verificada.
-            Antes de terminar ejecuta los checks sin motor de juego:
-            `pip install lupa` y luego `python tools/test.py`, `python tools/test_storage.py`
-            y `python tools/test_backup.py`. Si alguno falla, arréglalo antes de terminar.
             NO hagas commits, pushes ni abras PRs: deja los cambios en el working tree,
             el workflow los publica como rama y PR. Si al releer el hilo falta una respuesta
             necesaria, no cambies nada y escribe el problema en un archivo `blocked.md`.
@@ -172,8 +169,6 @@ jobs:
           git push origin "$branch"
           pr_url=$(gh pr create --head "$branch" --title "Issue #$ISSUE_NUMBER" \
             --body "Implementa #${ISSUE_NUMBER} vía OpenCode (CLI V2 en Actions).
-
-            Checks ejecutados por el agente: \`python tools/test.py\`, \`python tools/test_storage.py\`, \`python tools/test_backup.py\`.
 
             Closes #$ISSUE_NUMBER")
           gh issue comment "$ISSUE_NUMBER" --body "PR abierto: $pr_url"

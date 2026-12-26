@@ -70,7 +70,7 @@ function UI.OpenInventory()
         return
     end
     if IsValid(UI.MainFrame) then UI.MainFrame:Remove() end
-    if IsValid(Shared.Inv.frame) then
+    if IsValid(Shared.Inv.frame) and not Shared.Inv.frame:IsMarkedForDeletion() then
         Shared.Inv.frame:MakePopup()
         Shared.Inv.frame:SetKeyboardInputEnabled(false)
         Shared.requestRefresh()
@@ -153,7 +153,8 @@ function UI.OpenInventory()
 end
 
 function UI.ToggleInventory()
-    if IsValid(Shared.Inv.frame) then
+    -- A frame already marked for deletion is closing, so toggling again opens a new one.
+    if IsValid(Shared.Inv.frame) and not Shared.Inv.frame:IsMarkedForDeletion() then
         Shared.Inv.frame:Remove()
         return
     end

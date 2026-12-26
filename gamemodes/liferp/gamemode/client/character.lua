@@ -42,15 +42,16 @@ local Characters = {
 -- =========================================================================================================
 
 local function closeFrame()
+    -- Panel:Remove() only marks the panel for deletion on the next frame,
+    -- so OnRemove (not this helper) clears the reference when it actually runs.
     local frame = Characters.frame
     if IsValid(frame) then frame:Remove() end
-    Characters.frame = nil
 end
 
 local function requestCharacters()
     local owner = Characters.frame
     Core.Request("players.characters", {}, function(result)
-        if not IsValid(owner) or Characters.frame ~= owner then return end
+        if not IsValid(owner) or Characters.frame ~= owner or owner:IsMarkedForDeletion() then return end
         if result.ok and type(result.data) == "table" then
             result.data.open = true
             UI.OnCharacters(result.data)
@@ -73,17 +74,16 @@ local function selectCharacter(characterId)
 end
 
 local function buildFrame()
-    if IsValid(Characters.frame) then
-        Characters.rebuilding = true
-        Characters.frame:Remove()
-        Characters.rebuilding = false
-    end
+    if IsValid(Characters.frame) then Characters.frame:Remove() end
     local frame = UI.Frame("Characters", FRAME_WIDTH, FRAME_HEIGHT)
     Characters.frame = frame
     frame.OnRemove = function(self)
-        if Characters.frame == self then Characters.frame = nil end
+        -- A rebuilt frame is no longer the current one when this runs a frame
+        -- later; only the current frame's removal is a real close.
+        if Characters.frame ~= self then return end
+        Characters.frame = nil
         -- Opened from the F4 menu: closing returns there. Opened by command: closing opens nothing.
-        if Characters.returnToMain and not Characters.rebuilding then
+        if Characters.returnToMain then
             Characters.returnToMain = false
             UI.OpenMain(UI.CurrentMainTab or "jobs")
         end
@@ -218,7 +218,7 @@ end
 function UI.OpenCharacters(fromMain)
     Characters.returnToMain = fromMain
     if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
-    if IsValid(Characters.frame) then
+    if IsValid(Characters.frame) and not Characters.frame:IsMarkedForDeletion() then
         Characters.frame:MakePopup()
         Characters.frame:Center()
         return

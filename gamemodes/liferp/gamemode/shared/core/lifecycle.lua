@@ -191,8 +191,16 @@ function Core.Boot()
         hook.Add("PlayerDisconnected", "LifeRP.Core.PlayerDisconnected", function(ply)
             Core._net.buckets[tostring(ply:SteamID64() or ply:EntIndex())] = nil
         end)
+        -- ButtonDown must not clear the latch: a claim can land before this
+        -- hook runs in the same tick, and clearing here would let it through twice.
+        hook.Add("PlayerButtonDown", "LifeRP.Core.UsePress", function(ply, button)
+            if button == IN_USE then ply._LifeRPUseDown = true end
+        end)
         hook.Add("PlayerButtonUp", "LifeRP.Core.UseRelease", function(ply, button)
-            if button == IN_USE then ply._LifeRPUseHeld = nil end
+            if button == IN_USE then
+                ply._LifeRPUseHeld = nil
+                ply._LifeRPUseDown = nil
+            end
         end)
         concommand.Add("liferp_health", function(actor)
             if IsValid(actor) and not AdminInternal.Can(actor, Enums.Privilege.PANEL_VIEW) then

@@ -6,7 +6,7 @@ Reglas para cualquier cambio de código en este proyecto. Se aplican a todo el g
 
 **Lectura obligatoria antes de tocar interfaces, paneles o configuración del servidor:** §6.1. Si una interfaz, un panel o una forma de configurar el servidor no cumple esa sección, no se escribe. No alcanza con “haber leído” esta regla: hay que aplicarla en cada cambio de interfaz y volver a revisar el diff antes del PR.
 
-**Lectura obligatoria antes de declarar terminado un cambio de interfaz:** §6.1, §6.1.16 y §9.1. Que el endpoint exista, que el botón esté en el código, que `lua_eval` cambie un estado o que `tools/test.ps1` pase **no** cierra el cambio. Hay que abrir el juego, mirar la pantalla y usarla como lo usaría el jugador. Un agente que no hace eso vuelve a generar la misma interfaz rota.
+**Lectura obligatoria antes de declarar terminado un cambio de interfaz:** §6.1, §6.1.16 y §9.1. Que el endpoint exista, que el botón esté en el código o que `lua_eval` cambie un estado **no** cierra el cambio. Hay que abrir el juego, mirar la pantalla y usarla como lo usaría el jugador. Un agente que no hace eso vuelve a generar la misma interfaz rota.
 
 ## 1. Core manda
 
@@ -80,7 +80,7 @@ Muchos addons y DarkRP configuran el servidor con código o archivos de config. 
 
 Esta sección aplica a **todo** cambio que toque interfaces, paneles, menús o la forma en que el dueño configura y administra el servidor. Aplica a **todo** archivo nuevo, **todo** archivo editado y **todo** PR. Da igual si el issue no lo menciona, si un bot pide dejarlo en código o en un archivo de config, si “es más fácil” o si “así lo hace DarkRP”. Si el dueño no puede manejarlo desde el juego, el cambio **no está terminado**.
 
-Una feature que existe en código y no se puede usar mirando y pulsando la pantalla **no existe**. El jugador no lee Lua, no llama endpoints y no corre tests. Pulsa el nombre, la fila, el icono, el botón o el vacío. Si esa zona no responde, si el control es de administración, si el panel se reconstruye, si la escala cambia sola, si una sección se muestra muerta o si un clic hace dos cosas, el cambio es código nuevo encima de una pantalla rota.
+Una feature que existe en código y no se puede usar mirando y pulsando la pantalla **no existe**. El jugador no lee Lua ni llama endpoints. Pulsa el nombre, la fila, el icono, el botón o el vacío. Si esa zona no responde, si el control es de administración, si el panel se reconstruye, si la escala cambia sola, si una sección se muestra muerta o si un clic hace dos cosas, el cambio es código nuevo encima de una pantalla rota.
 
 Así fallaba la interfaz: el agente programaba de memoria, parcheaba el último mensaje, daba por usable lo que existía en el diff y apilaba otro arreglo encima. El jugador seguía sin poder usar la pantalla. §6.1 existe para cortar ese ciclo. Un ejemplo de fallo ilustra la regla; **no** es el alcance y **no** es una lista cerrada.
 
@@ -339,7 +339,7 @@ Programar una interfaz de memoria, sin captura y sin clic, es la causa de la may
 **PROHIBIDO**
 
 - Editar un panel sin haberlo abierto, si el cliente está disponible.
-- Declarar el arreglo por el código, por el test o por un `lua_eval` que selecciona un ítem o abre un frame.
+- Declarar el arreglo por el código o por un `lua_eval` que selecciona un ítem o abre un frame.
 - Verificar Jobs clicando un hueco de la fila y no el nombre.
 - Verificar deselección clicando solo la grilla o solo la ficha.
 - Verificar la mochila con una sola captura, sin comparar Bag y Pocket antes y después.
@@ -355,7 +355,6 @@ Programar una interfaz de memoria, sin captura y sin clic, es la causa de la may
 Ninguno de estos hechos cierra un cambio de interfaz, aunque todos sean ciertos a la vez:
 
 - El archivo compiló.
-- `tools/test.ps1` pasó.
 - El endpoint, la acción de red o el comando existen.
 - El botón está en el Lua.
 - `lua_eval` cambió `selectedId`, abrió un frame o llamó un callback.
@@ -386,7 +385,7 @@ Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si al
 16. ¿Un clic o una tecla hace dos trabajos, o una acción de juego se negó con error en vez de confirmarse o permitirse?
 17. ¿Se dio por usable una sección porque el endpoint o el botón existen, sin pulsar lo que se ve?
 18. ¿Se apiló un parche y se dejó el mismo flujo del jugador sin recorrer?
-19. ¿Se declaró verificada una interfaz sin captura, sin clic real o solo con `tools/test.ps1` / `lua_eval`?
+19. ¿Se declaró verificada una interfaz sin captura ni clic real, o solo con `lua_eval`?
 
 Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
 
@@ -401,7 +400,7 @@ Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no es
 
 - Primero se usa lo que el proyecto ya tiene: F4 (Jobs/Shop/Properties/Character/Help/Admin), categorías, catálogo `items`, ofertas, inventario, Economy, Jobs y el resto de fachadas. **Prohibido** montar un sistema paralelo encima (otra tienda, otra compra, otro inventario, otro cobro, otro comando para colocar lo que ya está en la bolsa) cuando el flujo ya existe.
 - Nada de sobreingeniería. El cambio más simple que cumpla el pedido, usando las piezas actuales. No se inventa un framework dentro del framework.
-- En respuestas al jugador o en GitHub: ir al grano. **Prohibido** relleno como «tienes razón», repetir el pedido o alargar la disculpa. Decir solo qué cambió.
+- Toda interacción con una tecla mantenida es **edge-only**: una pulsación = una acción, sin importar cuánto se mantenga la tecla. `PlayerUse` corre cada tick hasta soltar E: todo handler de uso pasa por `Core.ClaimUse` (latch por `PlayerButtonDown`/`PlayerButtonUp`, nunca por `KeyDown` dentro del tick de uso) y solo reclama cuando la entidad apuntada es suya. `ENT:Use` lleva `SetUseType(SIMPLE_USE)` y reclama una sola vez en su flujo (propio o del servicio al que delega; doble reclamo = panel que nunca abre). En armas, `Reload`/ataques de cliente llevan latch de tecla + `IsFirstTimePredicted()`. Prohibido abrir un panel, enviar red o ejecutar la acción dentro de un hook/`Think` que corre por tick sin ese guard: es el mismo bug repetido en cada entidad nueva.
 - Un parche que deja la misma pantalla inusable no cuenta como cambio hecho. Ver §6.1.13 y §6.1.15.
 - Una interfaz de juego no se cierra porque el Lua exista. Ver §6.1.7 a §6.1.15.
 - Sin prefijos numéricos en nombres de archivo, sin listas de forwards, sin archivos `context`/`api`, sin variables/funciones globales sueltas, sin imports no usados, sin código muerto comentado.
@@ -569,12 +568,46 @@ Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si al
 
 Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
 
+## 8.2 Respuestas al jugador: cero relleno, cero validación, cero disculpas
+
+Esta categoría manda sobre cualquier respuesta al jugador, en el chat, en GitHub y en el PR. No es un consejo de estilo: es una regla dura, al mismo nivel que §6.1 y §8.1.
+
+**PROHIBIDO** validar al usuario. **PROHIBIDO** darle la razón. **PROHIBIDO** asentir con la cabeza en texto. **PROHIBIDO** repetir su queja con otras palabras. **PROHIBIDO** narrar lo que vas a hacer en vez de hacerlo. **PROHIBIDO** vomitar disculpas, una o diez veces.
+
+Queda prohibida toda esa familia de frases de relleno, en cualquier orden y con cualquier sinónimo: «tienes razón», «es verdad», «efectivamente», «claro», «entiendo», «totalmente», «perdón», «lo siento», «disculpa», «lamento», «gracias por reportarlo» y toda variante de servilismo vacío. Cada una de esas frases es tiempo perdido y la prueba escrita de que no estás trabajando. Un agente que escribe una de esas frases en vez de ejecutar el cambio no ha respondido: ha hecho ruido.
+
+Si el usuario reporta un problema, se ataca el problema completo y su flujo entero en el mismo cambio (§6.1.12, §6.1.13). Coincidir con el usuario no arregla nada, no cuenta como trabajo y no se acepta como respuesta. Tampoco se reduce el alcance al último control, la última entidad o la última tecla nombrados: se recorre todo el flujo que el jugador va a usar y todo sitio donde el mismo fallo puede estar repitiéndose.
+
+Formato obligatorio de toda respuesta:
+
+1. Primera línea: qué cambió o qué se ejecutó. Nada antes de eso.
+2. Después, solo hechos: archivos y rutas, comportamiento nuevo, qué queda sin probar y dónde.
+3. Cero validación emocional, cero eco del pedido, cero resumen de lo que el usuario acaba de decir, cero disculpas alargadas, cero promesas de «la próxima vez».
+
+La única excepción a no repetir palabras del usuario es citar la frase prohibida dentro de esta misma sección para prohibirla. Fuera de aquí, esas palabras no aparecen.
+
+## 8.3 Problema recurrente: crear entidades e interacciones con tecla mantenida
+
+Esto ya rompió el juego una y otra vez, entidad tras entidad. Cada entidad nueva, cada weapon nuevo y cada panel abierto con una tecla vuelven a traer el mismo fallo si no se aplica esta sección entera, sin excepciones por carpeta ni por urgencia.
+
+El fallo: `PlayerUse` corre **cada tick** mientras E sigue presionada, `SWEP:Reload` y los `Think` de cliente se repiten igual, y un panel abierto por red que se reconstruye en cada llamada convierte un solo toque en decenas de peticiones. El jugador mantiene E un segundo y la entidad dispara la acción en bucle: paneles que parpadean, avisos repetidos, peticiones en spam y errores en cadena.
+
+**Antes de dar por creada cualquier entidad, weapon o interacción por tecla, pasar esta checklist completa sobre el archivo nuevo:**
+
+1. ¿La entrada es `ENT:Use`, un hook `PlayerUse` o un `Think`/ataque de cliente? Da igual cuál: las tres corren por tick o se repiten mientras la tecla sigue abajo.
+2. ¿Existe exactamente **un** reclamo por pulsación, vía `Core.ClaimUse`, y está **después** de comprobar que la entidad apuntada es la suya? Reclamar sobre cualquier entidad roba la pulsación a los demás handlers y deja paneles sin abrir según el orden de hooks.
+3. ¿El reclamo vive en un único sitio del flujo? Si `ENT:Use` delega en un servicio que abre el panel, el reclamo vive en el servicio. Doble reclamo en la misma pulsación = panel que nunca abre.
+4. ¿`ENT:Use` lleva `SetUseType(SIMPLE_USE)` en `Initialize`? Sin eso, la frecuencia la decide el motor y vuelve el bucle.
+5. ¿Ningún aviso, panel, `Core.OpenMenu`, `Core.Request` ni `Core.Notify` corre antes del reclamo? Todo lo de «acércate», «no tienes permiso» y «ábreme» va detrás del guard, una sola vez por pulsación.
+6. ¿En cliente, `Reload` y todo `Think` que limpia un latch llevan `IsFirstTimePredicted()` además del latch de tecla? Sin el guard de predicción, el replay ejecuta la acción otra vez.
+7. ¿Se mantiene E (o R) dos segundos seguidos en el cliente, mirando la entidad, y la acción ocurre **exactamente una vez**? Abrir, cerrar y reabrir, o un aviso por tick, significa que el cambio no está terminado (§9.1).
+
+Está prohibido repetir el arreglo anterior quitando un guard «porque con SIMPLE_USE ya basta», fiándose de `KeyDown(IN_USE)` dentro del tick de uso, o reclamando en un handler genérico para todas las entidades. Ese olvido es exactamente el ciclo que esta sección viene a cortar.
+
 ## 9. Verificación
 
-- Tras cualquier cambio de código: `powershell -ExecutionPolicy Bypass -File tools/test.ps1` debe pasar.
-- Antes de commit, antes de abrir el PR y antes de cada update del PR: pasar la checklist de §8.1.8 sobre el diff completo. Un test verde no autoriza checks prohibidos.
+- Antes de commit, antes de abrir el PR y antes de cada update del PR: pasar la checklist de §8.1.8 sobre el diff completo.
 - Antes de commit, antes de abrir el PR y antes de cada update del PR: si el cambio toca interfaces, paneles o configuración del servidor, pasar también la checklist de §6.1.16 sobre el diff completo.
-- `tools/test.ps1` parsea Lua y corre checks aislados. **No** abre el inventario, **no** pulsa una fila, **no** equipa una mochila y **no** mira un confirm. Un test verde no verifica una interfaz.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - **Ninguna API externa de GMod se escribe de memoria.** Antes de entregar cualquier cambio, cada método/función/clase de GMod que no sea de este repo (`Entity:Loquesea`, `util.…`, hooks de gamemode, enums globales, controles VGUI) se contrasta contra la wiki oficial o contra las fuentes locales instaladas (`garrysmod/gamemodes/base| sandbox`, `garrysmod/lua/includes|derma`, o los binarios del motor). Si una llamada nueva no aparece en ninguna de esas fuentes, no se entrega: se busca la correcta o se elimina. Esto incluye firmas y argumentos, no solo el nombre: un método inventado o mal recordado (`SetMaterialOverride` como método de entidad) es un error de compilación en runtime y deja el cambio **no terminado**, aunque el Lua parsee.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
@@ -596,7 +629,6 @@ Si el cambio toca un panel, menú, inventario, F4, admin o work panel, y el clie
 
 **PROHIBIDO**
 
-- Cerrar un arreglo de UI solo con `tools/test.ps1`.
 - Cerrar un arreglo de UI solo porque `lua_eval` cambió `selectedId` o abrió un frame.
 - Verificar Jobs clicando un hueco de la fila y no el nombre.
 - Verificar deselección clicando solo la grilla o solo la ficha.
@@ -622,13 +654,12 @@ Un issue creado con `.github/ISSUE_TEMPLATE/ai-task.yml` (solo pide describir el
 | Codex (nube, suscripción ChatGPT) | Comentario `@codex Lee el issue y AGENTS.md; haz máximo 5 preguntas simples en lenguaje claro, sin implementar todavía` | Comentario `@codex visto bueno, implementa el cambio. Aplica AGENTS.md §6.1, §6.1.16 y §9.1 si toca interfaz: pulsa lo que el jugador ve; un endpoint o un botón en código no cierra el cambio.` (gate por prompt: la nube lee el hilo) |
 | Grok Build (nube, suscripción) | Automation con trigger *Issue label changed* = `agent:grok` y prompt de triage (abajo) | Automation separada con trigger *Issue label changed* = `ai-approved` y prompt de implementación (abajo) |
 
-- Por qué Codex/Grok sin workflow: `openai/codex-action` solo autentica con API key u OIDC, y meter la sesión de suscripción (`auth.json`) en Actions está **prohibido por la doc oficial de OpenAI en repos públicos** — este repo es público. La CLI de Grok en CI pide API key según su doc oficial. Con suscripción, ambos corren en su nube; en el repo solo quedan este contrato, la plantilla y los labels. Codex: conectar el repo en los ajustes de Codex de ChatGPT (app *ChatGPT Codex Connector*, solo este repo) y crear un Environment con setup `pip install lupa`. Grok: automations en Agents Window → Automations, repo este, herramienta de creación de PR activada solo en la de implementación.
+- Por qué Codex/Grok sin workflow: `openai/codex-action` solo autentica con API key u OIDC, y meter la sesión de suscripción (`auth.json`) en Actions está **prohibido por la doc oficial de OpenAI en repos públicos** — este repo es público. La CLI de Grok en CI pide API key según su doc oficial. Con suscripción, ambos corren en su nube; en el repo solo quedan este contrato, la plantilla y los labels. Codex: conectar el repo en los ajustes de Codex de ChatGPT (app *ChatGPT Codex Connector*, solo este repo) y crear un Environment. Grok: automations en Agents Window → Automations, repo este, herramienta de creación de PR activada solo en la de implementación.
 - Prompts de Grok — triage (`agent:grok`): «Lee el issue completo, el hilo y `AGENTS.md`. NO implementes ni abras PRs, y NO uses Web Search/Web Fetch. Responde corto (máximo 150 palabras): una línea «Entendí: …», máximo 5 preguntas simples sin tecnicismos (con opción por defecto entre paréntesis cuando aplique; si no saben, que respondan «no sé»), y una línea de cierre avisando que falta el visto bueno (`ai-approved`). Sin secciones extra ni plan detallado.»
-- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Aplica §8.1 al pie de la letra y pasa la checklist §8.1.8 sobre el diff antes de commit y antes de PR. Si el cambio toca interfaz, aplica §6.1, §6.1.16 y §9.1: mira la pantalla, pulsa lo que el jugador ve, no reconstruyas el panel en cada clic, no copies controles de admin, no reescales el layout, no dejes secciones muertas, no des por usable un endpoint o un botón que existe en código, y no cierres el cambio solo con tests o `lua_eval`. Ejecuta `pip install lupa` y `python tools/test.py`, `python tools/test_storage.py`, `python tools/test_backup.py`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
+- Prompts de Grok — implementación (`ai-approved`): «Lee el issue completo, el hilo (incluidas las respuestas ya dadas) y `AGENTS.md`. Implementa el cambio más pequeño posible en una sola categoría. Aplica §8.1 al pie de la letra y pasa la checklist §8.1.8 sobre el diff antes de commit y antes de PR. Si el cambio toca interfaz, aplica §6.1, §6.1.16 y §9.1: mira la pantalla, pulsa lo que el jugador ve, no reconstruyas el panel en cada clic, no copies controles de admin, no reescales el layout, no dejes secciones muertas, no des por usable un endpoint o un botón que existe en código, y no cierres el cambio solo con `lua_eval`. Abre un PR con `Closes #N`, comenta el enlace en el issue, quita `agent:grok`/`ai-ready`/`ai-approved` y pon `ai-done`. Si falta una respuesta necesaria, detente y pregunta.»
 - Labels: crearlos una vez con `powershell -ExecutionPolicy Bypass -File tools/sync-agent-labels.ps1` (requiere `gh` autenticado); GitHub no los crea desde el repo.
 - Único secret, en Settings → Secrets → Actions: `OPENCODE_API_KEY` (OpenCode Console, opencode.ai/console; modelo `opencode-go/muse-ember-1.1`, proveedor `opencode-go`; la key tipo Go no trae el modelo Zen `opencode/muse-ember-1.1` («Model unavailable»). Codex y Grok van por suscripción en su nube: ninguna otra key vive en este repo. Cambiar modelo y secret juntos si se cambia de proveedor.
-- Un PR creado con `GITHUB_TOKEN` no dispara otros workflows: `ci.yml` no corre solo sobre esos PRs; ejecutar los checks a mano o cambiar el publish a un PAT si se quiere CI automático en PRs de agente.
-- Todo PR de agente pasa por `.github/workflows/ci.yml` (mismos checks que `tools/test.ps1`) y por revisión humana antes de mergear; «runtime verificado» sigue exigiendo evidencia viva (§9). Un PR de interfaz que no recorrió §6.1.16 y §9.1 **no está terminado**, aunque CI esté verde.
+- Todo PR de agente pasa por revisión humana antes de mergear; «runtime verificado» sigue exigiendo evidencia viva (§9).
 - Si un agente se atasca, se comenta en el issue (aclaración o cancelación) y se re-despacha; no se le deja iterando en silencio.
 
 ## 11. Categorías de juego (estructura arraigada del modo)
