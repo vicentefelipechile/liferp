@@ -311,7 +311,7 @@ end
 
 local function drawKillCard()
     if not killCard then return end
-    local remaining = killCard.until - CurTime()
+    local remaining = killCard.endsAt - CurTime()
     if remaining <= 0 then
         killCard = nil
         return
@@ -366,7 +366,7 @@ CosmeticsModule.Start(function()
         killCard = {
             material = payload.material,
             victimName = type(payload.victimName) == "string" and payload.victimName or "Unknown",
-            until = CurTime() + KILLCARD_LIFETIME,
+            endsAt = CurTime() + KILLCARD_LIFETIME,
         }
     end)
 
