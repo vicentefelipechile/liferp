@@ -576,6 +576,7 @@ Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no es
 - Antes de commit, antes de abrir el PR y antes de cada update del PR: si el cambio toca interfaces, paneles o configuración del servidor, pasar también la checklist de §6.1.16 sobre el diff completo.
 - `tools/test.ps1` parsea Lua y corre checks aislados. **No** abre el inventario, **no** pulsa una fila, **no** equipa una mochila y **no** mira un confirm. Un test verde no verifica una interfaz.
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
+- **Ninguna API externa de GMod se escribe de memoria.** Antes de entregar cualquier cambio, cada método/función/clase de GMod que no sea de este repo (`Entity:Loquesea`, `util.…`, hooks de gamemode, enums globales, controles VGUI) se contrasta contra la wiki oficial o contra las fuentes locales instaladas (`garrysmod/gamemodes/base| sandbox`, `garrysmod/lua/includes|derma`, o los binarios del motor). Si una llamada nueva no aparece en ninguna de esas fuentes, no se entrega: se busca la correcta o se elimina. Esto incluye firmas y argumentos, no solo el nombre: un método inventado o mal recordado (`SetMaterialOverride` como método de entidad) es un error de compilación en runtime y deja el cambio **no terminado**, aunque el Lua parsee.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
 
 ### 9.1 Verificación viva de una interfaz
