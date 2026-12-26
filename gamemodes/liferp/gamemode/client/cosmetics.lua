@@ -213,7 +213,7 @@ local function applyWorldSkin(ply, weapon)
     local skinsOn = LifeRP.Config.Get("credits.skins_enabled") == true
     local desiredKey = (entry and entry.id or "") .. ":" .. (skinsOn and "1" or "0") .. ":" .. tostring(catalogRevision)
     if weapon._lifeRPSkinId ~= desiredKey then
-        weapon:SetMaterialOverride(entry and skinsOn and materialFor(entry.material) or nil)
+        weapon:SetMaterial(entry and skinsOn and entry.material or "")
         weapon._lifeRPSkinId = desiredKey
     end
 end
@@ -304,7 +304,7 @@ local function syncViewModelSkin()
     local skinsOn = LifeRP.Config.Get("credits.skins_enabled") == true
     local desiredKey = (entry and entry.id or "") .. ":" .. (skinsOn and "1" or "0") .. ":" .. tostring(catalogRevision)
     if viewModel._lifeRPSkinId ~= desiredKey then
-        viewModel:SetMaterialOverride(entry and skinsOn and materialFor(entry.material) or nil)
+        viewModel:SetMaterial(entry and skinsOn and entry.material or "")
         viewModel._lifeRPSkinId = desiredKey
     end
 end

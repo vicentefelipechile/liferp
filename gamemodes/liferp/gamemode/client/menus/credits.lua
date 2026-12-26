@@ -537,7 +537,7 @@ updatePreview = function()
         previewModel.framed = false
         frameModel(previewModel)
         if IsValid(previewModel.Entity) then
-            previewModel.Entity:SetMaterialOverride(entry.kind == "weapon_skin" and Material(entry.material) or nil)
+            previewModel.Entity:SetMaterial(entry.kind == "weapon_skin" and entry.material or "")
         end
 
         previewTitleEntry = nil
