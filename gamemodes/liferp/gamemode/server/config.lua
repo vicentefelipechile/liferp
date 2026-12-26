@@ -64,6 +64,22 @@ local function hasWeapon(class)
     return U.HasWeaponClass(class)
 end
 
+local function hasModel(model)
+    if type(model) ~= "string" or model == "" then return true end
+    local ok, valid = pcall(util.IsValidModel, model)
+    return ok and valid == true
+end
+
+local function hasMaterial(path)
+    if type(path) ~= "string" or path == "" then return true end
+    return file.Exists("materials/" .. path, "GAME") or file.Exists("materials/" .. path .. ".vmt", "GAME")
+end
+
+local function hasSound(path)
+    if type(path) ~= "string" or path == "" then return true end
+    return file.Exists("sound/" .. path, "GAME")
+end
+
 local function appendDomainErrors(errors, moduleId, result)
     if type(result) ~= "table" or result.ok ~= false then return end
     local errorInfo = result.error or {}
@@ -114,6 +130,9 @@ end
 local function validatePayload(payload, checkResources)
     local schemaResult = Schema.Validate(payload, {
         hasWeapon = checkResources and hasWeapon or nil,
+        hasModel = checkResources and hasModel or nil,
+        hasMaterial = checkResources and hasMaterial or nil,
+        hasSound = checkResources and hasSound or nil,
     })
     if not schemaResult.ok then
         throw("invalid_config", "Configuration validation failed.", schemaResult.errors)

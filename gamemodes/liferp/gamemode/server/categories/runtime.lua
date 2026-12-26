@@ -121,6 +121,19 @@ local function listedItemIds()
     return listed
 end
 
+local function creditJobIds()
+    local jobIds = {}
+    for _, entry in ipairs(LifeRP.Config.Get("credit_shop.entries")) do
+        if entry.kind == "job" then jobIds[entry.job_id] = true end
+    end
+    return jobIds
+end
+
+local function ownedCreditJobIds(ply)
+    local credits = Core.Service("credits")
+    return credits.OwnedJobIds(tostring(ply:SteamID64()))
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -193,11 +206,12 @@ local function jobsCatalog(ply)
     local jobs = jobIndex()
     local groups = {}
     local listed = {}
+    local creditJobs = creditJobIds()
     for _, category in ipairs(Shared.VisibleCategories(Shared.KIND_JOB, context)) do
         local rows = {}
         for _, jobId in ipairs(category.members) do
             local job = jobs[jobId]
-            if job and job.enabled ~= false then
+            if job and job.enabled ~= false and not creditJobs[jobId] then
                 listed[jobId] = true
                 rows[#rows + 1] = U.Copy(job)
             end
@@ -208,7 +222,7 @@ local function jobsCatalog(ply)
     end
     local other = {}
     for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
-        if job.enabled ~= false and not Shared.IsListed(Shared.KIND_JOB, job.id) then
+        if job.enabled ~= false and not creditJobs[job.id] and not Shared.IsListed(Shared.KIND_JOB, job.id) then
             other[#other + 1] = U.Copy(job)
             listed[job.id] = true
         end
@@ -216,10 +230,29 @@ local function jobsCatalog(ply)
     if #other > 0 then
         groups[#groups + 1] = { id = Shared.OTHER_CATEGORY_ID, name = "Other", color = { 160, 160, 160 }, jobs = other }
     end
+
+    local owned = ownedCreditJobIds(ply)
+    local specials = {}
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
+        if creditJobs[job.id] and owned[job.id] and job.enabled ~= false then
+            specials[#specials + 1] = U.Copy(job)
+        end
+    end
+    if #specials > 0 then
+        groups[#groups + 1] = {
+            id = "credit_specials",
+            name = "Specials",
+            color = specials[1].color or { 180, 120, 255 },
+            jobs = specials,
+        }
+    end
     return U.Ok({ groups = groups })
 end
 
 local function canTakeJob(ply, jobId)
+    if creditJobIds()[jobId] then
+        return ownedCreditJobIds(ply)[jobId] == true
+    end
     return Shared.IsVisible(Shared.KIND_JOB, jobId, playerContext(ply))
 end
 

@@ -104,6 +104,7 @@ local function heal(actor, targetPly)
 
     session.healReadyAt = Shared.now() + HEAL_COOLDOWN
     targetPly:SetHealth(math.min(targetPly:GetMaxHealth(), targetPly:Health() + HEAL_AMOUNT))
+    Core.Service("credits").EarnActivity(actor, "heal")
     Core.Notify(actor, "You healed " .. targetPly:Nick() .. ".", "success")
     Core.Notify(targetPly, actor:Nick() .. " healed you.", "success")
     return U.Ok(true)

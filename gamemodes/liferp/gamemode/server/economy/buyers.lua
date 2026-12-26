@@ -359,6 +359,7 @@ local function sellToBuyer(actor, request)
             quantity, tostring(receipt.itemName), tostring(receipt.buyerName), Shared.currency(), amount), "success")
         local contracts = Core.Service("economy.contracts")
         contracts.Progress(characterId, "sell", receipt.definitionId, quantity, "sale")
+        Core.Service("credits").EarnActivity(actor, "sell")
         return U.Ok(receipt)
     end)
 end

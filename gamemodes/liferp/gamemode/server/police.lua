@@ -274,6 +274,7 @@ local function arrest(actor, targetPly, reason, requestId)
         Core.Notify(targetPly, "You were arrested: " .. safeReason, "warning")
         local auditOk, auditErr = pcall(LifeRP.Admin.Audit, actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
         if not auditOk then Core.Diagnostics.Report("Police", "audit_failed", tostring(auditErr)) end
+        Core.Service("credits").EarnActivity(actor, "arrest")
         return U.Ok({ recordId = recordId, expiresAt = expiresAt, confiscated = confiscated })
     end)
 end

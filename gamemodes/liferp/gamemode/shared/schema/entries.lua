@@ -539,6 +539,100 @@ entry("chat.enabled_channels", "Chat", "Enabled channels", "stringlist", {
     description = "Channels available to players: ic, ooc, me and ano.",
 })
 
+entry("credits.enabled", "Credits", "Credits enabled", "bool", {
+    default = true, public = true,
+    description = "Enable the account-bound credit currency and the F6 credit shop.",
+})
+entry("credits.max_balance", "Credits", "Maximum credit balance", "int", {
+    default = 10000000, min = 1000, max = 1000000000, public = true,
+    description = "Upper credit balance limit. Earnings above it are clamped.",
+})
+entry("credits.starting_balance", "Credits", "Starting credits", "int", {
+    default = 0, min = 0, max = 1000000000,
+    description = "Credits granted when a credit account is first created.",
+})
+entry("credits.time_interval", "Credits", "Time reward interval (seconds)", "int", {
+    default = 60, min = 10, max = 86400, public = true,
+    description = "Seconds of presence on the server between time rewards.",
+})
+entry("credits.time_amount", "Credits", "Time reward amount", "int", {
+    default = 2, min = 0, max = 1000000, public = true,
+    description = "Credits granted per time interval while connected.",
+})
+entry("credits.daily_amount", "Credits", "Daily reward amount", "int", {
+    default = 50, min = 0, max = 1000000, public = true,
+    description = "Base credits granted once per day.",
+})
+entry("credits.daily_streak_bonus", "Credits", "Daily streak bonus", "int", {
+    default = 10, min = 0, max = 1000000, public = true,
+    description = "Extra credits per consecutive day beyond the first.",
+})
+entry("credits.daily_streak_max_days", "Credits", "Daily streak cap (days)", "int", {
+    default = 7, min = 1, max = 365, public = true,
+    description = "Day count where the streak bonus stops growing.",
+})
+entry("credits.activity_cooldown", "Credits", "Activity cooldown (seconds)", "int", {
+    default = 20, min = 0, max = 3600,
+    description = "Minimum seconds between two paid rewards from the same activity.",
+})
+entry("credits.activity_salary", "Credits", "Salary cycle reward", "int", {
+    default = 5, min = 0, max = 1000000, public = true,
+    description = "Credits granted on each salary cycle while working a job.",
+})
+entry("credits.activity_heal", "Credits", "Heal reward", "int", {
+    default = 5, min = 0, max = 1000000, public = true,
+    description = "Credits granted when a medical job heals a player.",
+})
+entry("credits.activity_arrest", "Credits", "Arrest reward", "int", {
+    default = 10, min = 0, max = 1000000, public = true,
+    description = "Credits granted when police arrests a player.",
+})
+entry("credits.activity_collect", "Credits", "Collect reward", "int", {
+    default = 3, min = 0, max = 1000000, public = true,
+    description = "Credits granted when a resource is collected.",
+})
+entry("credits.activity_sell", "Credits", "Sell reward", "int", {
+    default = 5, min = 0, max = 1000000, public = true,
+    description = "Credits granted when goods are sold to a buyer.",
+})
+entry("credits.activity_craft", "Credits", "Craft reward", "int", {
+    default = 5, min = 0, max = 1000000, public = true,
+    description = "Credits granted when a crafted product is claimed.",
+})
+entry("credits.kill_amount", "Credits", "Kill reward", "int", {
+    default = 10, min = 0, max = 1000000, public = true,
+    description = "Credits granted to the killer of another character.",
+})
+entry("credits.kill_cooldown", "Credits", "Kill reward cooldown (seconds)", "int", {
+    default = 30, min = 0, max = 3600,
+    description = "Minimum seconds between two paid kill rewards for one player.",
+})
+entry("credits.case_duplicate_refund_percent", "Credits", "Case duplicate refund (%)", "int", {
+    default = 50, min = 0, max = 100, public = true,
+    description = "Percent of a permanent drop's price refunded as credits when the player already owns it.",
+})
+entry("credits.nametag_enabled", "Credits", "Job nametag enabled", "bool", {
+    default = true, public = true,
+    description = "Show the job-colored nametag above players wearing a store playermodel or title.",
+})
+entry("credits.accessories_enabled", "Credits", "Accessories enabled", "bool", {
+    default = true, public = true,
+    description = "Render equipped hats, facemasks, neck, back items and pets for every player.",
+})
+entry("credits.trails_enabled", "Credits", "Trails enabled", "bool", {
+    default = true, public = true,
+    description = "Attach equipped trails to players.",
+})
+entry("credits.skins_enabled", "Credits", "Weapon skins enabled", "bool", {
+    default = true, public = true,
+    description = "Apply equipped weapon skins on clients.",
+})
+
+entry("credit_shop.entries", "Credits", "Credit shop entries", "credit_shop", {
+    public = true, apply = "immediate (owned items are preserved)",
+    description = "Unified credit shop catalog: playermodels, accessories, titles, trails, sounds, kill cards, finishers, weapon skins, reclaimable weapons, special jobs, bundles and cases.",
+})
+
 entry("jobs", "Jobs", "Job definitions", "jobs", {
     public = true, apply = "immediate (occupied removals rejected)",
     description = "List of job records. IDs are stable and must be unique.",

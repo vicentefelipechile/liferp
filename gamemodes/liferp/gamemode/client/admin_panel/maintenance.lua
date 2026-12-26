@@ -473,6 +473,7 @@ local function buildPanel()
         if Shared.Admin.mode == Enums.AdminMode.ADVANCED then Shared.buildCatalog(sheet) end
         Shared.buildPocketTab(sheet)
         Shared.buildPropertiesTab(sheet)
+        Shared.buildCreditShop(sheet)
     end
     if Shared.can(Priv.INVENTORY_INSPECT) or Shared.can(Priv.INVENTORY_REPAIR) or Shared.can(Priv.ECONOMY_ADJUST)
         or Shared.can(Priv.POLICE_MANAGE) or Shared.can(Priv.PROPERTIES_MANAGE) then

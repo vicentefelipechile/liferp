@@ -245,6 +245,7 @@ local function craftClaim(actor, requestId)
             characterId = characterId, items = receipt.items,
         })
         Crafting.PushCraftState(characterId)
+        Core.Service("credits").EarnActivity(actor, "craft")
         Core.Notify(actor, "Crafted items claimed: " .. tostring(receipt.recipeName) .. ".", "success")
         return U.Ok(receipt)
     end)

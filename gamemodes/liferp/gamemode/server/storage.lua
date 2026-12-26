@@ -419,6 +419,52 @@ migrations[2] = function()
     execStatement("CREATE INDEX IF NOT EXISTS liferp_weapon_usage_class ON liferp_weapon_usage_hourly(weapon_class)")
 end
 
+migrations[3] = function()
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_credit_accounts (
+            steamid TEXT PRIMARY KEY,
+            balance INTEGER NOT NULL DEFAULT 0 CHECK(balance >= 0),
+            last_daily TEXT NOT NULL DEFAULT '',
+            streak INTEGER NOT NULL DEFAULT 0 CHECK(streak >= 0),
+            revision INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL
+        )
+    ]])
+
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_credit_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts INTEGER NOT NULL,
+            actor TEXT,
+            from_id TEXT,
+            to_id TEXT,
+            amount INTEGER NOT NULL CHECK(amount >= 0),
+            reason TEXT NOT NULL,
+            request_id TEXT UNIQUE
+        )
+    ]])
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_credit_ledger_ts ON liferp_credit_ledger(ts)")
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_credit_ledger_to ON liferp_credit_ledger(to_id)")
+
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_credit_owned (
+            steamid TEXT NOT NULL,
+            entry_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            group_key TEXT NOT NULL DEFAULT '',
+            quantity INTEGER NOT NULL CHECK(quantity > 0),
+            equipped INTEGER NOT NULL DEFAULT 0 CHECK(equipped IN (0, 1)),
+            appearance TEXT NOT NULL DEFAULT '{}',
+            revision INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY(steamid, entry_id)
+        )
+    ]])
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_credit_owned_steam ON liferp_credit_owned(steamid)")
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_credit_owned_group ON liferp_credit_owned(steamid, group_key)")
+end
+
 local function ensureSchemaTable()
     rawQuery([[
         CREATE TABLE IF NOT EXISTS liferp_schema (

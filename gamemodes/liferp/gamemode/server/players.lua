@@ -261,6 +261,9 @@ local function applyCharacter(ply)
     ply:SetHealth(100)
     ply:SetArmor(0)
 
+    local credits = Core.Service("credits")
+    credits.ApplyAppearance(ply)
+
     ply:StripWeapons()
     giveLoadout(ply)
 
@@ -272,6 +275,8 @@ local function applyCharacter(ply)
 
     Players.TimerSimple(0.2, function()
         if IsValid(ply) and getSession(ply) == session and session.characterId then
+            local liveCredits = Core.Service("credits")
+            liveCredits.ApplyAppearance(ply)
             giveLoadout(ply)
         end
     end)
@@ -322,6 +327,8 @@ local function refreshJob(ply, jobId)
     session.jobId = jobId
     ply:SetNWString("LifeRP.Job", jobId or "citizen")
     sendState(ply)
+    local credits = Core.Service("credits")
+    credits.ApplyAppearance(ply)
     return true
 end
 

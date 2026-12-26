@@ -34,6 +34,7 @@ Shared.JOB_FIELDS = {
     { "id", "Stable identifier", "id" },
     { "name", "Name", "string" },
     { "description", "Description", "text" },
+    { "model", "World model (optional, applied in game)", "string" },
     { "salary", "Salary", "number" },
     { "max", "Maximum players (0 = unlimited)", "number" },
     { "sort", "Display order", "number" },

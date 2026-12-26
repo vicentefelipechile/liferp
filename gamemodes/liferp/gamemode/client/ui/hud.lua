@@ -173,6 +173,7 @@ local function drawHUD()
     local jobLine = state.character.jobName or (state.job and state.job.name) or "Citizen"
     local salary = state.job and tonumber(state.job.salary) or 0
     if salary > 0 then jobLine = jobLine .. "  + " .. UI.Money(salary) end
+    if state.credits then jobLine = jobLine .. "  CR " .. tostring(math.floor(state.credits.balance or 0)) end
     if state.idle or state.character.idle then jobLine = jobLine .. "  AFK" end
     local speaking = CurTime() < Shared.hudAnim.voiceUntil
     local voiceTextW = speaking and textSize("LifeRP.HUDTiny", "VOICE") or 0

@@ -55,6 +55,7 @@ local function runSalaryCycle()
                         if not ok then
                             Core.Diagnostics.Report("Jobs", "salary_failed", tostring(result))
                         elseif type(result) == "table" and result.ok and not result.data.duplicate then
+                            Core.Service("credits").EarnActivity(ply, "salary")
                             Core.Notify(ply, string.format("Salary received: %s%d.", LifeRP.Config.Get("economy.currency") or "$", salary), "success")
                         end
                     end

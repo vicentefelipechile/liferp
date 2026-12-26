@@ -295,6 +295,7 @@ local function collectFinish(ply, requestId)
         Core.Notify(ply, "Collected " .. tostring(resultData.itemName) .. ".", "success")
         local contracts = Core.Service("economy.contracts")
         contracts.Progress(character.id, "collect", resultData.itemId, 1, "collection")
+        Core.Service("credits").EarnActivity(ply, "collect")
         return U.Ok(resultData)
     end)
 end

@@ -56,6 +56,7 @@ end
 UI.State = UI.State or {
     character = nil,
     balance = nil,
+    credits = nil,
     currency = "$",
     job = nil,
     police = nil,
@@ -312,6 +313,10 @@ Ui.Start(function(ctx)
             if type(data) ~= "table" then return end
             UI.State.lastReceipt = data
             UI.RefreshWorkPanel("sell")
+        end)
+
+        Ui.OnPush("credits.state", function(data)
+            UI.State.credits = type(data) == "table" and data or nil
         end)
 
         Ui.OnPush("jobs.state", function(data)
