@@ -292,6 +292,93 @@ local function buildCreditShop(sheet)
     revoke:SetWide(140)
     revoke:SetEnabled(editable)
 
+    -- Blocked bodygroups (immediate server-side list, not part of the config draft).
+    sectionTitle("Blocked bodygroups")
+    local blockedBar = UI.Toolbar(content)
+    local blockedModelEntry = UI.TextEntry(blockedBar)
+    blockedModelEntry:SetWide(340)
+    blockedModelEntry:SetPlaceholderText("Playermodel (.mdl)")
+    local blockedGroupEntry = UI.TextEntry(blockedBar)
+    blockedGroupEntry:SetWide(180)
+    blockedGroupEntry:SetPlaceholderText("Group name or id")
+    local blockedSubEntry = UI.TextEntry(blockedBar)
+    blockedSubEntry:SetWide(220)
+    blockedSubEntry:SetPlaceholderText("Submodel name/id (empty = whole group)")
+
+    local blockedListPanel = vgui.Create("DPanel", content)
+    blockedListPanel:Dock(TOP)
+    blockedListPanel.Paint = function() end
+    blockedListPanel.PerformLayout = function(self) self:SizeToChildren(false, true) end
+
+    local function blockedValue(raw)
+        local text = U.Trim(raw or "")
+        if text == "" then return nil end
+        local number = tonumber(text)
+        if number ~= nil and number == math.floor(number) then return number end
+        return text
+    end
+
+    local renderBlocked
+    renderBlocked = function(list)
+        if not IsValid(blockedListPanel) then return end
+        blockedListPanel:Clear()
+        if #list == 0 then
+            UI.Empty(blockedListPanel, "No blocked bodygroups", "Players can use every bodygroup option on every model.")
+        end
+        for index, entry in ipairs(list) do
+            local row = vgui.Create("DPanel", blockedListPanel)
+            row:Dock(TOP)
+            row:SetTall(32)
+            row:DockMargin(0, 0, 0, UI.Spacing.xs)
+            row.Paint = function() end
+            local label = UI.Label(row, string.format("%s · group %s · %s",
+                entry.model or "", tostring(entry.group),
+                entry.sub == nil and "whole group" or tostring(entry.sub)), "LifeRP.Body")
+            label:Dock(FILL)
+            local remove = UI.Button(row, "Remove", function()
+                UI.ConfirmAction(scroll, "Stop blocking this bodygroup?", function()
+                    Core.Request("credits.adminBodygroupUnblock", { index = index }, function(result)
+                        if not result.ok then
+                            UI.Notify(result.error and result.error.message or "Could not unblock that bodygroup.", "error")
+                            return
+                        end
+                        renderBlocked(result.data.blocked or {})
+                        UI.Notify("Bodygroup unblocked.", "success")
+                    end)
+                end)
+            end, "danger")
+            remove:Dock(RIGHT)
+            remove:SetWide(100)
+            remove:SetEnabled(editable)
+        end
+        blockedListPanel:InvalidateLayout(true)
+    end
+
+    local blockButton = UI.Button(blockedBar, "Block", function()
+        local model = U.Trim(blockedModelEntry:GetValue() or "")
+        local group = blockedValue(blockedGroupEntry:GetValue())
+        if model == "" or group == nil then
+            UI.Notify("Enter a playermodel path and a bodygroup name or id.", "error")
+            return
+        end
+        Core.Request("credits.adminBodygroupBlock", {
+            model = model, group = group, sub = blockedValue(blockedSubEntry:GetValue()),
+        }, function(result)
+            if not result.ok then
+                UI.Notify(result.error and result.error.message or "Could not block that bodygroup.", "error")
+                return
+            end
+            renderBlocked(result.data.blocked or {})
+            UI.Notify("Bodygroup blocked for every player.", "success")
+        end)
+    end, "danger")
+    blockButton:SetWide(110)
+    blockButton:SetEnabled(editable)
+
+    Core.Request("credits.adminBodygroups", {}, function(result)
+        if result.ok and type(result.data) == "table" then renderBlocked(result.data.blocked or {}) end
+    end)
+
     -- Catalog editor.
     sectionTitle("Catalog entries (save draft, then publish from the footer)")
     local addBar = UI.Toolbar(content)

@@ -272,7 +272,10 @@ end
 
 local function transferCash(actor, sourceId, targetId, amount, reason, requestId, kind)
     local existing = Shared.requestResult(requestId, kind)
-    if existing then return existing end
+    if existing then
+        if existing.ok and type(existing.data) == "table" then existing.data.duplicate = true end
+        return existing
+    end
     local newBalance
     Shared.Storage.Transaction(function()
         local source = Shared.balanceOf(sourceId)
@@ -301,7 +304,10 @@ end
 
 local function debitToWorld(actor, characterId, amount, worldAccount, reason, requestId, kind, extra, persistFn)
     local existing = Shared.requestResult(requestId, kind)
-    if existing then return existing end
+    if existing then
+        if existing.ok and type(existing.data) == "table" then existing.data.duplicate = true end
+        return existing
+    end
     local newBalance
     Shared.Storage.Transaction(function()
         local source = Shared.balanceOf(characterId)
@@ -323,7 +329,10 @@ end
 
 local function creditFromWorld(actor, characterId, amount, worldAccount, reason, requestId, kind, persistFn)
     local existing = Shared.requestResult(requestId, kind)
-    if existing then return existing end
+    if existing then
+        if existing.ok and type(existing.data) == "table" then existing.data.duplicate = true end
+        return existing
+    end
     local newBalance
     Shared.Storage.Transaction(function()
         local target = Shared.balanceOf(characterId)
@@ -517,6 +526,10 @@ local function pickupMoney(actor, ent)
             collecting[dropId] = nil
             return result
         end
+        if result.data and result.data.duplicate then
+            collecting[dropId] = nil
+            return result
+        end
         if data.money[dropId] then
             data.money[dropId] = nil
             saveWorld(map, data)
@@ -568,6 +581,10 @@ local function cashCheque(actor, ent)
             error(result, 0)
         end
         if not result.ok then
+            collecting[chequeId] = nil
+            return result
+        end
+        if result.data and result.data.duplicate then
             collecting[chequeId] = nil
             return result
         end
@@ -661,7 +678,7 @@ local function searchPlayer(actor, targetPly)
             if IsValid(weapon) and not isUtilityWeapon(weapon) then
                 local class = weapon:GetClass()
                 if class ~= "liferp_pocket" and class ~= "gmod_tool" and class ~= "weapon_physgun"
-                    and class ~= "weapon_physcannon" then
+                    and class ~= "weapon_physcannon" and class ~= "weapon_empty_hands" then
                     weaponsFound[#weaponsFound + 1] = weapon:GetPrintName() ~= "" and weapon:GetPrintName() or class
                 end
             end

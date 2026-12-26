@@ -213,7 +213,7 @@ local function buildSettings(sheet)
         holder:Dock(FILL)
         registerSection({
             id = "catalog.credit_shop",
-            title = "Credit Shop",
+            title = "Credits",
             kind = "catalog",
             root = CATALOG_ROOTS.credit_shop,
             panel = panel,
@@ -227,7 +227,7 @@ local function buildSettings(sheet)
         holder:Dock(FILL)
         registerSection({
             id = "catalog.pocket",
-            title = "Pocket & Entities",
+            title = "Pocket",
             kind = "pocket",
             panel = panel,
         })

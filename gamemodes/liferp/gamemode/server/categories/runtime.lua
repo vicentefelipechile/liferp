@@ -19,7 +19,7 @@ local A = LifeRP.Internal.Admin
 local Runtime = LifeRP.Core.Extend("categories").To("runtime")
 local Shared = Runtime.Category().Shared
 
-Runtime.Requires("Storage", "Config", "Players", "Inventory")
+Runtime.Requires("Storage", "Config", "Players", "Inventory", "Jobs")
 
 local PLAYTIME_TICK_SECONDS = 60
 local PLAYTIME_META_PREFIX = "playtime:"
@@ -200,9 +200,20 @@ local function shopCatalog(ply)
     return U.Ok({ groups = groups })
 end
 
+local function jobRow(job, character)
+    local row = U.Copy(job)
+    if character and type(job.models) == "table" then
+        local jobs = Core.Service("Jobs")
+        row.variant = jobs.VariantModel(character.id, job.id)
+    end
+    return row
+end
+
 local function jobsCatalog(ply)
     if not IsValid(ply) then return U.Err("invalid_actor", "Invalid player.") end
     local context = playerContext(ply)
+    local players = Core.Service("Players")
+    local character = players.GetCharacter(ply)
     local jobs = jobIndex()
     local groups = {}
     local listed = {}
@@ -213,7 +224,7 @@ local function jobsCatalog(ply)
             local job = jobs[jobId]
             if job and job.enabled ~= false and not creditJobs[jobId] then
                 listed[jobId] = true
-                rows[#rows + 1] = U.Copy(job)
+                rows[#rows + 1] = jobRow(job, character)
             end
         end
         if #rows > 0 then
@@ -223,7 +234,7 @@ local function jobsCatalog(ply)
     local other = {}
     for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
         if job.enabled ~= false and not creditJobs[job.id] and not Shared.IsListed(Shared.KIND_JOB, job.id) then
-            other[#other + 1] = U.Copy(job)
+            other[#other + 1] = jobRow(job, character)
             listed[job.id] = true
         end
     end
@@ -235,7 +246,7 @@ local function jobsCatalog(ply)
     local specials = {}
     for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         if creditJobs[job.id] and owned[job.id] and job.enabled ~= false then
-            specials[#specials + 1] = U.Copy(job)
+            specials[#specials + 1] = jobRow(job, character)
         end
     end
     if #specials > 0 then

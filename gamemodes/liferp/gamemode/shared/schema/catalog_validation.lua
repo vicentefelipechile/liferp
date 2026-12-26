@@ -145,6 +145,26 @@ local function validateJobs(jobs, errors, payload)
             if job.model ~= nil and (type(job.model) ~= "string" or #job.model > 256 or not string.EndsWith(job.model, ".mdl")) then
                 Internal.failure(errors, prefix .. ".model", "Job model must be a model path ending in .mdl.")
             end
+            if type(job.models) == "table" and #job.models == 0 then job.models = nil end
+            if job.models ~= nil then
+                if type(job.models) ~= "table" then
+                    Internal.failure(errors, prefix .. ".models", "Playermodel variants must be a list of model paths.")
+                elseif #job.models > 32 then
+                    Internal.failure(errors, prefix .. ".models", "Playermodel variants are limited to 32 per job.")
+                else
+                    local seenModels = {}
+                    for variantIndex, variantModel in ipairs(job.models) do
+                        local variantPrefix = prefix .. ".models[" .. variantIndex .. "]"
+                        if type(variantModel) ~= "string" or #variantModel > 256 or not string.EndsWith(variantModel, ".mdl") then
+                            Internal.failure(errors, variantPrefix, "Variant must be a model path ending in .mdl.")
+                        elseif seenModels[variantModel] then
+                            Internal.failure(errors, variantPrefix, "Duplicate playermodel variant.")
+                        else
+                            seenModels[variantModel] = true
+                        end
+                    end
+                end
+            end
             if job.capabilities ~= nil then
                 if type(job.capabilities) ~= "table" then
                     Internal.failure(errors, prefix .. ".capabilities", "Capabilities must be a list.")

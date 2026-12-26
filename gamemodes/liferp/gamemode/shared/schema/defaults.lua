@@ -176,26 +176,50 @@ local defaults = {
         {
             id = "citizen", name = "Citizen", description = "A regular resident.",
             salary = 40, max = 0, color = { 205, 205, 205 }, capabilities = {}, sort = 10,
+            models = {
+                "models/player/Group01/female_01.mdl", "models/player/Group01/female_02.mdl",
+                "models/player/Group01/female_03.mdl", "models/player/Group01/female_04.mdl",
+                "models/player/Group01/female_05.mdl", "models/player/Group01/female_06.mdl",
+                "models/player/Group01/male_01.mdl", "models/player/Group01/male_02.mdl",
+                "models/player/Group01/male_03.mdl", "models/player/Group01/male_04.mdl",
+                "models/player/Group01/male_05.mdl", "models/player/Group01/male_06.mdl",
+                "models/player/Group01/male_07.mdl", "models/player/Group01/male_08.mdl",
+                "models/player/Group01/male_09.mdl",
+            },
         },
         {
             id = "police", name = "Police Officer", description = "Keeps the peace and can arrest.",
             salary = 65, max = 4, color = { 70, 110, 220 }, capabilities = { "police.arrest" }, sort = 20,
+            model = "models/player/police.mdl",
         },
         {
             id = "paramedic", name = "Paramedic", description = "Heals other characters.",
             salary = 55, max = 3, color = { 230, 80, 80 }, capabilities = { "players.heal" }, sort = 30,
+            model = "models/player/Group03m/male_01.mdl",
         },
         {
             id = "trader", name = "Trader", description = "Works the local economy.",
             salary = 50, max = 3, color = { 120, 200, 120 }, capabilities = {}, sort = 50,
+            model = "models/player/Group01/male_02.mdl",
         },
         {
             id = "criminal", name = "Criminal", description = "Takes part in bank heists.",
             salary = 35, max = 6, color = { 90, 90, 90 }, capabilities = { "heists.rob" }, sort = 40,
+            models = {
+                "models/player/Group03/female_01.mdl", "models/player/Group03/female_02.mdl",
+                "models/player/Group03/female_03.mdl", "models/player/Group03/female_04.mdl",
+                "models/player/Group03/female_05.mdl", "models/player/Group03/female_06.mdl",
+                "models/player/Group03/male_01.mdl", "models/player/Group03/male_02.mdl",
+                "models/player/Group03/male_03.mdl", "models/player/Group03/male_04.mdl",
+                "models/player/Group03/male_05.mdl", "models/player/Group03/male_06.mdl",
+                "models/player/Group03/male_07.mdl", "models/player/Group03/male_08.mdl",
+                "models/player/Group03/male_09.mdl",
+            },
         },
         {
             id = "radio_host", name = "Radio Host", description = "Broadcasts to nearby radios and runs the city screens.",
             salary = 55, max = 1, color = { 220, 160, 60 }, capabilities = { "radio.host" }, tools = { "physgun" }, sort = 45,
+            model = "models/player/Group01/male_05.mdl",
         },
     },
     items = {
@@ -571,6 +595,27 @@ local function migrateRadioHost(payload)
     return payload
 end
 
+-- Existing servers keep stored catalogs; add the default playermodel variants when a job has none.
+local function migrateJobModels(payload)
+    payload.jobs = type(payload.jobs) == "table" and payload.jobs or {}
+    for _, job in ipairs(payload.jobs) do
+        if type(job) == "table" then
+            for _, defaultJob in ipairs(defaults.jobs) do
+                if defaultJob.id == job.id then
+                    if job.models == nil and defaultJob.models ~= nil then
+                        job.models = U.Copy(defaultJob.models)
+                    end
+                    if job.model == nil and defaultJob.model ~= nil then
+                        job.model = defaultJob.model
+                    end
+                    break
+                end
+            end
+        end
+    end
+    return payload
+end
+
 -- Older revisions allowed a disconnect grace longer than five minutes.
 local function migrateProtectionGrace(payload)
     if type(payload.protection) ~= "table" then return payload end
@@ -581,7 +626,7 @@ end
 
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateProtectionGrace(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))))
+    return migrateProtectionGrace(migrateJobModels(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))))))))
 end
 
 function Schema.GetEntry(key)

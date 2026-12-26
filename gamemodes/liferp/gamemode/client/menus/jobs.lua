@@ -24,6 +24,9 @@ local PREVIEW_FRACTION = 0.25
 local TAKE_HEIGHT = 36
 local NAME_HEIGHT = 24
 local DESC_HEIGHT = 56
+local VARIANT_LABEL_H = 18
+local VARIANT_COMBO_H = 28
+local VARIANT_HOST_H = 50
 local MODEL_FOV = 28
 local JOB_MODELS = {
     citizen = "models/player/Group01/male_07.mdl",
@@ -66,6 +69,10 @@ local function jobModel(job)
     return JOB_MODELS.citizen
 end
 
+local function variantName(path)
+    return (path:gsub("^models/player/", ""):gsub("%.mdl$", ""):gsub("/", " · "):gsub("_", " "))
+end
+
 local function frameModel(panel)
     local ent = panel.Entity
     if not IsValid(ent) then return false end
@@ -86,6 +93,7 @@ local function buildJobs(page)
     page:Clear()
     local currentJobId = UI.State.character and UI.State.character.jobId or (UI.State.job and UI.State.job.id)
     local selectedJob = nil
+    local selectedVariant = nil
     local catalog = {}
     local rows = {}
 
@@ -106,6 +114,19 @@ local function buildJobs(page)
     desc:SetWrap(true)
     desc:DockMargin(0, UI.Spacing.sm, 0, 0)
 
+    local variantHost = vgui.Create("DPanel", preview)
+    variantHost:Dock(BOTTOM)
+    variantHost:SetTall(VARIANT_HOST_H)
+    variantHost:DockMargin(0, UI.Spacing.sm, 0, 0)
+    variantHost.Paint = function() end
+    variantHost:SetVisible(false)
+    local variantLabel = UI.Label(variantHost, "Playermodel variant", "LifeRP.Small", UI.Theme.muted)
+    variantLabel:Dock(TOP)
+    variantLabel:SetTall(VARIANT_LABEL_H)
+    local variantCombo = UI.ComboBox(variantHost)
+    variantCombo:Dock(TOP)
+    variantCombo:SetTall(VARIANT_COMBO_H)
+
     local name = UI.Label(preview, "", "LifeRP.Subtitle", UI.Theme.text)
     name:Dock(BOTTOM)
     name:SetTall(NAME_HEIGHT)
@@ -121,6 +142,23 @@ local function buildJobs(page)
     modelPanel.Think = function(self)
         if self.framed then return end
         if frameModel(self) then self.framed = true end
+    end
+    variantCombo.OnSelect = function(_, _, _, model)
+        selectedVariant = model
+        modelPanel.framed = false
+        modelPanel:SetModel(model)
+        frameModel(modelPanel)
+        if selectedJob and selectedJob.id == currentJobId then
+            Core.Request("jobs.assign", { jobId = selectedJob.id, model = model }, function(result)
+                if not result.ok then
+                    UI.Notify(result.error and result.error.message or "Could not change your appearance.", "error")
+                    Shared.buildJobs(page)
+                    return
+                end
+                selectedJob.variant = model
+                UI.Notify("Appearance updated.", "success")
+            end)
+        end
     end
 
     local left = vgui.Create("DPanel", page)
@@ -153,11 +191,35 @@ local function buildJobs(page)
             desc:SetText("")
             take:SetEnabled(false)
             take:SetText("Take job")
+            selectedVariant = nil
+            variantHost:SetVisible(false)
             paintSelection()
             return
         end
+        selectedVariant = nil
+        local variants = type(job.models) == "table" and job.models or nil
+        if variants and #variants > 0 then
+            variantHost:SetVisible(true)
+            variantCombo:Clear()
+            for _, variantModel in ipairs(variants) do
+                variantCombo:AddChoice(variantName(variantModel), variantModel)
+            end
+            local chosen = nil
+            for _, candidate in ipairs({ job.variant, job.model, variants[1] }) do
+                if candidate ~= nil then
+                    for _, variantModel in ipairs(variants) do
+                        if variantModel == candidate then chosen = candidate break end
+                    end
+                end
+                if chosen then break end
+            end
+            selectedVariant = chosen or variants[1]
+            variantCombo:SetValue(variantName(selectedVariant))
+        else
+            variantHost:SetVisible(false)
+        end
         modelPanel.framed = false
-        modelPanel:SetModel(jobModel(job))
+        modelPanel:SetModel(selectedVariant or jobModel(job))
         frameModel(modelPanel)
         name:SetText(job.name or "")
         desc:SetText(job.description or "")
@@ -166,7 +228,9 @@ local function buildJobs(page)
         take:SetText(current and "Current job" or "Take job")
         take.DoClick = function()
             if currentJobId == job.id then return end
-            Core.Request("jobs.assign", { jobId = job.id }, function(assign)
+            local payload = { jobId = job.id }
+            if selectedVariant ~= nil then payload.model = selectedVariant end
+            Core.Request("jobs.assign", payload, function(assign)
                 if not assign.ok then
                     UI.Notify(assign.error.message or "Could not join that job.", "error")
                     return

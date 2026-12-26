@@ -24,7 +24,7 @@ Players.Requires("Storage", "Config")
 
 local IDLE_SCAN_INTERVAL = 20
 local POSITION_CHANGE_DISTANCE = 48
-local LOADOUT_CLASSES = { "gmod_tool", "weapon_physgun", "weapon_physcannon" }
+local LOADOUT_CLASSES = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_empty_hands", "liferp_money_giver" }
 
 Shared.sessions = Shared.sessions or {}
 

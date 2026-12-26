@@ -74,6 +74,7 @@ function UI.OpenInventory()
         Shared.Inv.frame:MakePopup()
         Shared.Inv.frame:SetKeyboardInputEnabled(false)
         Shared.requestRefresh()
+        Shared.RequestBodygroups()
         return
     end
     Shared.Inv.open = true
@@ -96,6 +97,19 @@ function UI.OpenInventory()
     equipped:DockMargin(0, UI.Spacing.sm, 0, 0)
     equipped.Paint = function() end
     Shared.Inv.equipped = equipped
+
+    local bodygroupPanel = vgui.Create("DPanel", left)
+    bodygroupPanel:Dock(BOTTOM)
+    bodygroupPanel:SetTall(0)
+    bodygroupPanel:SetVisible(false)
+    bodygroupPanel:DockMargin(0, UI.Spacing.sm, 0, UI.Spacing.sm)
+    bodygroupPanel.Paint = function(_, w, h)
+        surface.SetDrawColor(UI.Theme.panelAlt)
+        surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(UI.Theme.border)
+        surface.DrawOutlinedRect(0, 0, w, h, 1)
+    end
+    Shared.Inv.bodygroupPanel = bodygroupPanel
 
     local modelPanel = vgui.Create("DModelPanel", left)
     modelPanel:Dock(FILL)
@@ -135,6 +149,7 @@ function UI.OpenInventory()
             Shared.Inv.inspector = nil
             Shared.Inv.equipKey = nil
             Shared.Inv.equipRow = nil
+            Shared.Inv.bodygroupPanel = nil
         end
         if UI.InventoryFrame == self then UI.InventoryFrame = nil end
     end
@@ -150,6 +165,7 @@ function UI.OpenInventory()
     frame.Think = Shared.dragThink
     frame:InvalidateLayout(true)
     Shared.requestRefresh()
+    Shared.RequestBodygroups()
 end
 
 function UI.ToggleInventory()
@@ -169,6 +185,8 @@ end
 function UI.RefreshInventory()
     if IsValid(Shared.Inv.frame) then Shared.requestRefresh() end
 end
+
+Shared.ApplyPlayerModel = applyPlayerModel
 
 -- =========================================================================================================
 -- Registration

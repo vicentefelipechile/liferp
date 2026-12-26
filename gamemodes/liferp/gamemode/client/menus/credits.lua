@@ -333,7 +333,6 @@ end
 local function createCard(entry)
     local card = UI.Card(gridPanel)
     card:SetSize(CARD_W, CARD_H)
-    card:Dock(nil)
     card:SetAccent(rarityColor(entry))
 
     local iconHost = vgui.Create("DPanel", card)
@@ -977,8 +976,8 @@ local function openCredits()
     gridPanel.Paint = function() end
     gridPanel.PerformLayout = function(self) layoutGrid(self) end
 
-    emptyPanel = UI.Empty(gridPanel, "Nothing here", "Try another category, rarity or search.")
-    emptyPanel:Dock(nil)
+    emptyPanel = vgui.Create("LifeRP.Empty", gridPanel)
+    emptyPanel:SetEmpty("Nothing here", "Try another category, rarity or search.")
     emptyPanel:SetVisible(false)
 
     invScroll = UI.Scroll(centerBody)
@@ -1009,8 +1008,11 @@ end
 -- =========================================================================================================
 
 CreditsMenu.Start(function()
-    CreditsMenu.Hook("KeyPress", function(_, key)
-        if key == KEY_F6 then toggleCredits() end
+    local f6Held = false
+    CreditsMenu.Hook("Think", function()
+        local held = input.IsKeyDown(KEY_F6)
+        if held and not f6Held then toggleCredits() end
+        f6Held = held
     end)
 
     concommand.Add("liferp_credits", toggleCredits)

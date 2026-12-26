@@ -120,7 +120,7 @@ local function addInput(content, field, value, existing, payload)
                     choices[#choices + 1] = { class, class }
                 end
             end
-        elseif source == "ranks" then
+        elseif source == "ranks" or source == "models" then
             choices = nil
         elseif source == "accesses" then
             local seen, keys = {}, {}

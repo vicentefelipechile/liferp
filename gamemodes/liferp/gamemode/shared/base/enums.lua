@@ -130,6 +130,7 @@ local privileges = Enums.Define("Privilege", {
     "liferp.jobs.assign",
     "liferp.police.manage",
     "liferp.weapons.manage",
+    "liferp.players.manage",
 })
 
 -- Short aliases: Privilege.PANEL_VIEW == "liferp.panel.view".

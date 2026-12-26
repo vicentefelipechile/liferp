@@ -14,16 +14,16 @@ end
 
 -- Sandbox must not provide free items or unowned scripted entities outside LifeRP's economy.
 -- Only staff with the protection bypass may place installed scripted entities (e.g. a bank or vest prop).
-function GM:PlayerGiveSWEP() return false end
-function GM:PlayerSpawnSWEP() return false end
-function GM:PlayerSpawnSENT(ply)
+local function staffSpawnBypass(ply)
     local admin = LifeRP.Internal.Admin
-    if admin.Can(ply, LifeRP.Enums.Privilege.PROTECTION_BYPASS) then return true end
-    return false
+    return admin.Can(ply, LifeRP.Enums.Privilege.PROTECTION_BYPASS)
 end
-function GM:PlayerSpawnNPC() return false end
-function GM:PlayerSpawnVehicle() return false end
-function GM:PlayerSpawnEffect() return false end
+function GM:PlayerGiveSWEP(ply) return staffSpawnBypass(ply) end
+function GM:PlayerSpawnSWEP(ply) return staffSpawnBypass(ply) end
+function GM:PlayerSpawnSENT(ply) return staffSpawnBypass(ply) end
+function GM:PlayerSpawnNPC(ply) return staffSpawnBypass(ply) end
+function GM:PlayerSpawnVehicle(ply) return staffSpawnBypass(ply) end
+function GM:PlayerSpawnEffect(ply) return staffSpawnBypass(ply) end
 
 -- Full bootstrap reinclusion must not replace live services or duplicate their resources.
 if LifeRP._serverIncluded then return end

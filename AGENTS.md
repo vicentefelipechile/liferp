@@ -611,6 +611,7 @@ Está prohibido repetir el arreglo anterior quitando un guard «porque con SIMPL
 - Ningún resultado de runtime se declara “verificado” sin evidencia viva (logs/capturas/estado en servidor real). Lo no probado en runtime se dice explícitamente: qué falta probar y dónde.
 - **Ninguna API externa de GMod se escribe de memoria.** Antes de entregar cualquier cambio, cada método/función/clase de GMod que no sea de este repo (`Entity:Loquesea`, `util.…`, hooks de gamemode, enums globales, controles VGUI) se contrasta contra la wiki oficial o contra las fuentes locales instaladas (`garrysmod/gamemodes/base| sandbox`, `garrysmod/lua/includes|derma`, o los binarios del motor). Si una llamada nueva no aparece en ninguna de esas fuentes, no se entrega: se busca la correcta o se elimina. Esto incluye firmas y argumentos, no solo el nombre: un método inventado o mal recordado (`SetMaterialOverride` como método de entidad) es un error de compilación en runtime y deja el cambio **no terminado**, aunque el Lua parsee.
 - No reiniciar un servidor ocupado ni tareas destructivas sin consentimiento explícito del usuario.
+- **En un chat de OpenCode, al terminar cualquier cambio:** preguntar al usuario, con la herramienta de preguntas, si quiere subir los cambios a la Workshop (§9.2). Aplica a cambios grandes y pequeños, sin excepción de tamaño.
 
 ### 9.1 Verificación viva de una interfaz
 
@@ -637,6 +638,13 @@ Si el cambio toca un panel, menú, inventario, F4, admin o work panel, y el clie
 - Verificar un split o una cantidad de juego sin mirar si el camino principal es un input de texto.
 - Verificar Held u otra recuperación sin seleccionar un ítem y sacarlo.
 - Dar por bueno un toast o un aviso sin comprobar que el panel no lo tapa.
+
+### 9.2 Cierre en chat de OpenCode: preguntar por la subida a la Workshop
+
+- Aplica siempre que estés trabajando en un chat/sesión interactiva de OpenCode y hayas hecho un cambio en el repositorio, grande o pequeño.
+- Es el **último paso** antes de dar el turno por terminado: usar la herramienta de preguntas (`question`) para preguntar si el usuario quiere subir los cambios a la Workshop. No vale dejarlo como frase en el texto final ni darlo por hecho.
+- Una sola pregunta por tarea completada, no una por archivo. No se sube nada a la Workshop sin un sí explícito del usuario a esa pregunta; si responde que sí, se ejecuta la subida con el procedimiento habitual del proyecto.
+- Esta pregunta **no** se hace si no hubo ningún cambio (solo lectura, consulta o diagnóstico sin editar), ni se sustituye por una subida automática.
 
 ## 10. Agentes en GitHub (issues → PR)
 

@@ -83,6 +83,10 @@ LifeRP.Privileges = {
         MinAccess = "admin",
         Description = "Tune weapon stats live and view per-weapon usage.",
     },
+    [Privilege.PLAYERS_MANAGE] = {
+        MinAccess = "admin",
+        Description = "Warn, kick, ban, bring, goto or freeze players from the scoreboard.",
+    },
 }
 
 -- =========================================================================================================
@@ -194,7 +198,7 @@ function A.Can(actor, privilege)
         end)
         if not ok then
             LifeRP.Core.Diagnostics.Report("Admin", "cami_sync_query_failed", tostring(err), { privilege = privilege })
-            return false
+            return A.Fallback(actor, definition)
         end
         return hasAccess
     end

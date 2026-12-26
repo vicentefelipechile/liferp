@@ -245,12 +245,6 @@ local function syncTrail(ply, entry)
     liveTrails[ply] = { ent = ent, entryId = entry.id }
 end
 
-local function defaultModel(ply)
-    local preferred = player_manager.TranslatePlayerModel(ply:GetInfo("cl_playermodel") or "")
-    if util.IsValidModel(preferred) then return preferred end
-    return FALLBACK_MODEL
-end
-
 local function resetAppearance(ply)
     ply:SetSkin(0)
     for group = 0, ply:GetNumBodyGroups() - 1 do
@@ -282,16 +276,23 @@ local function applyAppearance(ply)
     if not model then
         local jobs = Core.Service("Jobs")
         local job = jobs.GetJob(character.jobId)
-        if job and job.model and job.model ~= "" and util.IsValidModel(job.model) then
+        local variant = jobs.VariantModel(character.id, character.jobId)
+        if variant and util.IsValidModel(variant) then
+            model = variant
+        elseif job and job.models and job.models[1] and util.IsValidModel(job.models[1]) then
+            model = job.models[1]
+        elseif job and job.model and job.model ~= "" and util.IsValidModel(job.model) then
             model = job.model
+        else
+            model = FALLBACK_MODEL
         end
     end
-    if not model then model = defaultModel(ply) end
 
     if ply:GetModel() ~= model then
         ply:SetModel(model)
         resetAppearance(ply)
     end
+    Shared.ApplySavedBodygroups(ply)
     return true
 end
 

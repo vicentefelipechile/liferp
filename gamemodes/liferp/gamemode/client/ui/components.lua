@@ -22,7 +22,10 @@ local CLOSE_SIZE = 28
 local TAB_HEIGHT = 28
 local ROW_HEIGHT = 72
 local HEADING_HEIGHT = 64
-local EMPTY_HEIGHT = 88
+local EMPTY_HEIGHT = 64
+local BUTTON_DANGER_FILL = Color(110, 52, 46)
+local BUTTON_DANGER_HOVER = Color(134, 64, 56)
+local BUTTON_DANGER_TEXT = Color(238, 214, 208)
 local TOOLBAR_HEIGHT = 36
 local BUTTON_HEIGHT = 32
 local ENTRY_HEIGHT = 32
@@ -106,7 +109,7 @@ function FRAME:Init()
     self.btnMinim:SetVisible(false)
     self:SetTitle("")
     self:SetDraggable(false)
-    self:SetSizable(false)
+    self:SetSizable(true)
     self:SetPaintShadow(false)
     self:SetScreenLock(true)
     self:ShowCloseButton(false)
@@ -119,8 +122,8 @@ function FRAME:Init()
     self.header.Paint = function(_, w, h)
         surface.SetDrawColor(theme().panelAlt)
         surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(theme().border)
-        surface.DrawLine(0, h - 1, w, h - 1)
+        surface.SetDrawColor(theme().accentDark)
+        surface.DrawRect(0, h - 2, w, 2)
         draw.SimpleText(UI.FitText(self.frameTitle or "", "LifeRP.Subtitle", w - 64),
             "LifeRP.Subtitle", UI.Spacing.md, h / 2, theme().text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end
@@ -162,6 +165,9 @@ function FRAME:Paint(w, h)
     surface.DrawRect(0, 0, w, h)
     surface.SetDrawColor(theme().border)
     surface.DrawOutlinedRect(0, 0, w, h, 1)
+    surface.SetDrawColor(theme().muted)
+    surface.DrawLine(w - 14, h - 2, w - 2, h - 14)
+    surface.DrawLine(w - 20, h - 2, w - 2, h - 20)
     return true
 end
 function FRAME:PerformLayout(w, h)
@@ -234,14 +240,14 @@ function HEADING:Init()
     self.title = vgui.Create("LifeRP.Label", self)
     self.title:Dock(TOP)
     self.title:SetTall(22)
-    self.title:SetFont("LifeRP.Subtitle")
+    self.title:SetFont("LifeRP.Label")
     self.subtitle = vgui.Create("LifeRP.Label", self)
     self.subtitle:Dock(FILL)
     self.subtitle:SetFont("LifeRP.Body")
     self.subtitle:SetTextColor(theme().muted)
 end
 function HEADING:SetHeading(title, subtitle)
-    self.title:SetText(title or "")
+    self.title:SetText(string.upper(title or ""))
     self.subtitle:SetText(subtitle or "")
 end
 vgui.Register("LifeRP.Heading", HEADING, "DPanel")
@@ -280,19 +286,26 @@ function BUTTON:SetTone(tone)
 end
 function BUTTON:Paint(w, h)
     local enabled = self:IsEnabled()
+    local hovered = enabled and self:IsHovered()
     local active = self.LifeRPActive or self.tone == "primary"
-    local color = active and theme().accentDark or theme().panelAlt
-    if enabled and self:IsHovered() then color = theme().border end
-    surface.SetDrawColor(color)
+    local fill = theme().panelAlt
+    local textColor = theme().text
+    if self.tone == "danger" then
+        fill = hovered and BUTTON_DANGER_HOVER or BUTTON_DANGER_FILL
+        textColor = BUTTON_DANGER_TEXT
+    elseif active then
+        fill = hovered and theme().accent or theme().accentDark
+    elseif hovered then
+        fill = theme().border
+    end
+    if not enabled then
+        fill = theme().panelAlt
+        textColor = theme().muted
+    end
+    surface.SetDrawColor(fill)
     surface.DrawRect(0, 0, w, h)
     surface.SetDrawColor(theme().border)
     surface.DrawOutlinedRect(0, 0, w, h, 1)
-    local textColor = theme().text
-    if not enabled then
-        textColor = theme().muted
-    elseif self.tone == "danger" then
-        textColor = theme().danger
-    end
     draw.SimpleText(self:GetText(), "LifeRP.Body", w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     return true
 end
@@ -366,6 +379,7 @@ function TABS:AddSheet(name, panel, icon)
     tab:DockMargin(0, 0, UI.Spacing.xs, 0)
     tab:SetText(name)
     tab:SetWide(math.max(72, 16 + string.len(name) * 8))
+    tab.LifeRPBaseWide = tab:GetWide()
     tab.DoClick = function() self:SetActiveTab(name) end
     tab.Paint = function(button, w, h)
         local selected = self.activeName == name
@@ -373,6 +387,10 @@ function TABS:AddSheet(name, panel, icon)
         surface.DrawRect(0, 0, w, h)
         surface.SetDrawColor(theme().border)
         surface.DrawOutlinedRect(0, 0, w, h, 1)
+        if selected then
+            surface.SetDrawColor(theme().accent)
+            surface.DrawRect(0, h - 3, w, 3)
+        end
         draw.SimpleText(name, "LifeRP.Body", w / 2, h / 2, theme().text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         return true
     end
@@ -429,6 +447,20 @@ function TABS:PerformLayout(w, h)
     for _, item in ipairs(self.Items) do
         item.Panel.ContentWidth = self.ContentWidth
     end
+    local total = 0
+    for _, item in ipairs(self.Items) do
+        total = total + (item.Tab.LifeRPBaseWide or item.Tab:GetWide()) + UI.Spacing.xs
+    end
+    if total > w then
+        local scale = w / total
+        for _, item in ipairs(self.Items) do
+            item.Tab:SetWide(math.max(52, math.floor((item.Tab.LifeRPBaseWide or item.Tab:GetWide()) * scale)))
+        end
+    else
+        for _, item in ipairs(self.Items) do
+            if item.Tab.LifeRPBaseWide then item.Tab:SetWide(item.Tab.LifeRPBaseWide) end
+        end
+    end
 end
 vgui.Register("LifeRP.TabSheet", TABS, "DPanel")
 
@@ -438,7 +470,8 @@ function ITEMROW:Init()
     self:DockPadding(UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm)
     self.accent = theme().border
     self.Paint = function(panel, w, h)
-        paintPanel(panel, w, h, theme().panel, panel.accent or theme().border)
+        paintPanel(panel, w, h, panel:IsHovered() and theme().panelAlt or theme().panel,
+            panel.accent or theme().border)
     end
     self.lead = vgui.Create("DPanel", self)
     self.lead:Dock(LEFT)
@@ -553,7 +586,11 @@ end
 
 function UI.Frame(title, width, height)
     local frame = vgui.Create("LifeRP.Frame")
-    frame:SetSize(math.min(width, ScrW() - SCREEN_MARGIN), math.min(height, ScrH() - SCREEN_MARGIN))
+    local wide = math.min(width, ScrW() - SCREEN_MARGIN)
+    local tall = math.min(height, ScrH() - SCREEN_MARGIN)
+    frame:SetSize(wide, tall)
+    frame:SetMinWidth(math.max(320, math.floor(wide * 0.55)))
+    frame:SetMinHeight(math.max(240, math.floor(tall * 0.55)))
     frame:Center()
     frame:SetFrameTitle(title)
     frame:MakePopup()

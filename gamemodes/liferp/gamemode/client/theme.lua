@@ -18,17 +18,17 @@ local U = LifeRP.Internal.Util
 local Theme = LifeRP.Core.Extend("theme")
 
 UI.Theme = {
-    background = Color(24, 24, 24, 255),
-    panel = Color(34, 34, 34, 255),
-    panelAlt = Color(43, 43, 43, 255),
-    accent = Color(190, 190, 190, 255),
-    accentDark = Color(67, 67, 67, 255),
-    text = Color(230, 230, 230, 255),
-    muted = Color(163, 163, 163, 255),
+    background = Color(18, 18, 20, 255),
+    panel = Color(29, 29, 32, 255),
+    panelAlt = Color(40, 40, 45, 255),
+    accent = Color(94, 184, 168, 255),
+    accentDark = Color(48, 96, 88, 255),
+    text = Color(232, 232, 234, 255),
+    muted = Color(158, 158, 164, 255),
     good = Color(140, 185, 125, 255),
     warning = Color(211, 176, 108, 255),
     danger = Color(206, 114, 104, 255),
-    border = Color(83, 83, 83, 255),
+    border = Color(60, 60, 66, 255),
 }
 
 local requestCounter = 0
@@ -88,8 +88,9 @@ Theme.Init(function(ctx)
     surface.CreateFont("LifeRP.HUDTiny", { font = "Roboto", size = math.floor(16 * hudScale), weight = 600 })
     surface.CreateFont("LifeRP.HUDBar", { font = "Roboto", size = math.floor(18 * hudScale), weight = 700 })
     surface.CreateFont("LifeRP.HUDAmmo", { font = "Roboto", size = math.floor(36 * hudScale), weight = 700 })
-    surface.CreateFont("LifeRP.Title", { font = "Roboto", size = 22, weight = 700 })
-    surface.CreateFont("LifeRP.Subtitle", { font = "Roboto", size = 16, weight = 600 })
-    surface.CreateFont("LifeRP.Body", { font = "Roboto", size = 14, weight = 400 })
+    surface.CreateFont("LifeRP.Title", { font = "Roboto", size = 24, weight = 700 })
+    surface.CreateFont("LifeRP.Subtitle", { font = "Roboto", size = 17, weight = 600 })
+    surface.CreateFont("LifeRP.Body", { font = "Roboto", size = 15, weight = 500 })
     surface.CreateFont("LifeRP.Small", { font = "Roboto", size = 13, weight = 500 })
+    surface.CreateFont("LifeRP.Label", { font = "Roboto", size = 13, weight = 700 })
 end)

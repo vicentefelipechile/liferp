@@ -361,6 +361,30 @@ CosmeticsModule.Start(function()
 
     CosmeticsModule.Hook("HUDPaint", drawKillCard)
 
+    CosmeticsModule.Hook("SpawnMenuOpened", function()
+        if not IsValid(g_SpawnMenu) or not IsValid(g_SpawnMenu.CreateMenu) then return end
+        local tabs = g_SpawnMenu.CreateMenu:GetCreationTabs()
+        local fallback = nil
+        for key, tab in pairs(tabs) do
+            local tabButton = tab.Tab
+            if IsValid(tabButton) and tabButton:IsVisible() then
+                if type(key) == "string" and string.find(string.lower(key), "playermodel", 1, true) then
+                    tabButton:SetVisible(false)
+                elseif not fallback then
+                    fallback = tab
+                end
+            end
+        end
+        if fallback and IsValid(fallback.Tab) then
+            local sheet = g_SpawnMenu.CreateMenu
+            local active = sheet:GetActiveTab()
+            local activeButton = active and active.Tab or nil
+            if active and not IsValid(activeButton) or (IsValid(activeButton) and not activeButton:IsVisible()) then
+                if sheet.SetActiveTab then sheet:SetActiveTab(fallback) end
+            end
+        end
+    end)
+
     CosmeticsModule.OnPush("credits.killcard", function(payload)
         if type(payload) ~= "table" or type(payload.material) ~= "string" or payload.material == "" then return end
         killCard = {
