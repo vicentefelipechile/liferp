@@ -105,7 +105,7 @@ local function validateChange(payload, key, records)
 end
 local function buildRecordList(sheet, title, key, fields, payload, editable, changed)
     local scroll = UI.Scroll(sheet)
-    sheet:AddSheet(title, scroll)
+    scroll:Dock(FILL)
     local content = UI.FillScroll(scroll)
     local selected, render
     local function edit(record, existing, previous)
@@ -263,18 +263,36 @@ end
 -- Main logic
 -- =========================================================================================================
 
-function UI.BuildAdminCatalog(sheet, payload, editable, changed)
-    local page = vgui.Create("DPanel", sheet)
-    sheet:AddSheet("Catalog", page, "icon16/box.png")
-    page.Paint = function() end
-    local tabs = UI.Tabs(page)
-    tabs:Dock(FILL)
-    buildRecordList(tabs, "Jobs", "jobs", Shared.JOB_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Items", "items", Shared.ITEM_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Offers", "offers", Shared.OFFER_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Categories", "categories", Shared.CATEGORY_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Doors", "doors", Shared.DOOR_FIELDS, payload, editable, changed)
-    buildRecordList(tabs, "Positions", "positions", Shared.POSITION_FIELDS, payload, editable, changed)
+local CATALOG_SECTIONS = {
+    { "jobs", "Jobs" },
+    { "items", "Items" },
+    { "offers", "Offers" },
+    { "categories", "Categories" },
+    { "doors", "Door prices" },
+    { "positions", "Map positions" },
+}
+
+local function fieldsFor(key)
+    if key == "jobs" then return Shared.JOB_FIELDS end
+    if key == "items" then return Shared.ITEM_FIELDS end
+    if key == "offers" then return Shared.OFFER_FIELDS end
+    if key == "categories" then return Shared.CATEGORY_FIELDS end
+    if key == "doors" then return Shared.DOOR_FIELDS end
+    return Shared.POSITION_FIELDS
+end
+
+function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed)
+    for _, section in ipairs(CATALOG_SECTIONS) do
+        if section[1] == key then
+            buildRecordList(parent, section[2], key, fieldsFor(key), payload, editable, changed)
+            return
+        end
+    end
+    error("Unknown catalog section " .. tostring(key), 0)
+end
+
+function UI.CatalogSections()
+    return CATALOG_SECTIONS
 end
 
 -- =========================================================================================================

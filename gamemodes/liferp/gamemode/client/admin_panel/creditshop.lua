@@ -192,7 +192,7 @@ end
 local function buildCreditShop(sheet)
     if not payload() then return end
     local scroll = UI.Scroll(sheet)
-    sheet:AddSheet("Credit Shop", scroll, "icon16/star.png")
+    scroll:Dock(FILL)
     local content = Shared.createContent(scroll)
     local editable = Shared.can(Priv.CONFIG_EDIT)
 

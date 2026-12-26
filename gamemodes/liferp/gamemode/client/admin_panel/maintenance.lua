@@ -21,7 +21,6 @@ local Shared = Maintenance.Category().Shared
 local Priv = Enums.Privilege
 
 local HEADER_HEIGHT = 36
-local MODE_WIDTH = 180
 local FOOTER_BUTTON_WIDTH = 120
 local INSPECT_HEIGHT = 140
 local RESULTS_HEIGHT = 112
@@ -393,7 +392,8 @@ end
 local function buildPanel()
     if IsValid(Shared.Admin.frame) then Shared.Admin.frame:Remove() end
     Shared.Admin.fieldErrorRefreshers = {}
-    Shared.Admin.refreshDiff = nil
+    Shared.Admin.refreshCounts = nil
+    Shared.Admin.refreshStatus = nil
 
     local frame = UI.Frame("LifeRP Administration", 1000, 700)
     Shared.Admin.frame = frame
@@ -406,26 +406,15 @@ local function buildPanel()
     headerPanel:SetTall(HEADER_HEIGHT)
     headerPanel:DockMargin(0, 0, 0, UI.Spacing.sm)
 
-    local mode = UI.ComboBox(headerPanel)
-    mode:Dock(RIGHT)
-    mode:SetWide(MODE_WIDTH)
-    mode:AddChoice("Simple", "simple")
-    mode:AddChoice("Advanced", "advanced")
-    mode:SetValue(Shared.Admin.mode == Enums.AdminMode.SIMPLE and "Simple" or "Advanced")
-    mode.OnSelect = function(_, _, _, selected)
-        if selected ~= "simple" and selected ~= "advanced" then return end
-        Shared.Admin.mode = selected
-        cookie.Set("liferp.admin.editor", selected)
-        Shared.buildPanel()
-    end
-    local cami = UI.Label(headerPanel, string.format("Revision %d  /  %s  /  Permissions checked on every action",
-        Shared.Admin.revision, Shared.Admin.draftId and "Saved draft loaded" or "Published configuration"), "LifeRP.Small", UI.Theme.muted)
-    cami:Dock(FILL)
-    cami.Think = function(self)
+    local status = UI.Label(headerPanel, "", "LifeRP.Small", UI.Theme.muted)
+    status:Dock(FILL)
+    Shared.Admin.refreshStatus = function()
+        if not IsValid(status) then return end
         local errors = U.Count(Shared.Admin.invalid)
-        self:SetText(string.format("Revision %d | %s%s", Shared.Admin.revision,
+        status:SetText(string.format("Revision %d | %s%s", Shared.Admin.revision,
             Shared.Admin.draftId and "Draft saved" or "Draft not saved", errors > 0 and (" | " .. errors .. " invalid fields") or ""))
     end
+    Shared.Admin.refreshStatus()
 
     local footer = UI.Toolbar(frame)
     footer:Dock(BOTTOM)
@@ -470,10 +459,6 @@ local function buildPanel()
 
     if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then
         Shared.buildSettings(sheet)
-        if Shared.Admin.mode == Enums.AdminMode.ADVANCED then Shared.buildCatalog(sheet) end
-        Shared.buildPocketTab(sheet)
-        Shared.buildPropertiesTab(sheet)
-        Shared.buildCreditShop(sheet)
     end
     if Shared.can(Priv.INVENTORY_INSPECT) or Shared.can(Priv.INVENTORY_REPAIR) or Shared.can(Priv.ECONOMY_ADJUST)
         or Shared.can(Priv.POLICE_MANAGE) or Shared.can(Priv.PROPERTIES_MANAGE) then

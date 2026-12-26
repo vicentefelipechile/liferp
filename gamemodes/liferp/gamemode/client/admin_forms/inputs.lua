@@ -34,6 +34,16 @@ local CANCEL_WIDTH = 120
 local EDITOR_WIDTH = 600
 local EDITOR_HEIGHT = 700
 local DEFAULT_COLOR = { 200, 200, 200 }
+local BROWSER_WIDTH = 800
+local BROWSER_HEIGHT = 600
+local BROWSER_SEARCH_WIDTH = 560
+local BROWSER_COUNT_WIDTH = 120
+local BROWSER_CELL_W = 118
+local BROWSER_CELL_H = 132
+local BROWSER_CELL_CAP = 180
+local BROWSER_CELL_ICON = 96
+local BROWSER_LABEL_HEIGHT = 20
+local modelCache = nil
 
 -- =========================================================================================================
 -- Helpers
@@ -172,9 +182,93 @@ local function addInput(content, field, value, existing, payload)
     return read
 end
 
+-- Same recursive enumeration the sandbox spawnmenu uses: file.Find's second
+-- return value lists subfolders; useless models are filtered out.
+local function allModels()
+    if modelCache then return modelCache end
+    local list, seen = {}, {}
+    local stack, visited = { "models/" }, {}
+    while #stack > 0 do
+        local folder = table.remove(stack)
+        if not visited[folder] then
+            visited[folder] = true
+            local files, folders = file.Find(folder .. "*", "GAME")
+            if files then
+                for _, fileName in ipairs(files) do
+                    if string.EndsWith(fileName, ".mdl") then
+                        local path = (folder .. fileName):lower()
+                        if not seen[path] and not IsUselessModel(path) then
+                            seen[path] = true
+                            list[#list + 1] = path
+                        end
+                    end
+                end
+            end
+            if folders then
+                for _, sub in ipairs(folders) do stack[#stack + 1] = folder .. sub .. "/" end
+            end
+        end
+    end
+    table.sort(list)
+    modelCache = list
+    return list
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
+
+function UI.OpenModelBrowser(onPick)
+    local frame = UI.Frame("Select model", BROWSER_WIDTH, BROWSER_HEIGHT)
+    local bar = UI.Toolbar(frame)
+    local search = UI.TextEntry(bar)
+    search:SetWide(BROWSER_SEARCH_WIDTH)
+    search:SetPlaceholderText("Search models...")
+    local countLabel = UI.Label(bar, "", "LifeRP.Small", UI.Theme.muted)
+    countLabel:SetWide(BROWSER_COUNT_WIDTH)
+    local grid = UI.Scroll(frame)
+    grid:Dock(FILL)
+    local panel = vgui.Create("DPanel", grid)
+    panel.Paint = function() end
+    grid:AddItem(panel)
+    local function renderModels()
+        if not IsValid(panel) then return end
+        for _, child in ipairs(panel:GetChildren()) do child:Remove() end
+        local wide = math.max(panel:GetWide(), grid:GetWide() - UI.Spacing.md)
+        panel:SetWide(wide)
+        local needle = (search:GetValue() or ""):lower()
+        local cols = math.max(1, math.floor(wide / BROWSER_CELL_W))
+        local shown = 0
+        for _, path in ipairs(allModels()) do
+            if shown >= BROWSER_CELL_CAP then break end
+            if needle == "" or path:lower():find(needle, 1, true) then
+                shown = shown + 1
+                local cx = ((shown - 1) % cols) * BROWSER_CELL_W + 6
+                local cy = math.floor((shown - 1) / cols) * BROWSER_CELL_H + 6
+                local btn = UI.Button(panel, "", function()
+                    frame:Remove()
+                    onPick(path)
+                end)
+                btn:SetPos(cx, cy)
+                btn:SetSize(BROWSER_CELL_W - 8, BROWSER_CELL_H - 8)
+                btn:SetTooltip(path)
+                local icon = UI.ModelIcon(btn, path, BROWSER_CELL_ICON)
+                if icon then icon:SetPos(7, 4) end
+                local short = path:gsub("^models/", ""):gsub("%.mdl$", "")
+                local label = UI.Label(btn, UI.FitText(short, "LifeRP.Small", BROWSER_CELL_W - 16),
+                    "LifeRP.Small", UI.Theme.muted)
+                label:Dock(BOTTOM)
+                label:SetTall(BROWSER_LABEL_HEIGHT)
+                label:SetMouseInputEnabled(false)
+            end
+        end
+        local rows = math.max(1, math.ceil(shown / cols))
+        panel:SetTall(rows * BROWSER_CELL_H + 12)
+        countLabel:SetText(shown .. " shown")
+    end
+    search.OnValueChange = function() renderModels() end
+    renderModels()
+end
 
 function UI.StringListEditor(parent, initial, width, height, onChange, options)
     local panel = UI.Card(parent)
@@ -187,6 +281,7 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
         if onChange then onChange(U.Copy(values)) end
     end
     if options then
+        local checks = {}
         for _, option in ipairs(options) do
             local check = vgui.Create("DCheckBoxLabel", panel)
             check:Dock(TOP)
@@ -202,6 +297,16 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
                 if enabled then values[#values + 1] = option[1] end
                 changed()
             end
+            checks[#checks + 1] = { value = option[1], check = check }
+        end
+        panel.SetValues = function(newValues)
+            values = U.Copy(newValues or {})
+            for _, entry in ipairs(checks) do
+                local selected = false
+                for _, value in ipairs(values) do if value == entry.value then selected = true end end
+                entry.check:SetChecked(selected)
+            end
+            changed()
         end
         return panel
     end
@@ -210,7 +315,7 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
     addBar:DockMargin(0, UI.Spacing.sm, 0, 0)
     local entry = UI.TextEntry(addBar)
     entry:Dock(FILL)
-    entry:SetPlaceholderText("Tool name")
+    entry:SetPlaceholderText("New value")
     local list = UI.Scroll(panel)
     list:Dock(FILL)
     local rows = UI.FillScroll(list)
@@ -242,6 +347,11 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
             local label = UI.Label(row, value)
             label:Dock(FILL)
         end
+    end
+    panel.SetValues = function(newValues)
+        values = U.Copy(newValues or {})
+        changed()
+        render()
     end
     render()
     return panel

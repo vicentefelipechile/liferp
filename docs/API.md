@@ -592,7 +592,7 @@ groups (`IsAdmin`, `IsSuperAdmin`).
 ## Publication flow
 
 1. Open the panel. The active revision and your saved draft are loaded.
-2. Choose **Simple** for module-defined presets, or **Advanced** for precise controls and catalog forms.
+2. Browse the Configuration tab categories in the left rail, or search by setting name, key or description. Every setting has a typed control, with quick-value chips where presets exist.
 3. **Save draft** validates types, ranges, references, installed native/scripted weapon classes and models.
 4. **Publish** requires the draft's base revision to still be active. A stale draft is rejected with a conflict.
 5. The server stores a pending revision, applies domain changes, then marks it active and supersedes the old one.
@@ -637,23 +637,20 @@ The main groups:
 - `chat`: rate window/count, max length, local IC/emote radius, channels.
 - Composite catalogs: `jobs`, `items`, `offers`, `categories`, `doors.overrides`, `positions.maps`.
 
-Settings use compact label/control rows. Descriptions are tooltips;
-internal keys, type names and default-value paragraphs are not displayed.
-Settings and modules use collapsible categories, with expansion state saved
-on the client.
+Settings use label/control rows with the description visible under the label,
+the allowed range and default value as a hint under numeric controls, and
+preset chips showing the exact value they set. The rail badge counts changed
+and invalid fields per category; the **Changes** drawer lists every difference
+from the published revision and jumps to the field. Editor controls, units and
+presets are declared per entry in `entries.lua`; a defaults leaf without an
+entry (or an entry without a leaf) fails schema load.
 
-Simple mode only offers defined presets and choices. Advanced mode exposes
-integer inputs or sliders according to each definition's `editor.control`,
-plus text/list controls when needed. `editor.presets` contains label/value
-pairs owned by the schema definition. Switching modes preserves the draft;
-a value outside the presets displays **Custom** instead of being reset.
-
-Advanced → Catalog provides typed add/edit/remove forms for jobs, items,
-offers, categories, door prices and map locations. Identifiers of existing records are
-fixed. Forms validate references before changing the draft, and removal
-requires confirmation. Category forms set color, allowed jobs, ranks,
-minimum playtime, price percent and the items, jobs and entities that
-inherit those rules.
+Catalog rail sections (jobs, items, offers, categories, door prices, map
+positions, credit shop and pocket & entities) provide typed add/edit/remove
+forms. Identifiers of existing records are fixed. Forms validate references
+before changing the draft, and removal requires confirmation. Category forms
+set color, allowed jobs, ranks, minimum playtime, price percent and the items,
+jobs and entities that inherit those rules.
 
 For map locations, select spawn/jail/release and choose **Use my position**.
 `config.capturePosition` requires `liferp.config.edit` and a living player;

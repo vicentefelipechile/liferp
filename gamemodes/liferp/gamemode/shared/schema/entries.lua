@@ -7,6 +7,7 @@
 -- Constants
 -- =========================================================================================================
 local Entries = LifeRP.Core.Extend("schema").To("entries")
+local U = LifeRP.Internal.Util
 
 local Schema = LifeRP.ConfigSchema or { version = 1, entries = {}, byKey = {} }
 Schema.version = Schema.version or 1
@@ -45,15 +46,17 @@ entry("general.motd", "General", "Rules / MOTD", "text", {
     description = "Text shown in the help menu.",
 })
 entry("general.default_job", "General", "Default job", "string", {
-    default = "citizen", min = 1, max = 48, public = true,
+    default = "citizen", min = 1, max = 48, public = true, editor = { source = "jobs" },
     description = "Job assigned when a character is created. Must exist in the jobs list.",
 })
 entry("general.character_slots", "General", "Character slots", "int", {
     default = 3, min = 1, max = 8, public = true,
+    editor = { presets = { { "1", 1 }, { "3", 3 }, { "5", 5 } } },
     description = "Maximum characters per Steam account.",
 })
 entry("general.starting_money", "General", "Starting money", "int", {
     default = 500, min = 0, max = 100000000,
+    editor = { presets = { { "0", 0 }, { "500", 500 }, { "2,000", 2000 } } },
     description = "Opening balance for every new character.",
 })
 entry("general.death_drop", "General", "Drop inventory on death", "bool", {
@@ -65,26 +68,31 @@ entry("general.arrest_confiscate", "General", "Confiscate on arrest", "bool", {
     description = "When enabled, police arrest moves items to the character's confiscated container.",
 })
 entry("general.character_switch_cooldown", "General", "Character switch cooldown", "int", {
-    default = 30, min = 0, max = 3600,
+    default = 30, min = 0, max = 3600, unit = "s",
     apply = "next switch",
+    editor = { presets = { { "0 s", 0 }, { "30 s", 30 }, { "2 min", 120 } } },
     description = "Seconds between character switches for one account.",
 })
 
 entry("players.death_respawn_delay", "Players", "Respawn delay", "int", {
-    default = 5, min = 1, max = 60, public = true,
+    default = 5, min = 1, max = 60, public = true, unit = "s",
+    editor = { presets = { { "2 s", 2 }, { "5 s", 5 }, { "15 s", 15 } } },
     description = "Seconds before a normal respawn.",
 })
 entry("players.idle_seconds", "Players", "Idle threshold", "int", {
-    default = 900, min = 60, max = 86400,
+    default = 900, min = 60, max = 86400, unit = "s",
+    editor = { presets = { { "5 min", 300 }, { "15 min", 900 }, { "30 min", 1800 } } },
     description = "Seconds without activity before salary is withheld.",
 })
 
 entry("inventory.bag_cols", "Inventory", "Bag columns", "int", {
     default = 6, min = 2, max = 12, public = true, apply = "immediate (overflow to recovery)",
+    editor = { presets = { { "4", 4 }, { "6", 6 }, { "10", 10 } } },
     description = "Grid width of a character bag.",
 })
 entry("inventory.bag_rows", "Inventory", "Bag rows", "int", {
     default = 4, min = 2, max = 10, public = true, apply = "immediate (overflow to recovery)",
+    editor = { presets = { { "2", 2 }, { "4", 4 }, { "8", 8 } } },
     description = "Grid height of a character bag.",
 })
 entry("inventory.pocket_cols", "Inventory", "Pocket columns", "int", {
@@ -101,31 +109,38 @@ entry("inventory.pocketable_entities", "Inventory", "Pocketable entity classes",
 })
 entry("inventory.confiscated_cols", "Inventory", "Confiscated columns", "int", {
     default = 8, min = 2, max = 16, public = true,
+    editor = { presets = { { "4", 4 }, { "8", 8 }, { "12", 12 } } },
     description = "Grid width of the police confiscation container.",
 })
 entry("inventory.confiscated_rows", "Inventory", "Confiscated rows", "int", {
     default = 8, min = 2, max = 16, public = true,
+    editor = { presets = { { "4", 4 }, { "8", 8 }, { "12", 12 } } },
     description = "Grid height of the police confiscation container.",
 })
 entry("inventory.pickup_range", "Inventory", "Pickup range", "int", {
     default = 120, min = 32, max = 300, public = true,
+    editor = { control = "slider", presets = { { "64", 64 }, { "120", 120 }, { "200", 200 } } },
     description = "Maximum distance for picking up a world item.",
 })
 entry("inventory.drop_range", "Inventory", "Drop range", "int", {
     default = 150, min = 32, max = 400, public = true,
+    editor = { control = "slider", presets = { { "64", 64 }, { "150", 150 }, { "250", 250 } } },
     description = "Maximum distance for dropping an item into the world.",
 })
 entry("inventory.max_world_items", "Inventory", "World item limit", "int", {
     default = 256, min = 16, max = 1024,
+    editor = { presets = { { "128", 128 }, { "256", 256 }, { "512", 512 } } },
     description = "Maximum live LifeRP world-item entities. Full capacity rejects new drops without removing inventory.",
 })
 
 entry("economy.max_balance", "Economy", "Maximum balance", "int", {
     default = 10000000, min = 1000, max = 1000000000,
+    editor = { presets = { { "1,000,000", 1000000 }, { "10,000,000", 10000000 }, { "100,000,000", 100000000 } } },
     description = "Upper balance limit. Operations that exceed it are rejected.",
 })
 entry("economy.sell_percent", "Economy", "Sell percentage", "int", {
-    default = 50, min = 0, max = 100, public = true,
+    default = 50, min = 0, max = 100, public = true, unit = "%",
+    editor = { control = "slider", presets = { { "25%", 25 }, { "50%", 50 }, { "100%", 100 } } },
     description = "Percentage of an item's sell price paid to the character.",
 })
 entry("economy.salary_enabled", "Economy", "Salaries enabled", "bool", {
@@ -133,7 +148,8 @@ entry("economy.salary_enabled", "Economy", "Salaries enabled", "bool", {
     description = "Pay configured job salaries on a fixed cycle.",
 })
 entry("economy.salary_interval", "Economy", "Salary interval", "int", {
-    default = 600, min = 60, max = 86400, public = true,
+    default = 600, min = 60, max = 86400, public = true, unit = "s",
+    editor = { presets = { { "5 min", 300 }, { "10 min", 600 }, { "20 min", 1200 } } },
     description = "Seconds between salary cycles.",
 })
 entry("economy.salary_while_arrested", "Economy", "Salary while arrested", "bool", {
@@ -146,15 +162,17 @@ entry("economy.salary_ignore_afk", "Economy", "Ignore AFK for salary", "bool", {
 })
 entry("economy.currency", "Economy", "Currency symbol", "string", {
     default = "$", min = 1, max = 8, public = true,
+    editor = { presets = { { "$", "$" }, { "EUR", "EUR" }, { "CLP", "CLP" } } },
     description = "Symbol shown by the HUD and shop.",
 })
 entry("economy.death_penalty_percent", "Economy", "Death penalty percent", "int", {
-    default = 10, min = 0, max = 100, public = true,
+    default = 10, min = 0, max = 100, public = true, unit = "%",
     description = "Percentage of carried cash charged once on death. Zero disables the penalty.",
 })
-entry("economy.death_penalty_rounding", "Economy", "Death penalty rounding", "string", {
-    default = "floor", min = 4, max = 8, public = true,
-    description = "Rounding used on the cash percentage: floor, nearest or ceil.",
+entry("economy.death_penalty_rounding", "Economy", "Death penalty rounding", "enum", {
+    default = "floor", public = true,
+    values = { { "floor", "Floor (round down)" }, { "nearest", "Nearest" }, { "ceil", "Ceil (round up)" } },
+    description = "Rounding used on the cash percentage.",
 })
 entry("economy.death_penalty_min", "Economy", "Death penalty minimum", "int", {
     default = 0, min = 0, max = 1000000000, public = true,
@@ -199,18 +217,21 @@ entry("properties.enabled", "Properties", "Properties enabled", "bool", {
 })
 entry("properties.default_price", "Properties", "Default door price", "int", {
     default = 300, min = 0, max = 10000000, public = true,
+    editor = { presets = { { "150", 150 }, { "300", 300 }, { "1,000", 1000 } } },
     description = "Price for a door without a per-door override.",
 })
 entry("properties.max_per_account", "Properties", "Properties per account", "int", {
     default = 3, min = 0, max = 100, public = true,
+    editor = { presets = { { "1", 1 }, { "3", 3 }, { "Unlimited (0)", 0 } } },
     description = "Maximum doors owned by one Steam account. Zero disables the limit.",
 })
 entry("properties.max_access", "Properties", "Access entries per door", "int", {
     default = 10, min = 0, max = 100, public = true,
+    editor = { presets = { { "5", 5 }, { "10", 10 }, { "25", 25 } } },
     description = "Maximum Steam accounts on one door access list.",
 })
 entry("properties.resale_percent", "Properties", "Resale payout percent", "int", {
-    default = 60, min = 0, max = 100, public = true,
+    default = 60, min = 0, max = 100, public = true, unit = "%",
     description = "Percentage of the purchase price paid back to the active character when selling a property.",
 })
 entry("properties.rental_price", "Properties", "Prepaid rent price", "int", {
@@ -218,7 +239,7 @@ entry("properties.rental_price", "Properties", "Prepaid rent price", "int", {
     description = "Upfront cost charged to the active character to rent a property group for one term.",
 })
 entry("properties.rental_duration", "Properties", "Rental term seconds", "int", {
-    default = 3600, min = 1, max = 31536000, public = true,
+    default = 3600, min = 1, max = 31536000, public = true, unit = "s",
     description = "Duration in seconds of one prepaid rental term. Expiry never creates debt.",
 })
 
@@ -227,19 +248,23 @@ entry("heists.enabled", "Heists", "Heists enabled", "bool", {
     description = "Enable bank vaults, washers and heist raids.",
 })
 entry("heists.join_seconds", "Heists", "Join window", "int", {
-    default = 30, min = 5, max = 180, public = true,
+    default = 30, min = 5, max = 180, public = true, unit = "s",
+    editor = { presets = { { "15 s", 15 }, { "30 s", 30 }, { "1 min", 60 } } },
     description = "Seconds other criminals can join after a heist starts.",
 })
 entry("heists.duration_seconds", "Heists", "Heist duration", "int", {
-    default = 300, min = 30, max = 1800, public = true,
+    default = 300, min = 30, max = 1800, public = true, unit = "s",
+    editor = { presets = { { "3 min", 180 }, { "5 min", 300 }, { "8 min", 480 } } },
     description = "Seconds the crew must hold the vault after the join window.",
 })
 entry("heists.min_police", "Heists", "Minimum police", "int", {
     default = 3, min = 0, max = 32, public = true,
+    editor = { presets = { { "None (0)", 0 }, { "3", 3 }, { "4", 4 } } },
     description = "Police jobs that must be online before a heist can begin.",
 })
 entry("heists.radius", "Heists", "Heist radius", "int", {
     default = 400, min = 80, max = 2000, public = true,
+    editor = { control = "slider", presets = { { "250", 250 }, { "400", 400 }, { "700", 700 } } },
     description = "Distance from the vault that participants must stay inside.",
 })
 entry("heists.vault_start", "Heists", "Starting vault cash", "int", {
@@ -259,27 +284,29 @@ entry("heists.recharge_amount", "Heists", "Recharge amount", "int", {
     description = "Cash added to each idle vault on every recharge tick.",
 })
 entry("heists.recharge_interval", "Heists", "Recharge interval", "int", {
-    default = 60, min = 5, max = 3600,
+    default = 60, min = 5, max = 3600, unit = "s",
     description = "Seconds between vault recharge ticks.",
 })
 entry("heists.wash_percent", "Heists", "Wash payout percent", "int", {
-    default = 100, min = 1, max = 100, public = true,
+    default = 100, min = 1, max = 100, public = true, unit = "%",
     description = "Percent of dirty cash paid when a bag is washed.",
 })
 entry("heists.halo_seconds", "Heists", "Police halo duration", "int", {
-    default = 45, min = 5, max = 300, public = true,
+    default = 45, min = 5, max = 300, public = true, unit = "s",
     description = "Seconds police see the vault halo after a heist starts.",
 })
 entry("heists.wanted_seconds", "Heists", "Robbery mark duration", "int", {
-    default = 600, min = 30, max = 3600, public = true,
+    default = 600, min = 30, max = 3600, public = true, unit = "s",
     description = "Seconds a non-crew player stays marked after taking a dirty bag.",
 })
 entry("heists.vault_model", "Heists", "Vault model", "string", {
     default = "models/props/cs_assault/MoneyPallet.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for bank vault piles.",
 })
 entry("heists.washer_model", "Heists", "Washer model", "string", {
     default = "models/Humans/Group03/male_04.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for money washers.",
 })
 
@@ -292,31 +319,36 @@ entry("radio.listen_range", "Radio", "Radio listen range", "int", {
     description = "How close a player must stand to a powered radio to hear the host.",
 })
 entry("radio.ad_rotate_seconds", "Radio", "Ad rotation seconds", "int", {
-    default = 12, min = 4, max = 120, public = true,
+    default = 12, min = 4, max = 120, public = true, unit = "s",
     description = "Seconds each approved ad stays on the city screens.",
 })
 entry("radio.contest_host_percent", "Radio", "Contest host cut", "int", {
-    default = 30, min = 0, max = 90,
+    default = 30, min = 0, max = 90, unit = "%",
     description = "Percent of a call-in contest pot kept by the radio host.",
 })
 entry("radio.station_model", "Radio", "Station model", "string", {
     default = "models/props_lab/reciever01b.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for the radio station and microphone.",
 })
 entry("radio.radio_model", "Radio", "Radio model", "string", {
     default = "models/props_lab/citizenradio.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for portable radios.",
 })
 entry("radio.camera_model", "Radio", "Camera model", "string", {
     default = "models/dav0r/camera.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for the live broadcast camera.",
 })
 entry("radio.screen_model", "Radio", "Screen model", "string", {
     default = "models/props_lab/monitor02.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for city screens.",
 })
 entry("radio.kiosk_model", "Radio", "Ad stand model", "string", {
     default = "models/props_lab/monitor01b.mdl", min = 5, max = 256, public = true,
+    editor = { control = "model" },
     description = "World model used for ad stands.",
 })
 entry("radio.image_hosts", "Radio", "Allowed image hosts", "stringlist", {
@@ -333,11 +365,13 @@ entry("police.enabled", "Police", "Police enabled", "bool", {
     description = "Enable arrests, releases and confiscation.",
 })
 entry("police.arrest_duration", "Police", "Arrest duration", "int", {
-    default = 300, min = 30, max = 3600, public = true,
+    default = 300, min = 30, max = 3600, public = true, unit = "s",
+    editor = { presets = { { "2 min", 120 }, { "5 min", 300 }, { "10 min", 600 } } },
     description = "Seconds a character stays jailed.",
 })
 entry("police.arrest_range", "Police", "Arrest range", "int", {
     default = 120, min = 32, max = 500, public = true,
+    editor = { control = "slider", presets = { { "64", 64 }, { "120", 120 }, { "200", 200 } } },
     description = "Maximum distance for an arrest.",
 })
 
@@ -347,6 +381,7 @@ entry("protection.enabled", "Protection", "Protection enabled", "bool", {
 })
 entry("protection.max_props", "Protection", "Props per character", "int", {
     default = 40, min = 0, max = 500, public = true,
+    editor = { presets = { { "20", 20 }, { "40", 40 }, { "80", 80 } } },
     description = "Maximum tracked props per character. Zero disables construction limits.",
 })
 entry("protection.max_props_global", "Protection", "Global props limit", "int", {
@@ -354,7 +389,7 @@ entry("protection.max_props_global", "Protection", "Global props limit", "int", 
     description = "Maximum tracked props across the whole server. Zero disables the global limit.",
 })
 entry("protection.disconnect_grace_seconds", "Protection", "Disconnect cleanup grace", "int", {
-    default = 120, min = 0, max = 300, public = true,
+    default = 120, min = 0, max = 300, public = true, unit = "s",
     description = "Seconds after disconnect before the player's props, entities, vehicles and chairs are removed. Reconnecting cancels cleanup; zero removes immediately. Maximum 300 seconds.",
 })
 entry("protection.allow_prop_damage", "Protection", "Allow prop damage", "bool", {
@@ -368,6 +403,10 @@ entry("protection.allow_physgun", "Protection", "Allow physgun", "bool", {
 entry("protection.allowed_tools", "Protection", "Allowed tools", "stringlist", {
     default = { "spawner", "paint", "colour", "material", "remover" },
     minItems = 0, maxItems = 50, itemMin = 1, itemMax = 48, public = true,
+    editor = { presets = {
+        { "Default tools", { "spawner", "paint", "colour", "material", "remover" } },
+        { "Appearance only", { "paint", "colour", "material" } }, { "None", {} },
+    } },
     description = "Sandbox tools permitted for basic construction by all characters.",
 })
 entry("protection.own_props", "Protection", "Protect props", "bool", {
@@ -518,24 +557,35 @@ entry("weapons.enabled", "Weapons", "Weapon balance module", "bool", {
 })
 
 entry("chat.rate_window", "Chat", "Chat rate window", "int", {
-    default = 10, min = 2, max = 120,
+    default = 10, min = 2, max = 120, unit = "s",
+    editor = { presets = { { "5 s", 5 }, { "10 s", 10 }, { "20 s", 20 } } },
     description = "Rate limit window in seconds.",
 })
 entry("chat.rate_max", "Chat", "Messages per window", "int", {
     default = 6, min = 1, max = 60,
+    editor = { presets = { { "3", 3 }, { "6", 6 }, { "12", 12 } } },
     description = "Messages or commands allowed per rate window.",
 })
 entry("chat.max_length", "Chat", "Maximum message length", "int", {
     default = 200, min = 20, max = 500,
+    editor = { presets = { { "100", 100 }, { "200", 200 }, { "400", 400 } } },
     description = "Maximum characters in a chat message.",
 })
 entry("chat.local_radius", "Chat", "Local chat radius", "int", {
     default = 500, min = 100, max = 2000,
+    editor = { control = "slider", presets = { { "250", 250 }, { "500", 500 }, { "800", 800 } } },
     description = "Maximum distance in game units for IC chat and emotes. OOC and anonymous chat remain global.",
 })
 entry("chat.enabled_channels", "Chat", "Enabled channels", "stringlist", {
     default = { "ic", "ooc", "me", "ano" },
     minItems = 1, maxItems = 4, itemMin = 2, itemMax = 4, public = true,
+    editor = {
+        options = { { "ic", "In character" }, { "ooc", "Out of character" }, { "me", "Actions" }, { "ano", "Anonymous" } },
+        presets = {
+            { "All channels", { "ic", "ooc", "me", "ano" } }, { "Roleplay only", { "ic", "me" } },
+            { "In character only", { "ic" } },
+        },
+    },
     description = "Channels available to players: ic, ooc, me and ano.",
 })
 
@@ -545,6 +595,7 @@ entry("credits.enabled", "Credits", "Credits enabled", "bool", {
 })
 entry("credits.max_balance", "Credits", "Maximum credit balance", "int", {
     default = 10000000, min = 1000, max = 1000000000, public = true,
+    editor = { presets = { { "1,000,000", 1000000 }, { "10,000,000", 10000000 }, { "100,000,000", 100000000 } } },
     description = "Upper credit balance limit. Earnings above it are clamped.",
 })
 entry("credits.starting_balance", "Credits", "Starting credits", "int", {
@@ -552,27 +603,32 @@ entry("credits.starting_balance", "Credits", "Starting credits", "int", {
     description = "Credits granted when a credit account is first created.",
 })
 entry("credits.time_interval", "Credits", "Time reward interval (seconds)", "int", {
-    default = 60, min = 10, max = 86400, public = true,
+    default = 60, min = 10, max = 86400, public = true, unit = "s",
+    editor = { presets = { { "30 s", 30 }, { "1 min", 60 }, { "5 min", 300 } } },
     description = "Seconds of presence on the server between time rewards.",
 })
 entry("credits.time_amount", "Credits", "Time reward amount", "int", {
     default = 2, min = 0, max = 1000000, public = true,
+    editor = { presets = { { "1", 1 }, { "2", 2 }, { "5", 5 } } },
     description = "Credits granted per time interval while connected.",
 })
 entry("credits.daily_amount", "Credits", "Daily reward amount", "int", {
     default = 50, min = 0, max = 1000000, public = true,
+    editor = { presets = { { "25", 25 }, { "50", 50 }, { "100", 100 } } },
     description = "Base credits granted once per day.",
 })
 entry("credits.daily_streak_bonus", "Credits", "Daily streak bonus", "int", {
     default = 10, min = 0, max = 1000000, public = true,
+    editor = { presets = { { "None (0)", 0 }, { "10", 10 }, { "25", 25 } } },
     description = "Extra credits per consecutive day beyond the first.",
 })
 entry("credits.daily_streak_max_days", "Credits", "Daily streak cap (days)", "int", {
     default = 7, min = 1, max = 365, public = true,
+    editor = { presets = { { "3 days", 3 }, { "7 days", 7 }, { "30 days", 30 } } },
     description = "Day count where the streak bonus stops growing.",
 })
 entry("credits.activity_cooldown", "Credits", "Activity cooldown (seconds)", "int", {
-    default = 20, min = 0, max = 3600,
+    default = 20, min = 0, max = 3600, unit = "s",
     description = "Minimum seconds between two paid rewards from the same activity.",
 })
 entry("credits.activity_salary", "Credits", "Salary cycle reward", "int", {
@@ -604,11 +660,12 @@ entry("credits.kill_amount", "Credits", "Kill reward", "int", {
     description = "Credits granted to the killer of another character.",
 })
 entry("credits.kill_cooldown", "Credits", "Kill reward cooldown (seconds)", "int", {
-    default = 30, min = 0, max = 3600,
+    default = 30, min = 0, max = 3600, unit = "s",
     description = "Minimum seconds between two paid kill rewards for one player.",
 })
 entry("credits.case_duplicate_refund_percent", "Credits", "Case duplicate refund (%)", "int", {
-    default = 50, min = 0, max = 100, public = true,
+    default = 50, min = 0, max = 100, public = true, unit = "%",
+    editor = { control = "slider", presets = { { "0%", 0 }, { "50%", 50 }, { "100%", 100 } } },
     description = "Percent of a permanent drop's price refunded as credits when the player already owns it.",
 })
 entry("credits.nametag_enabled", "Credits", "Job nametag enabled", "bool", {
@@ -658,7 +715,33 @@ entry("positions.maps", "Map", "Map positions", "positions", {
     description = "Jail, release and spawn positions per map.",
 })
 
-Schema.ApplyEditorOptions()
+-- Every defaults leaf needs an entry and every entry needs a defaults leaf, or a
+-- setting exists (or is configured) without appearing in the configuration UI.
+local function collectLeaves(value, prefix, leaves)
+    if type(value) == "table" and not U.IsArray(value) then
+        for key, child in pairs(value) do
+            collectLeaves(child, prefix == "" and tostring(key) or prefix .. "." .. tostring(key), leaves)
+        end
+    else
+        leaves[prefix] = true
+    end
+end
+local leaves = {}
+collectLeaves(Schema.Defaults(), "", leaves)
+local missingDefaults, missingEntries = {}, {}
+for key in pairs(Schema.byKey) do
+    if not leaves[key] then missingDefaults[#missingDefaults + 1] = key end
+end
+for key in pairs(leaves) do
+    if not Schema.byKey[key] then missingEntries[#missingEntries + 1] = key end
+end
+table.sort(missingDefaults)
+table.sort(missingEntries)
+if #missingDefaults > 0 or #missingEntries > 0 then
+    error("Schema entries/defaults mismatch. Entries without defaults: "
+        .. table.concat(missingDefaults, ", ") .. ". Defaults without entries: "
+        .. table.concat(missingEntries, ", "), 0)
+end
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================

@@ -46,15 +46,6 @@ local SAVE_WIDTH = 260
 local SAVE_HEIGHT = 34
 local BROWSE_WIDTH = 110
 local MODEL_ROW_HEIGHT = 32
-local BROWSER_WIDTH = 800
-local BROWSER_HEIGHT = 600
-local BROWSER_SEARCH_WIDTH = 560
-local COUNT_WIDTH = 120
-local CELL_W = 118
-local CELL_H = 132
-local CELL_CAP = 180
-local CELL_ICON = 96
-local CELL_LABEL_HEIGHT = 20
 local DEFAULT_MODEL = "models/props_junk/cardboard_box004a.mdl"
 
 -- =========================================================================================================
@@ -70,44 +61,10 @@ local DEFAULT_MODEL = "models/props_junk/cardboard_box004a.mdl"
 -- name, state filters (all / defined / pocketable / undefined), pocket
 -- conversion toggle and the full item definition form (dropdowns and
 -- sliders, model preview) saved into the config draft.
-local function buildPocketTab(sheet)
-    local page = vgui.Create("DPanel", sheet)
-    sheet:AddSheet("Pocket & Entities", page, "icon16/magnifier.png")
+local function buildPocketTab(page)
     page.Paint = function() end
     local editable = Shared.can(Priv.CONFIG_EDIT)
     local entityInfo = {}
-    local modelCache = nil
-    -- Same recursive enumeration the sandbox spawnmenu uses: file.Find's
-    -- second return value lists subfolders; useless models are filtered out.
-    local function allModels()
-        if modelCache then return modelCache end
-        local list, seen = {}, {}
-        local stack, visited = { "models/" }, {}
-        while #stack > 0 do
-            local folder = table.remove(stack)
-            if not visited[folder] then
-                visited[folder] = true
-                local files, folders = file.Find(folder .. "*", "GAME")
-                if files then
-                    for _, fileName in ipairs(files) do
-                        if string.EndsWith(fileName, ".mdl") then
-                            local path = (folder .. fileName):lower()
-                            if not seen[path] and not IsUselessModel(path) then
-                                seen[path] = true
-                                list[#list + 1] = path
-                            end
-                        end
-                    end
-                end
-                if folders then
-                    for _, sub in ipairs(folders) do stack[#stack + 1] = folder .. sub .. "/" end
-                end
-            end
-        end
-        table.sort(list)
-        modelCache = list
-        return list
-    end
     local selected = nil
     local listFilter = "all"
     local selectClass
@@ -406,69 +363,12 @@ local function buildPocketTab(sheet)
                 end
             end
         end
-        local function openModelBrowser()
-            local frame = UI.Frame("Select model", BROWSER_WIDTH, BROWSER_HEIGHT)
-            local bar = UI.Toolbar(frame)
-            local browserSearch = UI.TextEntry(bar)
-            browserSearch:SetWide(BROWSER_SEARCH_WIDTH)
-            browserSearch:SetPlaceholderText("Search models...")
-            local countLabel = UI.Label(bar, "", "LifeRP.Small", UI.Theme.muted)
-            countLabel:SetWide(COUNT_WIDTH)
-            local grid = UI.Scroll(frame)
-            grid:Dock(FILL)
-            local panel = vgui.Create("DPanel", grid)
-            panel.Paint = function() end
-            grid:AddItem(panel)
-            local function renderModels()
-                for _, child in ipairs(panel:GetChildren()) do child:Remove() end
-                local wide = math.max(panel:GetWide(), grid:GetWide() - UI.Spacing.md)
-                panel:SetWide(wide)
-                local needle = (browserSearch:GetValue() or ""):lower()
-                local cols = math.max(1, math.floor(wide / CELL_W))
-                local shown = 0
-                for _, path in ipairs(allModels()) do
-                    if shown >= CELL_CAP then break end
-                    if needle == "" or path:lower():find(needle, 1, true) then
-                        shown = shown + 1
-                        local cx = ((shown - 1) % cols) * CELL_W + 6
-                        local cy = math.floor((shown - 1) / cols) * CELL_H + 6
-                        local btn = UI.Button(panel, "", function()
-                            modelEntry:SetText(path)
-                            if icon then pcall(function() icon:SetModel(path) end) end
-                            frame:Remove()
-                        end)
-                        btn:SetPos(cx, cy)
-                        btn:SetSize(CELL_W - 8, CELL_H - 8)
-                        btn:SetTooltip(path)
-                        local cellIcon = UI.ModelIcon(btn, path, CELL_ICON)
-                        if cellIcon then
-                            cellIcon:SetPos(7, 4)
-                        end
-                        local short = path:gsub("^models/", ""):gsub("%.mdl$", "")
-                        local lab = UI.Label(btn, UI.FitText(short, "LifeRP.Small", CELL_W - 16),
-                            "LifeRP.Small", UI.Theme.muted)
-                        lab:Dock(BOTTOM)
-                        lab:SetTall(CELL_LABEL_HEIGHT)
-                        lab:DockMargin(UI.Spacing.xs, 0, UI.Spacing.xs, UI.Spacing.xs)
-                        lab:SetMouseInputEnabled(false)
-                    end
-                end
-                local rows = math.max(1, math.ceil(shown / cols))
-                panel:SetTall(rows * CELL_H + 12)
-                countLabel:SetText(shown .. " shown")
-            end
-            browserSearch.OnValueChange = function() renderModels() end
-            local lastNeedle = ""
-            browserSearch.Think = function(self)
-                local value = self:GetValue()
-                if value ~= lastNeedle then
-                    lastNeedle = value
-                    renderModels()
-                end
-            end
-            renderModels()
-        end
-        local browse = UI.Button(modelRow, "Browse...", openModelBrowser)
+        local browse = UI.Button(modelRow, "Browse...", function()
+            UI.OpenModelBrowser(function(path)
+                modelEntry:SetText(path)
+                if icon then pcall(function() icon:SetModel(path) end) end
+            end)
+        end)
         browse:Dock(RIGHT)
         browse:SetWide(BROWSE_WIDTH)
         browse:DockMargin(UI.Spacing.sm, 0, 0, 0)

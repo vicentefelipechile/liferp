@@ -28,7 +28,8 @@ local Priv = Enums.Privilege
 local function loadPanelData()
     Shared.Admin.invalid = {}
     Shared.Admin.fieldErrorRefreshers = {}
-    Shared.Admin.refreshDiff = nil
+    Shared.Admin.refreshCounts = nil
+    Shared.Admin.refreshStatus = nil
     local steps = {}
 
     if Shared.can(Priv.CONFIG_VIEW) then

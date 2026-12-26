@@ -46,7 +46,8 @@ local function validateBasic(value, definition, errors)
     elseif kind == Enums.SchemaFieldKind.ENUM then
         local valid = false
         for _, option in ipairs(definition.values or {}) do
-            if value == option then valid = true break end
+            local optionValue = type(option) == "table" and option[1] or option
+            if value == optionValue then valid = true break end
         end
         if not valid then failure(errors, definition.key, "Invalid option.") end
     elseif kind == Enums.SchemaFieldKind.STRINGLIST then

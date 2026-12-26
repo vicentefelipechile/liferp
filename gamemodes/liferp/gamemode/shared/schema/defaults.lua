@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / shared/schema/defaults.lua
--- Default configuration payload, editor presets and normalization.
+-- Default configuration payload and normalization.
 -- =========================================================================================================
 -- =========================================================================================================
 -- Imports
@@ -19,64 +19,10 @@ local OLD_FULL_CHANNELS = { ic = true, ooc = true, me = true }
 local OLD_FULL_CHANNEL_COUNT = 3
 local ANONYMOUS_CHANNEL = "ano"
 
--- Presets and advanced controls belong to the configuration definition, not to the interface.
-local editorOptions = {
-    ["general.character_slots"] = { presets = { { "One character", 1 }, { "Standard", 3 }, { "Extended", 5 } } },
-    ["general.starting_money"] = { presets = { { "None", 0 }, { "Standard", 500 }, { "Generous", 2000 } } },
-    ["general.character_switch_cooldown"] = { presets = { { "None", 0 }, { "Standard", 30 }, { "Long", 120 } } },
-    ["players.death_respawn_delay"] = { presets = { { "Short", 2 }, { "Standard", 5 }, { "Long", 15 } } },
-    ["players.idle_seconds"] = { presets = { { "5 minutes", 300 }, { "15 minutes", 900 }, { "30 minutes", 1800 } } },
-    ["inventory.bag_cols"] = { presets = { { "Narrow", 4 }, { "Standard", 6 }, { "Wide", 10 } } },
-    ["inventory.bag_rows"] = { presets = { { "Small", 2 }, { "Standard", 4 }, { "Large", 8 } } },
-    ["inventory.confiscated_cols"] = { presets = { { "Small", 4 }, { "Standard", 8 }, { "Large", 12 } } },
-    ["inventory.confiscated_rows"] = { presets = { { "Small", 4 }, { "Standard", 8 }, { "Large", 12 } } },
-    ["inventory.pickup_range"] = { control = "slider", presets = { { "Close", 64 }, { "Standard", 120 }, { "Far", 200 } } },
-    ["inventory.drop_range"] = { control = "slider", presets = { { "Close", 64 }, { "Standard", 150 }, { "Far", 250 } } },
-    ["inventory.max_world_items"] = { presets = { { "Low", 128 }, { "Standard", 256 }, { "High", 512 } } },
-    ["economy.max_balance"] = { presets = { { "Low", 1000000 }, { "Standard", 10000000 }, { "High", 100000000 } } },
-    ["economy.sell_percent"] = { control = "slider", presets = { { "Low", 25 }, { "Standard", 50 }, { "Full value", 100 } } },
-    ["economy.salary_interval"] = { presets = { { "5 minutes", 300 }, { "10 minutes", 600 }, { "20 minutes", 1200 } } },
-    ["economy.currency"] = { presets = { { "Dollar", "$" }, { "Euro", "EUR" }, { "Peso", "CLP" } } },
-    ["properties.default_price"] = { presets = { { "Low", 150 }, { "Standard", 300 }, { "High", 1000 } } },
-    ["properties.max_per_account"] = { presets = { { "One", 1 }, { "Standard", 3 }, { "Unlimited", 0 } } },
-    ["properties.max_access"] = { presets = { { "Small", 5 }, { "Standard", 10 }, { "Large", 25 } } },
-    ["police.arrest_duration"] = { presets = { { "Short", 120 }, { "Standard", 300 }, { "Long", 600 } } },
-    ["police.arrest_range"] = { control = "slider", presets = { { "Close", 64 }, { "Standard", 120 }, { "Far", 200 } } },
-    ["protection.max_props"] = { presets = { { "Low", 20 }, { "Standard", 40 }, { "High", 80 } } },
-    ["protection.allowed_tools"] = { presets = {
-        { "Standard", { "spawner", "paint", "colour", "material", "remover" } },
-        { "Appearance only", { "paint", "colour", "material" } }, { "None", {} },
-    } },
-    ["chat.rate_window"] = { presets = { { "Short", 5 }, { "Standard", 10 }, { "Long", 20 } } },
-    ["chat.rate_max"] = { presets = { { "Strict", 3 }, { "Standard", 6 }, { "Relaxed", 12 } } },
-    ["chat.max_length"] = { presets = { { "Short", 100 }, { "Standard", 200 }, { "Long", 400 } } },
-    ["chat.local_radius"] = { control = "slider", presets = { { "Quiet", 250 }, { "Standard", 500 }, { "Loud", 800 } } },
-    ["heists.join_seconds"] = { presets = { { "Short", 15 }, { "Standard", 30 }, { "Long", 60 } } },
-    ["heists.duration_seconds"] = { presets = { { "Short", 180 }, { "Standard", 300 }, { "Long", 480 } } },
-    ["heists.min_police"] = { presets = { { "None", 0 }, { "Standard", 3 }, { "Heavy", 4 } } },
-    ["heists.radius"] = { control = "slider", presets = { { "Tight", 250 }, { "Standard", 400 }, { "Wide", 700 } } },
-    ["chat.enabled_channels"] = { presets = {
-        { "All channels", { "ic", "ooc", "me", "ano" } }, { "Roleplay only", { "ic", "me" } }, { "In character only", { "ic" } },
-    } },
-    ["credits.max_balance"] = { presets = { { "Low", 1000000 }, { "Standard", 10000000 }, { "High", 100000000 } } },
-    ["credits.time_interval"] = { presets = { { "30 seconds", 30 }, { "1 minute", 60 }, { "5 minutes", 300 } } },
-    ["credits.time_amount"] = { presets = { { "Small", 1 }, { "Standard", 2 }, { "Generous", 5 } } },
-    ["credits.daily_amount"] = { presets = { { "Small", 25 }, { "Standard", 50 }, { "Generous", 100 } } },
-    ["credits.daily_streak_bonus"] = { presets = { { "None", 0 }, { "Standard", 10 }, { "Generous", 25 } } },
-    ["credits.daily_streak_max_days"] = { presets = { { "3 days", 3 }, { "7 days", 7 }, { "30 days", 30 } } },
-    ["credits.case_duplicate_refund_percent"] = { control = "slider", presets = { { "None", 0 }, { "Half", 50 }, { "Full", 100 } } },
-}
+-- Editor controls and presets live on each entry in entries.lua; this file owns only payload defaults.
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
-local function applyEditorOptions()
-    for key, options in pairs(editorOptions) do
-        local definition = Schema.byKey and Schema.byKey[key]
-        if definition then definition.editor = options end
-    end
-end
-Schema.ApplyEditorOptions = applyEditorOptions
-
 local defaults = {
     general = {
         server_name = "LifeRP - Mapping Latam",
@@ -639,7 +585,6 @@ function Schema.Normalize(payload)
 end
 
 function Schema.GetEntry(key)
-    applyEditorOptions()
     return Schema.byKey[key]
 end
 
