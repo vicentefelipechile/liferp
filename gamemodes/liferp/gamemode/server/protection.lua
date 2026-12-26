@@ -158,7 +158,10 @@ local function camiAllows(ply, privilege)
     local cami = _G.CAMI
     -- CAMI is an optional external backend; missing CAMI must not invent access.
     if type(cami) == "table" and type(cami.PlayerHasAccess) == "function" then
-        local ok, hasAccess = pcall(cami.PlayerHasAccess, ply, privilege)
+        local hasAccess = false
+        local ok = pcall(cami.PlayerHasAccess, ply, privilege, function(result)
+            hasAccess = result == true
+        end)
         if ok and hasAccess then return true end
     end
     if privilege == BYPASS_PRIVILEGE then

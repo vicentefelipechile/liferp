@@ -186,12 +186,17 @@ function A.Can(actor, privilege)
 
     local cami = A.CAMI()
     if A.Available() then
-        local ok, hasAccess = pcall(cami.PlayerHasAccess, actor, privilege)
-        if ok and type(hasAccess) == "boolean" then return hasAccess end
+        -- CAMI only answers through the callback, never by return value; the
+        -- installed backends (ULib) reply synchronously, so capture that reply.
+        local hasAccess = false
+        local ok, err = pcall(cami.PlayerHasAccess, actor, privilege, function(result)
+            hasAccess = result == true
+        end)
         if not ok then
-            LifeRP.Core.Diagnostics.Report("Admin", "cami_sync_query_failed", tostring(hasAccess), { privilege = privilege })
+            LifeRP.Core.Diagnostics.Report("Admin", "cami_sync_query_failed", tostring(err), { privilege = privilege })
+            return false
         end
-        return false
+        return hasAccess
     end
 
     return A.Fallback(actor, definition)

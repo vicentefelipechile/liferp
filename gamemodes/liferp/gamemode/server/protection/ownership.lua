@@ -242,36 +242,35 @@ local function claim(ply, ent)
     if Shared.owned[ent] then return true end
     local players = Core.Service("Players")
     local character = players.GetCharacter(ply)
-    if not character then
-        notify(ply, "Select a character before spawning props.", "error")
-        return false
-    end
-    if not canBuild(ply) and not isBypass(ply) then
-        notify(ply, "You do not have construction permissions.", "error")
-        return false
-    end
     if not isBypass(ply) then
+        if not character then
+            notify(ply, "Select a character before spawning props.", "error")
+            return false
+        end
+        if not canBuild(ply) then
+            notify(ply, "You do not have construction permissions.", "error")
+            return false
+        end
         local allowed, reason = constructionCheck(ply, ent:GetPos())
         if not allowed then
             notify(ply, constructionMessage(reason), "error")
             return false
         end
-    end
-
-    local maxProps = Shared.ownershipLimit()
-    if maxProps > 0 and ownedCount(Shared.steamidOf(ply), character.id) >= maxProps then
-        notify(ply, string.format("You reached the prop limit (%d).", maxProps), "error")
-        return false
-    end
-    local maxGlobal = Shared.globalLimit()
-    if maxGlobal > 0 and globalOwnedCount() >= maxGlobal then
-        notify(ply, string.format("The server prop limit (%d) has been reached.", maxGlobal), "error")
-        return false
+        local maxProps = Shared.ownershipLimit()
+        if maxProps > 0 and ownedCount(Shared.steamidOf(ply), character.id) >= maxProps then
+            notify(ply, string.format("You reached the prop limit (%d).", maxProps), "error")
+            return false
+        end
+        local maxGlobal = Shared.globalLimit()
+        if maxGlobal > 0 and globalOwnedCount() >= maxGlobal then
+            notify(ply, string.format("The server prop limit (%d) has been reached.", maxGlobal), "error")
+            return false
+        end
     end
 
     Shared.owned[ent] = {
         steamid = Shared.steamidOf(ply),
-        characterId = character.id,
+        characterId = character and character.id,
         createdAt = os.time(),
     }
     local dimensions = Core.Service("Dimensions")
@@ -535,14 +534,16 @@ Ownership.Api("SendState", sendState)
 
 Ownership.Start(function()
     local function spawnAllowed(ply)
-        if not canBuild(ply) then
-            notify(ply, constructionMessage(not IsValid(ply) or not ply:Alive() and "dead" or "arrested"), "error")
-            return false
-        end
+        if isBypass(ply) then return true end
         local players = Core.Service("Players")
         local character = players.GetCharacter(ply)
+        if not canBuild(ply) then
+            local reason = not ply:Alive() and "dead" or not character and "no_character" or "arrested"
+            notify(ply, constructionMessage(reason), "error")
+            return false
+        end
         local maxProps = Shared.ownershipLimit()
-        if character and maxProps > 0 and ownedCount(Shared.steamidOf(ply), character.id) >= maxProps then
+        if maxProps > 0 and ownedCount(Shared.steamidOf(ply), character.id) >= maxProps then
             notify(ply, string.format("You reached the prop limit (%d).", maxProps), "error")
             return false
         end
@@ -551,7 +552,6 @@ Ownership.Start(function()
             notify(ply, string.format("The server prop limit (%d) has been reached.", maxGlobal), "error")
             return false
         end
-        if isBypass(ply) then return true end
         local trace = IsValid(ply) and ply:GetEyeTrace() or nil
         if trace and IsValid(trace.Entity) and trace.Entity:IsPlayer() then
             notify(ply, "You cannot spawn props on players.", "error")
