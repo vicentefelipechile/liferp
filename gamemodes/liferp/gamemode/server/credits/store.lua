@@ -215,7 +215,7 @@ end
 local function removeTrail(ply)
     local trail = liveTrails[ply]
     liveTrails[ply] = nil
-    if IsValid(trail.ent) then trail.ent:Remove() end
+    if trail and IsValid(trail.ent) then trail.ent:Remove() end
 end
 
 local TRAIL_START_SIZE = 32

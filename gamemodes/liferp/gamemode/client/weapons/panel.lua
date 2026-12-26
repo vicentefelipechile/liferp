@@ -785,7 +785,7 @@ end
 
 local function adminLocal()
     local ply = LocalPlayer()
-    return ply:IsAdmin() or ply:IsSuperAdmin()
+    return IsValid(ply) and (ply:IsAdmin() or ply:IsSuperAdmin())
 end
 
 local function alreadyAdded()
