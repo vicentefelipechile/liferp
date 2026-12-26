@@ -59,6 +59,7 @@ end
 
 local function reloadCatalog()
     local entries = LifeRP.Config.Get("credit_shop.entries")
+    if type(entries) ~= "table" then entries = {} end
     local index, list = {}, {}
     for _, entry in ipairs(entries) do
         local copy = U.Copy(entry)
@@ -638,7 +639,6 @@ Store.Api("StoreState", storeState)
 
 Store.Init(function(ctx)
     Shared.Storage = ctx.Service("Storage")
-    reloadCatalog()
     ctx.SetService(Shared)
 end)
 
