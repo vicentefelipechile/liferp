@@ -90,7 +90,7 @@ local function buildPocketTab(sheet)
                 local files, folders = file.Find(folder .. "*", "GAME")
                 if files then
                     for _, fileName in ipairs(files) do
-                        if fileName:sub(-4) == ".mdl" then
+                        if string.EndsWith(fileName, ".mdl") then
                             local path = (folder .. fileName):lower()
                             if not seen[path] and not IsUselessModel(path) then
                                 seen[path] = true

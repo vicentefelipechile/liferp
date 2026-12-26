@@ -733,12 +733,8 @@ MoneyGiver.Start(function()
     MoneyGiver.Action("economy.chequeDrop", function(ply, data)
         local target
         if data and type(data.targetSteam) == "string" then
-            for _, other in ipairs(player.GetAll()) do
-                if IsValid(other) and other:SteamID64() == data.targetSteam then
-                    target = other
-                    break
-                end
-            end
+            target = player.GetBySteamID64(data.targetSteam)
+            if target == false then target = nil end
         end
         return writeCheque(ply, target, data and data.amount, data and data.requestId)
     end, { rate = { max = 6, window = 10 } })

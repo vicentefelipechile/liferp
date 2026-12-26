@@ -47,7 +47,7 @@ local creditGestures = {
     ACT_GMOD_GESTURE_AGREE = true,
     ACT_GMOD_GESTURE_DISAGREE = true,
     ACT_GMOD_GESTURE_BECON = true,
-    ACT_GMOD_GESTURE_TAUNT = true,
+    ACT_GMOD_TAUNT_CHEER = true,
     ACT_GMOD_GESTURE_WAVE = true,
 }
 
@@ -142,7 +142,7 @@ local function validateJobs(jobs, errors, payload)
                 end
             end
             if job.model == "" then job.model = nil end
-            if job.model ~= nil and (type(job.model) ~= "string" or #job.model > 256 or job.model:sub(-4) ~= ".mdl") then
+            if job.model ~= nil and (type(job.model) ~= "string" or #job.model > 256 or not string.EndsWith(job.model, ".mdl")) then
                 Internal.failure(errors, prefix .. ".model", "Job model must be a model path ending in .mdl.")
             end
             if job.capabilities ~= nil then
@@ -561,7 +561,7 @@ end
 
 local function creditModelField(entry, field, prefix, errors, options, label)
     local value = creditRequiredPath(entry, field, prefix, errors, label)
-    if value ~= nil and value:sub(-4) ~= ".mdl" then
+    if value ~= nil and not string.EndsWith(value, ".mdl") then
         Internal.failure(errors, prefix .. "." .. field, label .. " must end in .mdl.")
     elseif value ~= nil and options.hasModel and not options.hasModel(value) then
         Internal.failure(errors, prefix .. "." .. field, "Installed model not found: " .. value)

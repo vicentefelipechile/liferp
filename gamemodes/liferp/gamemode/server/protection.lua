@@ -298,14 +298,12 @@ end
 -- True when the entity bounds already overlap a player hull, so a drop would trap them inside it.
 local function overlapsPlayer(ent, exceptPly)
     if not IsValid(ent) or ent:IsPlayer() then return false end
-    local mins, maxs = ent:WorldSpaceCollisionBounds()
+    local mins, maxs = ent:WorldSpaceAABB()
     for _, ply in ipairs(player.GetAll()) do
         if IsValid(ply) and ply ~= exceptPly and ply:Alive() then
             local pMins, pMaxs = ply:GetCollisionBounds()
             local pos = ply:GetPos()
-            if pos.x + pMins.x <= maxs.x and pos.x + pMaxs.x >= mins.x
-                and pos.y + pMins.y <= maxs.y and pos.y + pMaxs.y >= mins.y
-                and pos.z + pMins.z <= maxs.z and pos.z + pMaxs.z >= mins.z then
+            if util.IsBoxIntersectingBox(mins, maxs, pos + pMins, pos + pMaxs) then
                 return true
             end
         end

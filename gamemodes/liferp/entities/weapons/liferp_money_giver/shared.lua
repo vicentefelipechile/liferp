@@ -13,7 +13,6 @@ SWEP.LifeRPUtility = true
 
 SWEP.Slot = 1
 SWEP.SlotPos = 2
-SWEP.HoldType = "slam"
 SWEP.ViewModel = "models/weapons/c_slam.mdl"
 SWEP.WorldModel = "models/weapons/w_slam.mdl"
 SWEP.UseHands = true
@@ -64,7 +63,7 @@ end
 
 function SWEP:Think()
     -- Reload() repeats every tick while +reload is held; open the offer once per press.
-    if CLIENT and IsValid(self.Owner) and not self.Owner:KeyDown(IN_RELOAD) then
+    if CLIENT and IsFirstTimePredicted() and IsValid(self.Owner) and not self.Owner:KeyDown(IN_RELOAD) then
         self._lifeRPReloadHeld = false
     end
 end

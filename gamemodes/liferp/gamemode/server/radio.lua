@@ -257,9 +257,9 @@ local function spawnRecord(record, ply)
         local physics = ent:GetPhysicsObject()
         if IsValid(physics) then physics:EnableMotion(false) end
     end
-    if ent.SetRadioId then ent:SetRadioId(record.id) end
-    if ent.SetOwnerName then ent:SetOwnerName(record.ownerName or "") end
-    if ent.SetPowered then ent:SetPowered(record.powered ~= false) end
+    ent:SetRadioId(record.id)
+    ent:SetOwnerName(record.ownerName or "")
+    ent:SetPowered(record.powered ~= false)
     if IsValid(ply) then
         local dimensions = Core.Service("Dimensions")
         dimensions.SetEntity(ent, dimensions.GetPlayer(ply))
@@ -371,10 +371,11 @@ end
 local function nearPoweredRadio(ply)
     if not IsValid(ply) then return false end
     local range = listenRange()
+    local rangeSqr = range * range
     local origin = ply:GetPos()
     for _, ent in ipairs(ents.FindByClass(RADIO_CLASS)) do
         if IsValid(ent) and ent:GetPowered() and sameDimension(ply, ent)
-            and origin:Distance(ent:GetPos()) <= range then
+            and origin:DistToSqr(ent:GetPos()) <= rangeSqr then
             return true
         end
     end
@@ -454,7 +455,7 @@ local function hostAllowed(host)
     for _, allowed in ipairs(imageHosts()) do
         if type(allowed) == "string" and allowed ~= "" then
             local name = string.lower(allowed)
-            if host == name or host:sub(-(#name + 1)) == "." .. name then
+            if host == name or string.EndsWith(host, "." .. name) then
                 return true
             end
         end

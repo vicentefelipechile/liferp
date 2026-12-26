@@ -63,7 +63,7 @@ local function bar(x, y, w, h, frac, color)
 end
 local function weaponName(weapon)
     local name = weapon.GetPrintName and weapon:GetPrintName() or ""
-    if name:sub(1, 1) == "#" then name = language.GetPhrase(name:sub(2)) or "" end
+    if string.StartsWith(name, "#") then name = language.GetPhrase(name:sub(2)) or "" end
     if name == "" or name == weapon:GetClass() then
         name = weapon:GetClass():gsub("^weapon_", ""):gsub("_", " ")
     end

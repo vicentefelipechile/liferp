@@ -44,7 +44,7 @@ local GESTURES = {
     { "ACT_GMOD_GESTURE_AGREE", "Agree" },
     { "ACT_GMOD_GESTURE_DISAGREE", "Disagree" },
     { "ACT_GMOD_GESTURE_BECON", "Beckon" },
-    { "ACT_GMOD_GESTURE_TAUNT", "Taunt" },
+    { "ACT_GMOD_TAUNT_CHEER", "Taunt" },
     { "ACT_GMOD_GESTURE_WAVE", "Wave" },
 }
 

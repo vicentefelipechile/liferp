@@ -107,7 +107,7 @@ local function normalizeModule(id, spec)
     if definition.reloadable then
         local target = definition.file
         local safe = type(target) == "string" and target:match("^[%w_%-/%.]+$")
-        if not safe or target:find("..", 1, true) or target:sub(1, 1) == "/" or target:sub(-1) == "/" then
+        if not safe or target:find("..", 1, true) or string.StartsWith(target, "/") or string.EndsWith(target, "/") then
             error("reloadable module " .. id .. " needs a safe relative file or folder path", 3)
         end
     end
@@ -265,10 +265,10 @@ local function newContext(record)
         return string.format("LifeRP.%s.%d.%s.%d", record.id, record.generation, kind, sequence)
     end
 
-    function ctx.Hook(event, fn, priority)
+    function ctx.Hook(event, fn)
         if type(event) ~= "string" or type(fn) ~= "function" then error("Hook(event, fn) required", 2) end
         local id = nextId("hook")
-        hook.Add(event, id, fn, priority)
+        hook.Add(event, id, fn)
         record.resources[#record.resources + 1] = { kind = Enums.ResourceKind.HOOK, event = event, id = id }
         return id
     end

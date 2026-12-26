@@ -221,9 +221,7 @@ end
 function U.FormatMoney(amount, symbol)
     amount = math.floor(tonumber(amount) or 0)
     local negative = amount < 0
-    local digits = tostring(math.abs(amount))
-    local formatted = digits:reverse():gsub("(%d%d%d)", "%1."):reverse()
-    if formatted:sub(1, 1) == "." then formatted = formatted:sub(2) end
+    local formatted = string.Comma(math.abs(amount), ".")
     return (negative and "-" or "") .. (symbol or "$") .. formatted
 end
 

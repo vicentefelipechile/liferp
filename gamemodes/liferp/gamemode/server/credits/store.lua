@@ -224,7 +224,7 @@ local TRAIL_LIFETIME = 5
 
 local function trailTexture(material)
     local path = material
-    if path:sub(-4) == ".vmt" then path = path:sub(1, -5) end
+    if string.EndsWith(path, ".vmt") then path = path:sub(1, -5) end
     return path .. ".vmt"
 end
 

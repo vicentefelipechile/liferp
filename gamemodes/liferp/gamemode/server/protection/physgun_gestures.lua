@@ -77,8 +77,8 @@ end
 -- =========================================================================================================
 
 Gestures.Start(function()
-    -- hook.Call stops at the first non-nil return, so this must run before ownership or dimensions denials.
-    Gestures.Hook("PhysgunPickup", handlePhysgunPickup, HOOK_HIGH)
+    -- hook.Call has no priority ordering in this build; the handler denies when it runs.
+    Gestures.Hook("PhysgunPickup", handlePhysgunPickup)
     Gestures.Hook("PlayerDisconnected", function(ply)
         lastGesture[ply] = nil
     end)

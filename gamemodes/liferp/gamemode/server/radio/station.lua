@@ -228,7 +228,7 @@ local function toggleRadio(actor, radioId, requestId)
         record.powered = not (record.powered ~= false)
         world.radios[radioId] = record
         Shared.saveWorld(game.GetMap(), world)
-        if IsValid(ent) and ent.SetPowered then ent:SetPowered(record.powered) end
+        if IsValid(ent) then ent:SetPowered(record.powered) end
         Shared.storeRequest(requestId, "radio.toggleRadio", actor, characterId, { radioId = radioId, powered = record.powered })
         return U.Ok({ radioId = radioId, powered = record.powered })
     end)

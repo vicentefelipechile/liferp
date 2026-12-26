@@ -14,4 +14,5 @@ ENT.AdminOnly = true
 function ENT:SetupDataTables()
     self:NetworkVar("String", 0, "RadioId")
     self:NetworkVar("String", 1, "OwnerName")
+    self:NetworkVar("Bool", 0, "Powered")
 end

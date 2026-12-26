@@ -13,7 +13,6 @@ SWEP.AdminOnly = false
 
 SWEP.Slot = 1
 SWEP.SlotPos = 1
-SWEP.HoldType = "normal"
 SWEP.ViewModel = "models/weapons/v_crowbar.mdl"
 SWEP.WorldModel = "models/weapons/w_crowbar.mdl"
 SWEP.UseHands = true
@@ -57,13 +56,14 @@ end
 function SWEP:Think()
     -- Reload() repeats every tick while +reload is held; clear the latch
     -- only on release so one hold = one inventory toggle.
-    if CLIENT and IsValid(self.Owner) and not self.Owner:KeyDown(IN_RELOAD) then
+    if CLIENT and IsFirstTimePredicted() and IsValid(self.Owner) and not self.Owner:KeyDown(IN_RELOAD) then
         self._lifeRPReloadHeld = false
     end
 end
 
 function SWEP:Reload()
     if CLIENT then
+        if not IsFirstTimePredicted() then return end
         if self._lifeRPReloadHeld then return end
         self._lifeRPReloadHeld = true
         LifeRP.UI.InventoryKey()
