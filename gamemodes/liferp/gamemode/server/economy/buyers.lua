@@ -428,6 +428,7 @@ Buyers.Start(function()
 
     Buyers.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) or not ent.LifeRPBuyerId then return end
+        if not Core.ClaimUse(ply) then return false end
         local buyer = loadBuyers(game.GetMap())[ent.LifeRPBuyerId]
         if type(buyer) == "table" and ply:GetPos():Distance(Vector(tonumber(buyer.x) or 0,
             tonumber(buyer.y) or 0, tonumber(buyer.z) or 0)) <= BUYER_RANGE then

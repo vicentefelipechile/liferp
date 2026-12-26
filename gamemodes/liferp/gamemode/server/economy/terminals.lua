@@ -179,6 +179,7 @@ Terminals.Start(function()
 
     Terminals.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) or not ent.LifeRPServiceTerminalId then return end
+        if not Core.ClaimUse(ply) then return false end
         local terminal = loadServiceTerminals(game.GetMap())[ent.LifeRPServiceTerminalId]
         if type(terminal) == "table" and SERVICE_TERMINAL_KINDS[terminal.kind]
             and ply:GetPos():Distance(Vector(tonumber(terminal.x) or 0, tonumber(terminal.y) or 0,

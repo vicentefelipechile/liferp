@@ -110,3 +110,17 @@ function Core.OpenMenu(ply, menu, data)
     if not SERVER then return end
     Core.Push(ply, "ui.open", { menu = menu, data = data })
 end
+
+-- Holding +use fires the use entry every tick, so one press may claim only once:
+-- the first caller wins and repeats fail until the key is released, which the
+-- PlayerButtonUp hook in lifecycle.lua (plus the release check here) clears.
+function Core.ClaimUse(ply)
+    if not SERVER then return true end
+    if not ply:KeyDown(IN_USE) then
+        ply._LifeRPUseHeld = nil
+        return true
+    end
+    if ply._LifeRPUseHeld then return false end
+    ply._LifeRPUseHeld = true
+    return true
+end

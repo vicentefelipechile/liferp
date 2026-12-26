@@ -380,10 +380,8 @@ local function openJar(ply, ent)
     if not IsValid(ply) or not IsValid(ent) or not ent.LifeRPDonationJarId then return end
     local jar = jarById(ent.LifeRPDonationJarId)
     if not jar then return end
-    -- Holding E fires Use every tick; open the panel once per press instead of rebuilding it.
-    if ply._LifeRPJarOpenId == jar.id and CurTime() - (ply._LifeRPJarOpenAt or -1) < 0.5 then return end
-    ply._LifeRPJarOpenId = jar.id
-    ply._LifeRPJarOpenAt = CurTime()
+    -- One +use press opens the jar once, however long E stays held.
+    if not Core.ClaimUse(ply) then return end
     if ply:GetPos():Distance(ent:GetPos()) > jarRange() then
         Core.Notify(ply, "Move closer to the donation jar.", "warning")
         return

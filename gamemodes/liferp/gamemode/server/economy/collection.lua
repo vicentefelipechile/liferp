@@ -434,6 +434,7 @@ Collection.Start(function()
 
     Collection.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) or not ent.LifeRPCollectionNodeId then return end
+        if not Core.ClaimUse(ply) then return false end
         local node = loadCollectionNodes(game.GetMap())[ent.LifeRPCollectionNodeId]
         if type(node) == "table" and ply:GetPos():Distance(Vector(tonumber(node.x) or 0,
             tonumber(node.y) or 0, tonumber(node.z) or 0)) <= COLLECTION_RANGE then

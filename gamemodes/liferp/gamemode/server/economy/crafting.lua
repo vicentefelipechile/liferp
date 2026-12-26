@@ -390,6 +390,7 @@ Crafting.Start(function()
 
     Crafting.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) or not ent.LifeRPCraftStationId then return end
+        if not Core.ClaimUse(ply) then return false end
         local station = loadCraftStations(game.GetMap())[ent.LifeRPCraftStationId]
         if type(station) == "table" and ply:GetPos():Distance(Vector(tonumber(station.x) or 0,
             tonumber(station.y) or 0, tonumber(station.z) or 0)) <= craftRange() then

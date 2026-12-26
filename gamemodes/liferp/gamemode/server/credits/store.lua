@@ -217,27 +217,35 @@ local function removeTrail(ply)
     if IsValid(trail.ent) then trail.ent:Remove() end
 end
 
+local TRAIL_START_SIZE = 32
+local TRAIL_END_SIZE = 0
+local TRAIL_LIFETIME = 5
+
+local function trailTexture(material)
+    local path = material
+    if path:sub(-4) == ".vmt" then path = path:sub(1, -5) end
+    return path .. ".vmt"
+end
+
 local function syncTrail(ply, entry)
     local current = liveTrails[ply]
     local wantedId = entry and entry.id or ""
     if current and current.entryId == wantedId then return end
     removeTrail(ply)
     if not entry or not LifeRP.Config.Get("credits.trails_enabled") then return end
-    local ent = ents.Create("gmod_trail")
+    local textureRes = 1 / ((TRAIL_START_SIZE + TRAIL_END_SIZE) * 0.5)
+    local ent = util.SpriteTrail(ply, 0, entryColor(entry), false,
+        TRAIL_START_SIZE, TRAIL_END_SIZE, TRAIL_LIFETIME, textureRes, trailTexture(entry.material))
     if not IsValid(ent) then
-        Core.Diagnostics.Report("Credits", "trail_create_failed", "gmod_trail is not registered")
+        Core.Diagnostics.Report("Credits", "trail_create_failed", "util.SpriteTrail returned no entity")
         return
     end
-    ent:SetMaterial(entry.material)
-    ent:SetColor(entryColor(entry))
-    ent:SetParent(ply)
-    ent:Spawn()
-    ent:Activate()
+    ply:DeleteOnRemove(ent)
     liveTrails[ply] = { ent = ent, entryId = entry.id }
 end
 
 local function defaultModel(ply)
-    local preferred = ply:GetInfo("cl_playermodel") or ""
+    local preferred = player_manager.TranslatePlayerModel(ply:GetInfo("cl_playermodel") or "")
     if util.IsValidModel(preferred) then return preferred end
     return FALLBACK_MODEL
 end
@@ -320,7 +328,7 @@ local function onKillCosmetics(attacker, victim)
     local victimSteam = tostring(victim:SteamID64())
     local deathSound = equippedEntry(victimSteam, "death_sound")
     if deathSound then
-        victim:EmitSound(deathSound.sound, 80, 100, 1, CHAN_STATIC)
+        victim:EmitSound(deathSound.sound, 80, 100, 1)
     end
 
     if not IsValid(attacker) or not attacker:IsPlayer() or attacker == victim then return end
@@ -333,7 +341,7 @@ local function onKillCosmetics(attacker, victim)
     if finisher then
         local gesture = _G[finisher.gesture]
         if gesture then
-            attacker:AnimRestartGesture(GESTURE_SLOT_ATTACK_AND_RECOVER, gesture, 1)
+            attacker:AnimRestartGesture(GESTURE_SLOT_CUSTOM, gesture, true)
         end
         if finisher.effect and finisher.effect ~= "" then
             local data = EffectData()
@@ -343,7 +351,7 @@ local function onKillCosmetics(attacker, victim)
             if not ok then Core.Diagnostics.Report("Credits", "finisher_effect_failed", tostring(err)) end
         end
         if finisher.sound and finisher.sound ~= "" then
-            victim:EmitSound(finisher.sound, 80, 100, 1, CHAN_STATIC)
+            victim:EmitSound(finisher.sound, 80, 100, 1)
         end
     end
 

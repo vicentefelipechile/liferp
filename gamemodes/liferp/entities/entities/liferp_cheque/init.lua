@@ -23,6 +23,7 @@ end
 
 function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
+    if not LifeRP.Core.ClaimUse(activator) then return false end
     local money = LifeRP.Core.Service("economy.money_giver")
     local result = money.CashCheque(activator, self)
     if result.ok == false then

@@ -220,6 +220,7 @@ Terminals.Start(function()
 
     Terminals.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) or not ent.LifeRPBankTerminalId then return end
+        if not Core.ClaimUse(ply) then return false end
         local terminal = nearestBankTerminal(ply)
         if terminal and terminal.id == ent.LifeRPBankTerminalId then
             Core.OpenMenu(ply, "bank", { terminalId = terminal.id, label = terminal.label,

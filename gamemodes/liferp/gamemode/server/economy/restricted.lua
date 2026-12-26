@@ -378,6 +378,7 @@ Restricted.Start(function()
 
     Restricted.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) or not ent.LifeRPClandestinePointId then return end
+        if not Core.ClaimUse(ply) then return false end
         local point = loadClandestinePoints(game.GetMap())[ent.LifeRPClandestinePointId]
         if type(point) == "table" and ply:GetPos():Distance(Vector(tonumber(point.x) or 0,
             tonumber(point.y) or 0, tonumber(point.z) or 0)) <= clandestineRange() then

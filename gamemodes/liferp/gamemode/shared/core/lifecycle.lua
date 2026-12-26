@@ -191,6 +191,9 @@ function Core.Boot()
         hook.Add("PlayerDisconnected", "LifeRP.Core.PlayerDisconnected", function(ply)
             Core._net.buckets[tostring(ply:SteamID64() or ply:EntIndex())] = nil
         end)
+        hook.Add("PlayerButtonUp", "LifeRP.Core.UseRelease", function(ply, button)
+            if button == IN_USE then ply._LifeRPUseHeld = nil end
+        end)
         concommand.Add("liferp_health", function(actor)
             if IsValid(actor) and not AdminInternal.Can(actor, Enums.Privilege.PANEL_VIEW) then
                 print("[LifeRP] Not authorized.")

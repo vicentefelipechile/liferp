@@ -29,6 +29,7 @@ end
 function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
     if not self.LifeRPInstanceId then return false end
+    if not LifeRP.Core.ClaimUse(activator) then return false end
 
     local inventory = LifeRP.Core.Service("Inventory")
     inventory.UseWorld(activator, self.LifeRPInstanceId)

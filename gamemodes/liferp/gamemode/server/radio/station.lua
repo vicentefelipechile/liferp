@@ -74,6 +74,7 @@ end
 
 local function openStation(ply, ent)
     if not IsValid(ply) then return end
+    if not Core.ClaimUse(ply) then return end
     if IsValid(ent) then
         if ply:GetPos():Distance(ent:GetPos()) > Shared.USE_RANGE then
             Core.Notify(ply, "Move closer to the radio station.", "warning")
@@ -85,6 +86,7 @@ end
 
 local function openRadio(ply, ent)
     if not IsValid(ply) or not IsValid(ent) then return end
+    if not Core.ClaimUse(ply) then return end
     if ply:GetPos():Distance(ent:GetPos()) > Shared.USE_RANGE then
         Core.Notify(ply, "Move closer to the radio.", "warning")
         return

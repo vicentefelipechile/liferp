@@ -53,6 +53,7 @@ end
 
 local function openKiosk(ply, ent)
     if not IsValid(ply) or not IsValid(ent) then return end
+    if not Core.ClaimUse(ply) then return end
     if ply:GetPos():Distance(ent:GetPos()) > Shared.USE_RANGE then
         Core.Notify(ply, "Move closer to the ad stand.", "warning")
         return

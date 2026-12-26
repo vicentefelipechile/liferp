@@ -737,6 +737,7 @@ Heists.Start(function()
 
     Heists.Hook("PlayerUse", function(ply, ent)
         if not IsValid(ent) then return end
+        if not Core.ClaimUse(ply) then return false end
         if ent.LifeRPHeistVaultId then
             local result = startOrJoin(ply, ent.LifeRPHeistVaultId)
             if not result.ok then Core.Notify(ply, result.error.message, "error") end
