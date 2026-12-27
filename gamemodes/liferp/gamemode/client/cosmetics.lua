@@ -46,6 +46,31 @@ local killCard = nil
 -- Helpers
 -- =========================================================================================================
 
+local catalogDumped = false
+
+local function dumpCatalogStateOnce(entries)
+    if catalogDumped then return end
+    catalogDumped = true
+    local function probe(label, fn)
+        local ok, value, captured = Core.Diagnostics.Capture(fn)
+        if not ok then return label .. "=THREW:" .. Core.Diagnostics.ErrorText(captured.error) end
+        return label .. "=" .. type(value)
+    end
+    local parts = {
+        probe("Get(credit_shop.entries)", function() return LifeRP.Config.Get("credit_shop.entries") end),
+        probe("Get(credit_shop)", function() return LifeRP.Config.Get("credit_shop") end),
+        probe("Get(jobs)", function() return LifeRP.Config.Get("jobs") end),
+        probe("GetPublic().credit_shop", function() return LifeRP.Config.GetPublic().credit_shop end),
+        probe("Defaults().credit_shop.entries", function() return LifeRP.ConfigSchema.Defaults().credit_shop.entries end),
+        probe("SanitizePublic(Defaults()).credit_shop.entries", function()
+            return LifeRP.ConfigSchema.SanitizePublic(LifeRP.ConfigSchema.Defaults()).credit_shop.entries
+        end),
+        "entriesArg=" .. type(entries),
+        "revision=" .. tostring(LifeRP.Config.GetRevision()),
+    }
+    ErrorNoHalt("[LifeRP][Cosmetics] catalog state: " .. table.concat(parts, " | ") .. "\n")
+end
+
 local function refreshCatalog()
     local revision = LifeRP.Config.GetRevision()
     if revision == catalogRevision then return end
@@ -57,7 +82,9 @@ local function refreshCatalog()
     end
     skinClasses = {}
     local seenClasses = {}
-    for _, entry in ipairs(LifeRP.Config.Get("credit_shop.entries")) do
+    local shopEntries = LifeRP.Config.Get("credit_shop.entries")
+    if type(shopEntries) ~= "table" then dumpCatalogStateOnce(shopEntries) end
+    for _, entry in ipairs(shopEntries or {}) do
         catalogIndex[entry.id] = entry
         if entry.kind == "weapon_skin" and not seenClasses[entry.weapon_class] then
             seenClasses[entry.weapon_class] = true
