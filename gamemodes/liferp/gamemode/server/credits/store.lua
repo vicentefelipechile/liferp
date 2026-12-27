@@ -349,8 +349,8 @@ local function onKillCosmetics(attacker, victim)
             local data = EffectData()
             data:SetOrigin(victim:GetPos() + Vector(0, 0, 40))
             data:SetEntity(attacker)
-            local ok, err = pcall(util.Effect, finisher.effect, data, true)
-            if not ok then Core.Diagnostics.Report("Credits", "finisher_effect_failed", tostring(err)) end
+            local ok, err, captured = Core.Diagnostics.Capture(util.Effect, finisher.effect, data, true)
+            if not ok then Core.Diagnostics.ReportCaptured("Credits", "finisher_effect_failed", captured, "finisher effect raised: " .. Core.Diagnostics.ErrorText(captured.error), { effect = finisher.effect, expected = "util.Effect(effect, data, true) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
         end
         if finisher.sound and finisher.sound ~= "" then
             victim:EmitSound(finisher.sound, 80, 100, 1)
@@ -553,8 +553,7 @@ local function adminGrant(actor, steamid, entryId, quantity)
         Shared.Storage.Transaction(function()
             grantEntryTx(steamid, entry, quantity, granted)
         end)
-        local auditOk, auditError = pcall(LifeRP.Admin.Audit, actor, "credits.grant", steamid, { entryId = entryId, quantity = quantity })
-        if not auditOk then Core.Diagnostics.Report("Credits", "audit_failed", tostring(auditError)) end
+        LifeRP.Admin.Audit(actor, "credits.grant", steamid, { entryId = entryId, quantity = quantity })
         refreshOnline(steamid)
         return U.Ok({ steamid = steamid, entryId = entryId, granted = granted })
     end)
@@ -571,8 +570,7 @@ local function adminRevoke(actor, steamid, entryId)
             end
         end)
         if not removed then Shared.throw("not_owned", "That account does not own the entry.") end
-        local auditOk, auditError = pcall(LifeRP.Admin.Audit, actor, "credits.revoke", steamid, { entryId = entryId })
-        if not auditOk then Core.Diagnostics.Report("Credits", "audit_failed", tostring(auditError)) end
+        LifeRP.Admin.Audit(actor, "credits.revoke", steamid, { entryId = entryId })
         refreshOnline(steamid)
         return U.Ok({ steamid = steamid, entryId = entryId, removed = true })
     end)
@@ -608,13 +606,19 @@ local function adminAction(handler)
                     done(U.Err("not_authorized", "You are not allowed to manage credits."))
                     return
                 end
-                local ok, result = pcall(handler, ply, data)
+                local ok, result, captured = Core.Diagnostics.Capture(handler, ply, data)
                 if not ok then
-                    if U.IsThrown(result) then
-                        done(U.FromThrown(result))
+                    if U.IsThrown(captured.error) then
+                        done(U.FromThrown(captured.error))
                     else
-                        Core.Diagnostics.Report("Credits", "admin_action_failed", tostring(result))
-                        done(U.Err("internal_error", "The credit action failed."))
+                        Core.Diagnostics.ReportCaptured("Credits", "admin_action_failed", captured,
+                            "credit admin action raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                                actor = tostring(ply:SteamID64() or ply:EntIndex()),
+                                expected = "admin handler returns a result table",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        done(U.Err("internal_error", "The credit admin action failed on the server."))
                     end
                     return
                 end

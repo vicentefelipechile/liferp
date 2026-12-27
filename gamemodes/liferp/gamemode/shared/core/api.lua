@@ -7,7 +7,11 @@ local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 Enums.Define("NotifyKind", { "info", "success", "warning", "error" })
-local Diagnostics = LifeRP.Core.Diagnostics
+-- This file loads before diagnostics.lua, so resolve Diagnostics at call
+-- time instead of capturing a nil local during load.
+local function diagnostics()
+    return LifeRP.Core.Diagnostics
+end
 
 
 function Core.RegisterAction(name, handler, options, owner)
@@ -70,13 +74,21 @@ function Core.Request(action, payload, callback)
 
     local requestId = Core._newRequestId()
     if type(callback) == "function" then
-        Core._net.pending[requestId] = { callback = callback, created = CurTime() }
+        Core._net.pending[requestId] = { callback = callback, created = CurTime(), action = action }
         timer.Simple(Core._REQUEST_TIMEOUT, function()
             local pending = Core._net.pending[requestId]
             if not pending then return end
             Core._net.pending[requestId] = nil
-            local ok, err = pcall(pending.callback, U.Err("timeout", "The server did not answer."))
-            if not ok then Diagnostics.Report("Core", "request_timeout_callback_failed", tostring(err)) end
+            local ok, _, captured = diagnostics().Capture(pending.callback, U.Err("timeout", "The server did not answer."))
+            if not ok then
+                diagnostics().ReportCaptured("Core", "request_timeout_callback_failed", captured,
+                    "timeout callback for action " .. tostring(action) .. " raised: " .. diagnostics().ErrorText(captured.error), {
+                        action = action,
+                        requestId = requestId,
+                        expected = "timeout callback handles the timeout result without raising",
+                        error = captured.error,
+                    })
+            end
         end)
     end
 

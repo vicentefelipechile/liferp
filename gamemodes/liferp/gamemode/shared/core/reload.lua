@@ -30,10 +30,12 @@ local function compileCandidate(record)
         local env = setmetatable({}, { __index = _G })
         env.LifeRP = LifeRP
         setfenv(chunk, env)
-        ok, executeError = pcall(chunk)
+        local capOk, capErr = Diagnostics.Capture(chunk)
+        ok, executeError = capOk, capErr
     else
         local loader = LifeRP.Internal.Loader
-        ok, executeError = pcall(loader.LoadModuleFolder, target)
+        local capOk, capErr = Diagnostics.Capture(loader.LoadModuleFolder, target)
+        ok, executeError = capOk, capErr
     end
     local stage = Core._stage
     Core._stage = nil
@@ -63,11 +65,17 @@ end
 
 local function startRecord(record, state)
     if state ~= nil and type(record.desc.importState) == "function" then
-        local ok, err = pcall(record.desc.importState, record.ctx, state)
+        local ok, _, captured = Diagnostics.Capture(record.desc.importState, record.ctx, state)
         if not ok then
+            local message = "importState of module " .. record.id .. " raised: " .. Diagnostics.ErrorText(captured.error)
+            Diagnostics.ReportCaptured(record.id, "import_state_failed", captured, message, {
+                module = record.id,
+                expected = "importState(ctx, state) restores exported state without raising",
+                error = captured.error,
+            })
             Core._markDown(record, "import_state_failed")
             Core._cleanupRecord(record)
-            return false, err
+            return false, message
         end
     end
 
@@ -91,22 +99,52 @@ local function reloadNodeInternal(record)
         return U.Err("module_not_reloadable", "Module " .. moduleId .. " has no file to reload from.")
     end
     if type(desc.canReload) == "function" then
-        local ok, allowed, reason = pcall(desc.canReload, record.ctx)
-        if not ok or allowed == false then
+        local ok, packed, captured = Diagnostics.Capture(function(ctx)
+            local allowed, reason = desc.canReload(ctx)
+            return { allowed, reason }
+        end, record.ctx)
+        local allowed, reason = ok and packed[1] or nil, ok and packed[2] or nil
+        if not ok then
+            local message = "canReload of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error)
+            Diagnostics.ReportCaptured(moduleId, "can_reload_failed", captured, message, {
+                module = moduleId,
+                expected = "canReload(ctx) returns allowed, reason without raising",
+                error = captured.error,
+            })
+            return U.Err("module_busy", "Module " .. moduleId .. " cannot be reloaded: " .. message)
+        end
+        if allowed == false then
             return U.Err("module_busy", "Module " .. moduleId .. " cannot be reloaded: " .. tostring(reason or "busy"))
         end
     end
     if type(desc.quiesce) == "function" and record.status == Enums.ModuleStatus.RUNNING then
-        local ok, allowed = pcall(desc.quiesce, record.ctx)
-        if not ok or allowed == false then
+        local ok, allowed, captured = Diagnostics.Capture(desc.quiesce, record.ctx)
+        if not ok then
+            local message = "quiesce of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error)
+            Diagnostics.ReportCaptured(moduleId, "quiesce_failed", captured, message, {
+                module = moduleId,
+                expected = "quiesce(ctx) suspends module work without raising",
+                error = captured.error,
+            })
+            return U.Err("module_busy", "Module " .. moduleId .. " refused to quiesce: " .. message)
+        end
+        if allowed == false then
             return U.Err("module_busy", "Module " .. moduleId .. " refused to quiesce.")
         end
     end
 
     local state = nil
     if type(desc.exportState) == "function" and record.status == Enums.ModuleStatus.RUNNING then
-        local ok, exported = pcall(desc.exportState, record.ctx)
-        if not ok then return U.Err("export_state_failed", tostring(exported)) end
+        local ok, exported, captured = Diagnostics.Capture(desc.exportState, record.ctx)
+        if not ok then
+            Diagnostics.ReportCaptured(moduleId, "export_state_failed", captured,
+                "exportState of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error), {
+                    module = moduleId,
+                    expected = "exportState(ctx) returns the state table for the next generation without raising",
+                    error = captured.error,
+                })
+            return U.Err("export_state_failed", "exportState of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error))
+        end
         state = exported
     end
 
@@ -119,9 +157,15 @@ local function reloadNodeInternal(record)
     record.downReason = nil
 
     local loader = LifeRP.Internal.Loader
-    local okExec, execErr = pcall(loader.LoadFile, record.file)
+    local okExec, _, execCaptured = Diagnostics.Capture(loader.LoadFile, record.file)
     if not okExec then
-        Diagnostics.Report(moduleId, "reload_exec_failed", tostring(execErr))
+        Diagnostics.ReportCaptured(moduleId, "reload_exec_failed", execCaptured,
+            "reloading module " .. moduleId .. " from " .. tostring(record.file) .. " raised: " .. Diagnostics.ErrorText(execCaptured.error), {
+                module = moduleId,
+                file = record.file,
+                expected = "module file defines exactly its submodule and registers init/start/stop",
+                error = execCaptured.error,
+            })
         Core._markDown(record, "reload_failed_module_down")
         return U.Err("reload_failed_module_down", "Reload failed and the previous implementation could not be restored.")
     end
@@ -133,7 +177,7 @@ local function reloadNodeInternal(record)
 
     local started, startError = startRecord(record, state)
     if not started then
-        Diagnostics.Report(moduleId, "reload_start_failed", tostring(startError))
+        Diagnostics.Report(moduleId, "reload_start_failed", "start phase of reloaded module " .. moduleId .. " failed: " .. tostring(startError), { module = moduleId, expected = "new generation reaches RUNNING after start", found = tostring(startError) })
         return U.Err("reload_failed_module_down", "Reload failed and the previous implementation could not be restored.")
     end
 
@@ -145,7 +189,7 @@ local function reloadNodeInternal(record)
         })
     end
     if SERVER then
-        pcall(LifeRP.Admin.Audit, Core.Console, "module.reload", moduleId, {
+        LifeRP.Admin.Audit(Core.Console, "module.reload", moduleId, {
             version = desc.version,
             generation = record.generation,
         })
@@ -174,24 +218,52 @@ function Core.ReloadModuleInternal(moduleId)
     end
 
     if type(oldDesc.canReload) == "function" then
-        local ok, allowed, reason = pcall(oldDesc.canReload, record.ctx)
-        if not ok or allowed == false then
+        local ok, packed, captured = Diagnostics.Capture(function(ctx)
+            local allowed, reason = oldDesc.canReload(ctx)
+            return { allowed, reason }
+        end, record.ctx)
+        local allowed, reason = ok and packed[1] or nil, ok and packed[2] or nil
+        if not ok then
+            local message = "canReload of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error)
+            Diagnostics.ReportCaptured(moduleId, "can_reload_failed", captured, message, {
+                module = moduleId,
+                expected = "canReload(ctx) returns allowed, reason without raising",
+                error = captured.error,
+            })
+            return U.Err("module_busy", "Module " .. moduleId .. " cannot be reloaded: " .. message)
+        end
+        if allowed == false then
             return U.Err("module_busy", "Module " .. moduleId .. " cannot be reloaded: " .. tostring(reason or "busy"))
         end
     end
 
     if type(oldDesc.quiesce) == "function" and record.status == Enums.ModuleStatus.RUNNING then
-        local ok, allowed = pcall(oldDesc.quiesce, record.ctx)
-        if not ok or allowed == false then
+        local ok, allowed, captured = Diagnostics.Capture(oldDesc.quiesce, record.ctx)
+        if not ok then
+            local message = "quiesce of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error)
+            Diagnostics.ReportCaptured(moduleId, "quiesce_failed", captured, message, {
+                module = moduleId,
+                expected = "quiesce(ctx) suspends module work without raising",
+                error = captured.error,
+            })
+            return U.Err("module_busy", "Module " .. moduleId .. " refused to quiesce: " .. message)
+        end
+        if allowed == false then
             return U.Err("module_busy", "Module " .. moduleId .. " refused to quiesce.")
         end
     end
 
     local state = nil
     if type(oldDesc.exportState) == "function" and record.status == Enums.ModuleStatus.RUNNING then
-        local ok, exported = pcall(oldDesc.exportState, record.ctx)
+        local ok, exported, captured = Diagnostics.Capture(oldDesc.exportState, record.ctx)
         if not ok then
-            return U.Err("export_state_failed", tostring(exported))
+            Diagnostics.ReportCaptured(moduleId, "export_state_failed", captured,
+                "exportState of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error), {
+                    module = moduleId,
+                    expected = "exportState(ctx) returns the state table for the next generation without raising",
+                    error = captured.error,
+                })
+            return U.Err("export_state_failed", "exportState of module " .. moduleId .. " raised: " .. Diagnostics.ErrorText(captured.error))
         end
         state = exported
     end
@@ -233,7 +305,7 @@ function Core.ReloadModuleInternal(moduleId)
                 })
             end
             if SERVER then
-                pcall(LifeRP.Admin.Audit, Core.Console, "module.reload", moduleId, {
+                LifeRP.Admin.Audit(Core.Console, "module.reload", moduleId, {
                     version = candidate.version,
                     generation = record.generation,
                 })
@@ -241,11 +313,11 @@ function Core.ReloadModuleInternal(moduleId)
             Core.Log("Core", "Reloaded module %s (generation %d)", moduleId, record.generation)
             return U.Ok({ module = moduleId, generation = record.generation, version = candidate.version })
         end
-        Diagnostics.Report(moduleId, "reload_start_failed", tostring(startError))
+        Diagnostics.Report(moduleId, "reload_start_failed", "start phase of reloaded module " .. moduleId .. " failed: " .. tostring(startError), { module = moduleId, expected = "new generation reaches RUNNING after start", found = tostring(startError) })
     end
 
     -- The new implementation failed. Restore the previous implementation from memory.
-    Diagnostics.Report(moduleId, "reload_rolled_back", "New implementation failed; previous implementation restored.")
+    Diagnostics.Report(moduleId, "reload_rolled_back", "new implementation of module " .. moduleId .. " failed and was rolled back", { module = moduleId, expected = "new generation initializes and starts", help = "previous implementation was restored; fix the new file and reload again" })
     local newGeneration = record.generation
     record.desc = oldDesc
     record.generation = newGeneration + 1

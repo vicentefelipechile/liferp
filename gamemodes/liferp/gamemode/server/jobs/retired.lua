@@ -75,8 +75,7 @@ end
 
 -- Audit writes must never mask the migration result, but failures are still reported.
 local function auditRetired(actor, action, target, details)
-    local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, details)
-    if not ok then Core.Diagnostics.Report("Jobs", "audit_failed", action .. ": " .. tostring(err)) end
+    LifeRP.Admin.Audit(actor, action, target, details)
 end
 
 -- =========================================================================================================

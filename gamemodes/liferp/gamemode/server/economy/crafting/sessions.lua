@@ -86,7 +86,7 @@ local function processCraftSessions()
                     end
                 end
                 if delivered then
-                    pcall(inventory.NotifyInventory, characterId)
+                    inventory.NotifyInventory(characterId)
                     local p2 = players.GetPlayerByCharacterId(characterId)
                     if p2 then
                         Core.Notify(p2, "Crafting completed: " .. tostring(session.recipeName) .. ".", "success")
@@ -193,10 +193,10 @@ local function craftStart(actor, recipeId, requestId)
             Crafting.SaveCraftSessions(sessions)
             Shared.storeRequest(requestId, "economy.craftStart", actor, characterId, Crafting.CraftPublicSession(session))
         end)
-        pcall(LifeRP.Admin.Audit, actor, "economy.craftStart", recipeId, {
+        LifeRP.Admin.Audit(actor, "economy.craftStart", recipeId, {
             characterId = characterId, duration = recipe.duration, station = recipe.stationName,
         })
-        pcall(inventory.NotifyInventory, characterId)
+        inventory.NotifyInventory(characterId)
         Crafting.PushCraftState(characterId)
         Core.Notify(actor, string.format("Crafting started: %s (%ds).", recipe.name, recipe.duration), "success")
         return U.Ok(Crafting.CraftPublicSession(session))
@@ -240,8 +240,8 @@ local function craftClaim(actor, requestId)
             if U.IsThrown(txError) then Shared.throw(txError.code, txError.message) end
             Shared.throw("craft_claim_failed", tostring(txError))
         end
-        pcall(inventory.NotifyInventory, characterId)
-        pcall(LifeRP.Admin.Audit, actor, "economy.craftClaim", receipt.recipeId, {
+        inventory.NotifyInventory(characterId)
+        LifeRP.Admin.Audit(actor, "economy.craftClaim", receipt.recipeId, {
             characterId = characterId, items = receipt.items,
         })
         Crafting.PushCraftState(characterId)

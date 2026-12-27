@@ -24,7 +24,7 @@ Players.Requires("Storage", "Config")
 
 local IDLE_SCAN_INTERVAL = 20
 local POSITION_CHANGE_DISTANCE = 48
-local LOADOUT_CLASSES = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_empty_hands", "liferp_money_giver" }
+local LOADOUT_CLASSES = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_empty_hands", "fesi_moneygiver" }
 
 Shared.sessions = Shared.sessions or {}
 
@@ -123,7 +123,7 @@ end
 local function isIdle(ply)
     local session = getSession(ply)
     if not session then return true end
-    local threshold = LifeRP.Config.Get("players.idle_seconds") or 900
+    local threshold = LifeRP.Config.Get("players.idle_seconds")
     return now() - session.lastActive >= threshold
 end
 

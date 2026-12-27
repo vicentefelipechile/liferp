@@ -222,8 +222,7 @@ local function refreshOnline()
 end
 
 local function auditBodygroup(actor, action, details)
-    local auditOk, auditError = pcall(LifeRP.Admin.Audit, actor, action, "bodygroups", details)
-    if not auditOk then Core.Diagnostics.Report("Credits", "audit_failed", tostring(auditError)) end
+    LifeRP.Admin.Audit(actor, action, "bodygroups", details)
 end
 
 local function validBlockValue(value, allowEmpty)
@@ -355,13 +354,19 @@ local function adminAction(handler)
                     done(U.Err("not_authorized", "You are not allowed to manage bodygroups."))
                     return
                 end
-                local ok, result = pcall(handler, ply, data)
+                local ok, result, captured = Core.Diagnostics.Capture(handler, ply, data)
                 if not ok then
-                    if U.IsThrown(result) then
-                        done(U.FromThrown(result))
+                    if U.IsThrown(captured.error) then
+                        done(U.FromThrown(captured.error))
                     else
-                        Core.Diagnostics.Report("Credits", "admin_action_failed", tostring(result))
-                        done(U.Err("internal_error", "The bodygroup action failed."))
+                        Core.Diagnostics.ReportCaptured("Credits", "admin_action_failed", captured,
+                            "bodygroup admin action raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                                actor = tostring(ply:SteamID64() or ply:EntIndex()),
+                                expected = "admin handler returns a result table",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        done(U.Err("internal_error", "The bodygroup admin action failed on the server."))
                     end
                     return
                 end

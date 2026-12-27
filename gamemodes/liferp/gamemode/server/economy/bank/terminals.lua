@@ -26,7 +26,7 @@ local BANK_TERMINAL_MODEL = "models/props_lab/monitor01a.mdl"
 -- =========================================================================================================
 
 local function bankRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.bank_range")) or 150)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.bank_range")))
 end
 
 local function bankTerminalMetaKey(map)
@@ -157,7 +157,7 @@ local function placeBankTerminal(actor, data)
         saveBankTerminals(map, current)
     end)
     spawnBankTerminalEntity(terminal)
-    pcall(LifeRP.Admin.Audit, actor, "economy.bankTerminalPlace", id, {
+    LifeRP.Admin.Audit(actor, "economy.bankTerminalPlace", id, {
         map = map, label = label, x = x, y = y, z = z,
     })
     return U.Ok(terminal)
@@ -183,7 +183,7 @@ local function removeBankTerminal(actor, terminalId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPBankTerminalId == terminalId then ent:Remove() end
     end
-    pcall(LifeRP.Admin.Audit, actor, "economy.bankTerminalRemove", terminalId, { map = map })
+    LifeRP.Admin.Audit(actor, "economy.bankTerminalRemove", terminalId, { map = map })
     return U.Ok({ removed = terminalId })
 end
 

@@ -55,7 +55,7 @@ local function buildBuyers(sheet)
     nameEntry:SetText("Buyer")
 
     local items = {}
-    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+    for _, item in ipairs(LifeRP.Config.Get("items")) do
         if item.enabled ~= false then items[#items + 1] = item end
     end
     local selectedItemId = items[1] and items[1].id or nil

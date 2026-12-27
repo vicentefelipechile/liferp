@@ -52,12 +52,12 @@ local function refreshCatalog()
     catalogRevision = revision
     catalogIndex = {}
     jobIndex = {}
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         jobIndex[job.id] = job
     end
     skinClasses = {}
     local seenClasses = {}
-    for _, entry in ipairs(LifeRP.Config.Get("credit_shop.entries") or {}) do
+    for _, entry in ipairs(LifeRP.Config.Get("credit_shop.entries")) do
         catalogIndex[entry.id] = entry
         if entry.kind == "weapon_skin" and not seenClasses[entry.weapon_class] then
             seenClasses[entry.weapon_class] = true
@@ -210,7 +210,7 @@ end
 
 local function applyWorldSkin(ply, weapon)
     local entry = entryById(ply:GetNWString("LifeRP.Skin." .. weapon:GetClass(), ""))
-    local skinsOn = LifeRP.Config.Get("credits.skins_enabled") == true
+    local skinsOn = LifeRP.Config.Get("credits.skins_enabled")
     local desiredKey = (entry and entry.id or "") .. ":" .. (skinsOn and "1" or "0") .. ":" .. tostring(catalogRevision)
     if weapon._lifeRPSkinId ~= desiredKey then
         weapon:SetMaterial(entry and skinsOn and entry.material or "")
@@ -301,7 +301,7 @@ local function syncViewModelSkin()
     local viewModel = ply:GetViewModel()
     if not IsValid(weapon) or not IsValid(viewModel) then return end
     local entry = entryById(ply:GetNWString("LifeRP.Skin." .. weapon:GetClass(), ""))
-    local skinsOn = LifeRP.Config.Get("credits.skins_enabled") == true
+    local skinsOn = LifeRP.Config.Get("credits.skins_enabled")
     local desiredKey = (entry and entry.id or "") .. ":" .. (skinsOn and "1" or "0") .. ":" .. tostring(catalogRevision)
     if viewModel._lifeRPSkinId ~= desiredKey then
         viewModel:SetMaterial(entry and skinsOn and entry.material or "")

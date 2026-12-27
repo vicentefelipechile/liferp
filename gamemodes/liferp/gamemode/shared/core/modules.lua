@@ -159,14 +159,26 @@ local function makeApiDelegate(record, apiName, raw)
             if raw then return nil end
             return util().Err("api_unavailable", record.id .. "." .. apiName .. " is unavailable")
         end
-        local ok, result = pcall(fn, ...)
+        local ok, result, captured = diagnostics().Capture(fn, ...)
         if ok then return result end
-        if util().IsThrown(result) then
-            diagnostics().Report(record.id, result.code or "api_error", result.message or "API error")
+        local diag = diagnostics()
+        if util().IsThrown(captured.error) then
+            diag.ReportCaptured(record.id, captured.error.code or "api_error", captured,
+                "public API " .. record.id .. "." .. apiName .. " threw " .. diag.ErrorText(captured.error), {
+                    api = record.id .. "." .. apiName,
+                    expected = "API implementation returns a value or throws a structured U.Thrown error",
+                    error = captured.error,
+                })
             if raw then return nil end
-            return util().FromThrown(result)
+            return util().FromThrown(captured.error)
         end
-        diagnostics().Report(record.id, "api_error", string.format("%s: %s", apiName, tostring(result)))
+        diag.ReportCaptured(record.id, "api_error", captured,
+            "public API " .. record.id .. "." .. apiName .. " raised: " .. diag.ErrorText(captured.error), {
+                api = record.id .. "." .. apiName,
+                expected = "API implementation returns a value or throws a structured U.Thrown error",
+                found = type(captured.error),
+                error = captured.error,
+            })
         if raw then return nil end
         return util().Err("internal_error", record.id .. "." .. apiName .. " failed")
     end
@@ -202,7 +214,17 @@ local function cleanupRecord(record)
     local ctx = record.ctx
     if ctx and ctx._cleanupCallbacks then
         for i = #ctx._cleanupCallbacks, 1, -1 do
-            pcall(ctx._cleanupCallbacks[i])
+            local ok, _, captured = diagnostics().Capture(ctx._cleanupCallbacks[i])
+            if not ok then
+                diagnostics().ReportCaptured(record.id, "cleanup_callback_failed", captured,
+                    "cleanup callback #" .. i .. " of module " .. record.id .. " raised: "
+                        .. diagnostics().ErrorText(captured.error), {
+                        module = record.id,
+                        generation = record.generation,
+                        expected = "OnCleanup callbacks release module resources without raising",
+                        error = captured.error,
+                    })
+            end
         end
     end
 
@@ -268,7 +290,20 @@ local function newContext(record)
     function ctx.Hook(event, fn)
         if type(event) ~= "string" or type(fn) ~= "function" then error("Hook(event, fn) required", 2) end
         local id = nextId("hook")
-        hook.Add(event, id, fn)
+        hook.Add(event, id, function(...)
+            local ok, result, captured = diagnostics().Capture(fn, ...)
+            if not ok then
+                diagnostics().ReportCaptured(record.id, "hook_failed", captured,
+                    "hook " .. event .. " of module " .. record.id .. " raised: " .. diagnostics().ErrorText(captured.error), {
+                        hook = event,
+                        module = record.id,
+                        expected = "hook handler returns normally or a single override value",
+                        error = captured.error,
+                    })
+                return nil
+            end
+            return result
+        end)
         record.resources[#record.resources + 1] = { kind = Enums.ResourceKind.HOOK, event = event, id = id }
         return id
     end
@@ -277,7 +312,17 @@ local function newContext(record)
         if type(fn) ~= "function" then error("Timer(delay, repetitions, fn) required", 2) end
         local id = nextId("timer")
         timer.Create(id, delay, repetitions, function()
-            if ctx.IsCurrent() then fn() end
+            if not ctx.IsCurrent() then return end
+            local ok, _, captured = diagnostics().Capture(fn)
+            if not ok then
+                diagnostics().ReportCaptured(record.id, "timer_failed", captured,
+                    "timer of module " .. record.id .. " raised: " .. diagnostics().ErrorText(captured.error), {
+                        timer = id,
+                        module = record.id,
+                        expected = "timer callback completes without raising",
+                        error = captured.error,
+                    })
+            end
         end)
         record.resources[#record.resources + 1] = { kind = Enums.ResourceKind.TIMER, id = id }
         return id

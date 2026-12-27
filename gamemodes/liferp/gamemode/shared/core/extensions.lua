@@ -63,8 +63,14 @@ local function onReady(fn)
         error("LifeRP.Extensions.Ready requires a function", 2)
     end
     if Core._booted then
-        local ok, err = pcall(fn)
-        if not ok then Core.Diagnostics.Report("Extensions", "ready_callback_failed", tostring(err)) end
+        local ok, _, captured = Core.Diagnostics.Capture(fn)
+        if not ok then
+            Core.Diagnostics.ReportCaptured("Extensions", "ready_callback_failed", captured,
+                "extension Ready callback raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                    expected = "Ready callbacks registered after boot run without raising",
+                    error = captured.error,
+                })
+        end
         return true
     end
     Extensions._readyCallbacks = Extensions._readyCallbacks or {}
@@ -76,8 +82,14 @@ function Extensions._RunReady()
     local callbacks = Extensions._readyCallbacks or {}
     Extensions._readyCallbacks = {}
     for _, fn in ipairs(callbacks) do
-        local ok, err = pcall(fn)
-        if not ok then Core.Diagnostics.Report("Extensions", "ready_callback_failed", tostring(err)) end
+        local ok, _, captured = Core.Diagnostics.Capture(fn)
+        if not ok then
+            Core.Diagnostics.ReportCaptured("Extensions", "ready_callback_failed", captured,
+                "extension Ready callback raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                    expected = "Ready callbacks run without raising once Core has booted",
+                    error = captured.error,
+                })
+        end
     end
 end
 

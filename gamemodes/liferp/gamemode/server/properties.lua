@@ -136,7 +136,7 @@ local function hasJobAccess(ply, row)
     local players = Core.Service("Players")
     local character = players.GetCharacter(ply)
     if not character then return false end
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         if job.id == character.jobId and type(job.accesses) == "table" then
             for _, key in ipairs(job.accesses) do
                 if key == row.entity_key then return true end
@@ -190,13 +190,13 @@ local function lookedDoor(ply)
 end
 
 local function priceFor(map, key)
-    local overrides = LifeRP.Config.Get("doors.overrides") or {}
+    local overrides = LifeRP.Config.Get("doors.overrides")
     local mapOverrides = overrides[map]
     if type(mapOverrides) == "table" then
         local price = U.ToInt(mapOverrides[key], 0, 10000000)
         if price then return price end
     end
-    return LifeRP.Config.Get("properties.default_price") or 300
+    return LifeRP.Config.Get("properties.default_price")
 end
 
 local function propertyCount(steamid)

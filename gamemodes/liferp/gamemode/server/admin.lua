@@ -68,10 +68,16 @@ end
 
 local function audit(actor, action, target, details)
     if type(action) ~= "string" or action == "" or #action > 80 then
+        Core.Diagnostics.Report("Admin", "invalid_audit_action",
+            "audit rejected: action must be a non-empty string of at most 80 chars", {
+                expected = "string action with length 1..80",
+                found = type(action) .. " len=" .. (type(action) == "string" and #action or -1),
+                actor = actorId(actor),
+            })
         return U.Err("invalid_audit", "Invalid audit action.")
     end
 
-    local ok = pcall(function()
+    local ok, _, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             Shared.Storage.Query(string.format(
                 "INSERT INTO liferp_audit(ts, actor, action, target, details) VALUES(%d, %s, %s, %s, %s)",
@@ -84,7 +90,15 @@ local function audit(actor, action, target, details)
         end)
     end)
     if not ok then
-        Core.Diagnostics.Report("Admin", "audit_write_failed", "Could not write audit entry for " .. action)
+        Core.Diagnostics.ReportCaptured("Admin", "audit_write_failed", captured,
+            "could not write audit entry for action " .. action .. ": " .. Core.Diagnostics.ErrorText(captured.error), {
+                action = action,
+                target = trimTarget(target),
+                actor = actorId(actor),
+                expected = "Storage transaction INSERT INTO liferp_audit succeeds",
+                found = Core.Diagnostics.ErrorText(captured.error),
+                error = captured.error,
+            })
         return U.Err("audit_write_failed", "Could not write the audit entry.")
     end
     return U.Ok(true)

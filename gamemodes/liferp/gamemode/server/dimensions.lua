@@ -159,9 +159,25 @@ local function sweepNPCs()
     for _, class in ipairs({ "npc_*", "monster_*" }) do
         for _, npc in ipairs(ents.FindByClass(class)) do
             if IsValid(npc) then
-                local ok, enemy = pcall(function() return npc:GetEnemy() end)
+                local ok, enemy, captured = Core.Diagnostics.Capture(function() return npc:GetEnemy() end)
+                if not ok then
+                    Core.Diagnostics.ReportCaptured("Dimensions", "npc_get_enemy_failed", captured,
+                        "GetEnemy raised for NPC class " .. npc:GetClass() .. ": " .. Core.Diagnostics.ErrorText(captured.error), {
+                            class = npc:GetClass(),
+                            expected = "NPC entity exposes GetEnemy() returning an entity or NULL",
+                            error = captured.error,
+                        })
+                end
                 if ok and IsValid(enemy) and enemy:IsPlayer() and not sameDimension(npc, enemy) then
-                    pcall(function() npc:SetEnemy(nil) end)
+                    local setOk, _, setCaptured = Core.Diagnostics.Capture(function() npc:SetEnemy(nil) end)
+                    if not setOk then
+                        Core.Diagnostics.ReportCaptured("Dimensions", "npc_set_enemy_failed", setCaptured,
+                            "SetEnemy(nil) raised for NPC class " .. npc:GetClass() .. ": " .. Core.Diagnostics.ErrorText(setCaptured.error), {
+                                class = npc:GetClass(),
+                                expected = "NPC entity accepts SetEnemy(nil) to drop a cross-dimension target",
+                                error = setCaptured.error,
+                            })
+                    end
                 end
             end
         end

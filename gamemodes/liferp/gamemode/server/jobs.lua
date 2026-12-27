@@ -173,7 +173,7 @@ end)
 Jobs.Health(function()
     return {
         jobs = #configJobs(),
-        salaryEnabled = LifeRP.Config.Get("economy.salary_enabled") == true,
+        salaryEnabled = LifeRP.Config.Get("economy.salary_enabled"),
         salaryInterval = LifeRP.Config.Get("economy.salary_interval"),
     }
 end)

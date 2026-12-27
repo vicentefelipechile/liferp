@@ -168,11 +168,11 @@ function A.Check(actor, privilege, callback)
 
     local cami = A.CAMI()
     if A.Available() then
-        local ok, err = pcall(cami.PlayerHasAccess, actor, privilege, function(hasAccess, reason)
+        local ok, err, captured = LifeRP.Core.Diagnostics.Capture(cami.PlayerHasAccess, actor, privilege, function(hasAccess, reason)
             callback(hasAccess == true, reason)
         end)
         if not ok then
-            LifeRP.Core.Diagnostics.Report("Admin", "cami_query_failed", tostring(err), { privilege = privilege })
+            LifeRP.Core.Diagnostics.ReportCaptured("Admin", "cami_query_failed", captured, "CAMI PlayerHasAccess query for privilege " .. tostring(privilege) .. " raised: " .. LifeRP.Core.Diagnostics.ErrorText(captured.error), { privilege = privilege, expected = "CAMI backend answers the access query through the callback", found = LifeRP.Core.Diagnostics.ErrorText(captured.error), error = captured.error })
             callback(false, "cami_query_failed")
         end
         return
@@ -193,11 +193,11 @@ function A.Can(actor, privilege)
         -- CAMI only answers through the callback, never by return value; the
         -- installed backends (ULib) reply synchronously, so capture that reply.
         local hasAccess = false
-        local ok, err = pcall(cami.PlayerHasAccess, actor, privilege, function(result)
+        local ok, err, captured = LifeRP.Core.Diagnostics.Capture(cami.PlayerHasAccess, actor, privilege, function(result)
             hasAccess = result == true
         end)
         if not ok then
-            LifeRP.Core.Diagnostics.Report("Admin", "cami_sync_query_failed", tostring(err), { privilege = privilege })
+            LifeRP.Core.Diagnostics.ReportCaptured("Admin", "cami_sync_query_failed", captured, "synchronous CAMI PlayerHasAccess query for privilege " .. tostring(privilege) .. " raised: " .. LifeRP.Core.Diagnostics.ErrorText(captured.error), { privilege = privilege, expected = "CAMI backend answers the access query synchronously through the callback", found = LifeRP.Core.Diagnostics.ErrorText(captured.error), error = captured.error })
             return A.Fallback(actor, definition)
         end
         return hasAccess

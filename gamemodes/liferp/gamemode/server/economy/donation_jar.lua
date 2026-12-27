@@ -34,7 +34,7 @@ local liveJars = {}
 -- =========================================================================================================
 
 local function jarDisplayName()
-    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+    for _, item in ipairs(LifeRP.Config.Get("items")) do
         if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
             return item.name
         end

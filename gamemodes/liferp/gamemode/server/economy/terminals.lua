@@ -33,7 +33,7 @@ local function crafting()
 end
 
 local function serviceRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.service_range")) or 180)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.service_range")))
 end
 
 local function serviceTerminalsMetaKey(map) return "service_terminals:" .. tostring(map) end
@@ -133,7 +133,7 @@ local function placeServiceTerminal(actor, data)
         saveServiceTerminals(map, current)
     end)
     spawnServiceTerminalEntity(terminal)
-    pcall(LifeRP.Admin.Audit, actor, "economy.serviceTerminalPlace", id, { map = map, kind = kind, label = label, x = x, y = y, z = z })
+    LifeRP.Admin.Audit(actor, "economy.serviceTerminalPlace", id, { map = map, kind = kind, label = label, x = x, y = y, z = z })
     return U.Ok(terminal)
 end
 
@@ -157,7 +157,7 @@ local function removeServiceTerminal(actor, terminalId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPServiceTerminalId == terminalId then ent:Remove() end
     end
-    pcall(LifeRP.Admin.Audit, actor, "economy.serviceTerminalRemove", terminalId, { map = map })
+    LifeRP.Admin.Audit(actor, "economy.serviceTerminalRemove", terminalId, { map = map })
     return U.Ok({ removed = terminalId })
 end
 

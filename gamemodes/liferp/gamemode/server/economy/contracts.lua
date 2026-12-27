@@ -29,7 +29,7 @@ local CONTRACT_CONDITIONS = { collect = true, sell = true, deliver = true }
 -- =========================================================================================================
 
 local function contractRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.contract_range")) or 200)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.contract_range")))
 end
 
 local function loadContracts()
@@ -107,7 +107,7 @@ local function settleContract(contract, actor)
         creatorCharacterId = contract.creator.characterId, ledgerId = ledgerId,
         requestId = requestId, at = contract.completedAt,
     }
-    pcall(LifeRP.Admin.Audit, actor, "economy.contractSettled", contract.id, {
+    LifeRP.Admin.Audit(actor, "economy.contractSettled", contract.id, {
         creator = contract.creator.characterId, executor = executor.characterId,
         amount = contract.amount, ledgerId = ledgerId, condition = contract.condition.type,
     })
@@ -128,7 +128,7 @@ local function processExpiredContracts()
     local processed = 0
     for _, id in ipairs(expiredIds) do
         local refreshed
-        local ok, err = pcall(function()
+        local ok, err, captured = Core.Diagnostics.Capture(function()
             Shared.Storage.Transaction(function()
                 local contracts = loadContracts()
                 local contract = contracts[id]
@@ -160,12 +160,12 @@ local function processExpiredContracts()
                     Core.Notify(executorPly, "A contract expired; the reserved payment was refunded and no payout was made.", "warning")
                 end
             end
-            pcall(LifeRP.Admin.Audit, nil, "economy.contractExpired", id, {
+            LifeRP.Admin.Audit(nil, "economy.contractExpired", id, {
                 creator = refreshed.creator.characterId, executor = refreshed.executor and refreshed.executor.characterId or nil,
                 amount = refreshed.amount, expiredAt = refreshed.expiresAt,
             })
         elseif not ok then
-            Core.Diagnostics.Report("Economy", "contract_expiry_failed", tostring(err))
+            Core.Diagnostics.ReportCaptured("Economy", "contract_expiry_failed", captured, "contract expiry raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "contract expiry closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         end
     end
     return processed
@@ -276,7 +276,7 @@ local function contractCreate(actor, data)
             saveContracts(contracts)
             Shared.storeRequest(data.requestId, "economy.contractCreate", actor, creatorId, contractState(contract))
         end)
-        pcall(LifeRP.Admin.Audit, actor, "economy.contractCreate", id, {
+        LifeRP.Admin.Audit(actor, "economy.contractCreate", id, {
             creator = creatorId, amount = amount, condition = conditionType,
             itemId = def.id, quantity = quantity, expiresAt = contract.expiresAt,
         })
@@ -327,7 +327,7 @@ local function contractAccept(actor, contractId, requestId)
             Shared.storeRequest(requestId, "economy.contractAccept", actor, executorId, contractState(contract))
             acceptedContract = contract
         end)
-        pcall(LifeRP.Admin.Audit, actor, "economy.contractAccept", contractId, {
+        LifeRP.Admin.Audit(actor, "economy.contractAccept", contractId, {
             executor = acceptedContract.executor.characterId, creator = acceptedContract.creator.characterId,
         })
         pushContract(acceptedContract)
@@ -369,7 +369,7 @@ local function contractCancel(actor, contractId, requestId)
             Shared.storeRequest(requestId, "economy.contractCancel", actor, contract.creator.characterId, contractState(contract))
             canceled = contract
         end)
-        pcall(LifeRP.Admin.Audit, actor, "economy.contractCancel", contractId, {
+        LifeRP.Admin.Audit(actor, "economy.contractCancel", contractId, {
             creator = canceled.creator.characterId, amount = canceled.amount,
         })
         Shared.notifyCharacter(canceled.creator.characterId)
@@ -445,8 +445,8 @@ local function contractDeliver(actor, contractId, instanceId, requestId)
             Shared.storeRequest(requestId, "economy.contractDeliver", actor, executorId, resultReceipt)
         end)
         local inv = Core.Service("Inventory")
-        pcall(inv.NotifyInventory, updatedContract.executor.characterId)
-        pcall(inv.NotifyInventory, updatedContract.creator.characterId)
+        inv.NotifyInventory(updatedContract.executor.characterId)
+        inv.NotifyInventory(updatedContract.creator.characterId)
         local executorPly = playerBySteam(updatedContract.executor.steamid)
         for _, info in ipairs({ { ply = executorPly, charId = updatedContract.executor.characterId },
             { ply = creatorPly, charId = updatedContract.creator.characterId } }) do
@@ -474,7 +474,7 @@ local function progressContractsForEvent(executorCharacterId, conditionType, ite
     end
     quantity = math.max(1, math.floor(tonumber(quantity) or 1))
     local affected = {}
-    local ok, err = pcall(function()
+    local ok, err, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             local contracts = loadContracts()
             local changed = false
@@ -498,7 +498,7 @@ local function progressContractsForEvent(executorCharacterId, conditionType, ite
         end)
     end)
     if not ok then
-        Core.Diagnostics.Report("Economy", "contract_progress_failed", tostring(err))
+        Core.Diagnostics.ReportCaptured("Economy", "contract_progress_failed", captured, "contract progress raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "contract progress closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         return 0
     end
     for _, contract in ipairs(affected) do

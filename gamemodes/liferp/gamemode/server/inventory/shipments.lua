@@ -66,7 +66,7 @@ local function spawnPosition(ply)
 end
 
 local function useRange()
-    return LifeRP.Config.Get("inventory.pickup_range") or USE_RANGE_FALLBACK
+    return LifeRP.Config.Get("inventory.pickup_range")
 end
 
 local function worldEntityOf(item)

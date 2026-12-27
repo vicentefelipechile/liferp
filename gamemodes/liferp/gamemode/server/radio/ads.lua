@@ -99,7 +99,7 @@ local function kioskState(actor, kioskId)
             id = record.id,
             adFee = Shared.adFee,
             cash = Core.Service("Economy").GetBalance(characterId) or 0,
-            currency = LifeRP.Config.Get("economy.currency") or "$",
+            currency = LifeRP.Config.Get("economy.currency"),
             isHost = Shared.isHost(actor),
             imageHosts = Shared.imageHosts(),
         })

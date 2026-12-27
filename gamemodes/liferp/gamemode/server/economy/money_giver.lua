@@ -19,7 +19,7 @@ local Shared = MoneyGiver.Category().Shared
 
 MoneyGiver.Requires("Players", "Dimensions")
 
-local TOOL_CLASS = "liferp_money_giver"
+local TOOL_CLASS = "fesi_moneygiver"
 local MONEY_CLASS = "liferp_money"
 local CHEQUE_CLASS = "liferp_cheque"
 local MONEY_MODEL = "models/props/cs_assault/Money.mdl"
@@ -61,7 +61,7 @@ local function saveWorld(map, data)
 end
 
 local function giveRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.direct_pay_range")) or GIVE_RANGE_FALLBACK)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.direct_pay_range")))
 end
 
 local function validModel(preferred, fallback)
@@ -668,7 +668,7 @@ local function searchPlayer(actor, targetPly)
             Shared.throw("target_not_found", "Player not found.")
         end
         if targetPly == actor then Shared.throw("invalid_target", "You cannot search yourself.") end
-        local range = LifeRP.Config.Get("police.arrest_range") or 120
+        local range = LifeRP.Config.Get("police.arrest_range")
         if actor:GetPos():Distance(targetPly:GetPos()) > range then
             Shared.throw("too_far", "The target is too far away.")
         end

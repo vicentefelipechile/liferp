@@ -107,13 +107,21 @@ local function action(definition)
                 local function run()
                     return definition.handler and definition.handler(ply, data) or definition.build(ply, data)
                 end
-                local ok, result = pcall(run)
+                local ok, result, captured = Core.Diagnostics.Capture(run)
                 if not ok then
-                    if U.IsThrown(result) then
-                        done(U.FromThrown(result))
+                    if U.IsThrown(captured.error) then
+                        done(U.FromThrown(captured.error))
                     else
-                        Core.Diagnostics.Report("Config", "action_failed", tostring(result))
-                        done(U.Err("internal_error", "The configuration action failed."))
+                        Core.Diagnostics.ReportCaptured("Config", "action_failed", captured,
+                            "configuration admin action (privilege " .. tostring(definition.privilege) .. ") raised: "
+                                .. Core.Diagnostics.ErrorText(captured.error), {
+                                actor = tostring(ply:SteamID64() or ply:EntIndex()),
+                                privilege = definition.privilege,
+                                expected = "configuration handler/build returns a result table",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        done(U.Err("internal_error", "The configuration action failed on the server."))
                     end
                     return
                 end
@@ -205,8 +213,17 @@ end
 local function notifyListeners(payload, previous)
     local failures = {}
     for owner, listener in pairs(Shared.listeners) do
-        local ok, err = pcall(listener, copy(payload), copy(previous))
-        if not ok then failures[#failures + 1] = owner .. ": " .. tostring(err) end
+        local ok, _, captured = Core.Diagnostics.Capture(listener, copy(payload), copy(previous))
+        if not ok then
+            Core.Diagnostics.ReportCaptured("Config", "listener_failed", captured,
+                "config listener " .. tostring(owner) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                    owner = owner,
+                    expected = "config listeners apply the new payload without raising",
+                    found = Core.Diagnostics.ErrorText(captured.error),
+                    error = captured.error,
+                })
+            failures[#failures + 1] = owner .. ": " .. Core.Diagnostics.ErrorText(captured.error)
+        end
     end
     return failures
 end
@@ -377,7 +394,7 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     end
 
     setLive(normalized, revision)
-    local commitOk = pcall(function()
+    local commitOk, _, commitCaptured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.SUPERSEDED) .. " WHERE status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE))
             Shared.Storage.Query("UPDATE liferp_config_revisions SET status = " .. Shared.Storage.Escape(Enums.ConfigRevisionStatus.ACTIVE) .. " WHERE revision = " .. revision)
@@ -390,6 +407,13 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     end)
 
     if not commitOk then
+        Core.Diagnostics.ReportCaptured("Config", "revision_commit_failed", commitCaptured,
+            "config revision " .. tostring(revision) .. " commit raised: " .. Core.Diagnostics.ErrorText(commitCaptured.error), {
+                revision = revision,
+                expected = "revision transaction marks the new revision ACTIVE and supersedes the previous one",
+                found = Core.Diagnostics.ErrorText(commitCaptured.error),
+                error = commitCaptured.error,
+            })
         setRevisionStatus(revision, Enums.ConfigRevisionStatus.FAILED)
         setLive(previousPayload, previousRevision)
         notifyListeners(previousPayload, normalized)
@@ -397,7 +421,7 @@ local function applyRevision(actor, normalized, note, auditAction, auditDetails,
     end
 
     broadcast()
-    pcall(LifeRP.Admin.Audit, actor, auditAction, "revision:" .. tostring(revision), auditDetails)
+    LifeRP.Admin.Audit(actor, auditAction, "revision:" .. tostring(revision), auditDetails)
     return revision
 end
 

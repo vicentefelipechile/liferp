@@ -257,7 +257,7 @@ local function makeItemButton(parent, item, x, y, width, height, readOnly)
     button:SetPos(x, y)
     button:SetSize(width, height)
     button:SetText("")
-    pcall(button.SetTooltip, button, itemTooltip(item))
+    button:SetTooltip(itemTooltip(item))
     button.Paint = function(self, w, h)
         local base = UI.ItemColor(item.category)
         local dragging = Shared.Inv.drag and Shared.Inv.drag.item.id == item.id

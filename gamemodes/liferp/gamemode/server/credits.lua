@@ -215,8 +215,7 @@ local function adjustCredits(actor, steamid, delta, reason, requestId)
             result = { steamid = steamid, delta = delta, balance = newBalance }
             storeRequest(requestId, "credits.adjust", actor, result)
         end)
-        local auditOk, auditError = pcall(LifeRP.Admin.Audit, actor, "credits.adjust", steamid, { delta = delta, reason = safeReason })
-        if not auditOk then Core.Diagnostics.Report("Credits", "audit_failed", tostring(auditError)) end
+        LifeRP.Admin.Audit(actor, "credits.adjust", steamid, { delta = delta, reason = safeReason })
         for _, ply in ipairs(player.GetAll()) do
             if IsValid(ply) and tostring(ply:SteamID64()) == steamid then
                 Shared.SendState(ply)

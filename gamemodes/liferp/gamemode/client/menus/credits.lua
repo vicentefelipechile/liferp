@@ -117,14 +117,14 @@ local function kindLabel(kind)
 end
 
 local function jobDef(jobId)
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         if job.id == jobId then return job end
     end
     return nil
 end
 
 local function itemDef(itemId)
-    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+    for _, item in ipairs(LifeRP.Config.Get("items")) do
         if item.id == itemId then return item end
     end
     return nil
@@ -142,7 +142,7 @@ end
 local function entryModel(entry)
     if type(entry.model) == "string" and entry.model ~= "" then return entry.model end
     if entry.kind == "weapon_skin" then
-        for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+        for _, item in ipairs(LifeRP.Config.Get("items")) do
             if item.weapon_class == entry.weapon_class then return item.model end
         end
         return FALLBACK_MODEL

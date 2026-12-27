@@ -30,9 +30,18 @@ local listeners = {}
 -- =========================================================================================================
 
 local function notifyListeners()
-    for _, listener in pairs(listeners) do
-        local ok, err = pcall(listener, state.revision)
-        if not ok then Core.Diagnostics.Report("Config", "client_listener_failed", tostring(err)) end
+    for ownerId, listener in pairs(listeners) do
+        local ok, _, captured = Core.Diagnostics.Capture(listener, state.revision)
+        if not ok then
+            Core.Diagnostics.ReportCaptured("Config", "client_listener_failed", captured,
+                "client config listener " .. tostring(ownerId) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                    owner = ownerId,
+                    revision = state.revision,
+                    expected = "client config listeners refresh from the new revision without raising",
+                    found = Core.Diagnostics.ErrorText(captured.error),
+                    error = captured.error,
+                })
+        end
     end
 end
 

@@ -36,9 +36,9 @@ local function runSalaryCycle()
     local economy = Core.Service("Economy")
     local players = Core.Service("Players")
 
-    local interval = LifeRP.Config.Get("economy.salary_interval") or 600
+    local interval = LifeRP.Config.Get("economy.salary_interval")
     local cycle = math.floor(Shared.now() / interval)
-    local payArrested = LifeRP.Config.Get("economy.salary_while_arrested") == true
+    local payArrested = LifeRP.Config.Get("economy.salary_while_arrested")
 
     for _, ply in ipairs(player.GetAll()) do
         if IsValid(ply) and ply:Alive() then
@@ -51,12 +51,12 @@ local function runSalaryCycle()
                     local salary = job and tonumber(job.salary) or 0
                     if salary > 0 then
                         local requestId = salaryRequestId(character.id, interval, cycle)
-                        local ok, result = pcall(economy.PaySalary, character.id, salary, requestId, job.id, interval)
+                        local ok, result, captured = Core.Diagnostics.Capture(economy.PaySalary, character.id, salary, requestId, job.id, interval)
                         if not ok then
-                            Core.Diagnostics.Report("Jobs", "salary_failed", tostring(result))
+                            Core.Diagnostics.ReportCaptured("Jobs", "salary_failed", captured, "salary payment for character " .. tostring(character.id) .. " job " .. tostring(job.id) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { characterId = character.id, jobId = job.id, salary = salary, requestId = requestId, expected = "economy.PaySalary commits the salary payment", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
                         elseif type(result) == "table" and result.ok and not result.data.duplicate then
                             Core.Service("credits").EarnActivity(ply, "salary")
-                            Core.Notify(ply, string.format("Salary received: %s%d.", LifeRP.Config.Get("economy.currency") or "$", salary), "success")
+                            Core.Notify(ply, string.format("Salary received: %s%d.", LifeRP.Config.Get("economy.currency"), salary), "success")
                         end
                     end
                 end

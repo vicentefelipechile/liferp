@@ -53,14 +53,12 @@ local function resolveOwnedTarget(actor, data)
 end
 
 local function audit(actor, action, target, data)
-    local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
-    if not ok then Core.Diagnostics.Report("properties.doors", "audit_failed", tostring(err)) end
+    LifeRP.Admin.Audit(actor, action, target, data)
 end
 
 local function notifyInventory(characterId)
     local inventory = Core.Service("Inventory")
-    local ok, err = pcall(inventory.NotifyInventory, characterId)
-    if not ok then Core.Diagnostics.Report("properties.doors", "notify_inventory_failed", tostring(err)) end
+    inventory.NotifyInventory(characterId)
 end
 
 -- =========================================================================================================
@@ -95,7 +93,7 @@ local function purchase(actor, requestId)
             for _, groupKey in ipairs(keys) do
                 if Shared.propertyRow(map, groupKey) then Shared.throw("already_owned", "That door already has an owner.") end
             end
-            local maxProperties = LifeRP.Config.Get("properties.max_per_account") or 0
+            local maxProperties = LifeRP.Config.Get("properties.max_per_account")
             if maxProperties > 0 and Shared.propertyCount(steamid) + #keys > maxProperties then
                 Shared.throw("property_limit", "This account would exceed the maximum number of properties.")
             end
@@ -124,7 +122,7 @@ local function purchase(actor, requestId)
         economy.SendState(actor)
         Shared.notifyList(actor)
         Core.Notify(actor, string.format("You bought %d door(s) for %s%d.", #keys,
-            LifeRP.Config.Get("economy.currency") or "$", price), "success")
+            LifeRP.Config.Get("economy.currency"), price), "success")
         return U.Ok({
             id = propertyId, map = map, entityKey = key, entityKeys = keys, doorCount = #keys,
             price = price, resaleValue = resale, balance = balance,
@@ -158,7 +156,7 @@ local function quote(actor)
         owner = property and (property.owner_steamid == steamid and "self" or "other") or nil,
         locked = property and tonumber(property.locked) == 1 or nil,
         accessCount = property and #Shared.decodeAccess(property.access) or 0,
-        enabled = LifeRP.Config.Get("properties.enabled") == true,
+        enabled = LifeRP.Config.Get("properties.enabled"),
         recipient = {
             steamid = steamid,
             characterId = character and character.id or nil,
@@ -218,7 +216,7 @@ local function sell(actor, requestId, data)
         })
         Shared.notifyList(actor)
         Core.Notify(actor, string.format("You sold the property for %s%d.",
-            LifeRP.Config.Get("economy.currency") or "$", payout), "success")
+            LifeRP.Config.Get("economy.currency"), payout), "success")
         return U.Ok({
             map = map, entityKey = key, entityKeys = keys, doorCount = #keys,
             price = price, resaleValue = payout, resalePercent = Shared.resalePercent(),
@@ -279,7 +277,7 @@ local function grantAccess(actor, targetPly, requestId, data)
         end
         local keys = Shared.groupKeysFor(map, key)
         local rows = groupRows(map, keys)
-        local maxAccess = LifeRP.Config.Get("properties.max_access") or 10
+        local maxAccess = LifeRP.Config.Get("properties.max_access")
         for _, row in ipairs(rows) do
             local access = Shared.decodeAccess(row.access)
             if (#access + 1) > maxAccess and maxAccess > 0 then
@@ -392,7 +390,7 @@ local function getDoorInfo(actor)
         owner = property and (property.owner_steamid == steamid and "self" or "other") or nil,
         locked = property and tonumber(property.locked) == 1 or nil,
         accessCount = property and #Shared.decodeAccess(property.access) or 0,
-        enabled = LifeRP.Config.Get("properties.enabled") == true,
+        enabled = LifeRP.Config.Get("properties.enabled"),
     })
 end
 
@@ -544,9 +542,21 @@ Doors.Start(function()
         return function(done)
             A.Check(ply, Enums.Privilege.PROPERTIES_MANAGE, function(allowed)
                 if not allowed then done(U.Err("not_authorized", "You are not allowed to release properties.")) return end
-                local ok, result = pcall(releaseProperty, data.propertyId, ply)
+                local ok, result, captured = Core.Diagnostics.Capture(releaseProperty, data.propertyId, ply)
                 if not ok then
-                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                    if U.IsThrown(captured.error) then
+                        result = U.FromThrown(captured.error)
+                    else
+                        Core.Diagnostics.ReportCaptured("Properties", "release_internal_error", captured,
+                            "property release for " .. tostring(data.propertyId) .. " raised: "
+                                .. Core.Diagnostics.ErrorText(captured.error), {
+                                propertyId = data.propertyId,
+                                expected = "releaseProperty completes the release transaction",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        result = U.Err("internal_error", "The property release failed on the server.")
+                    end
                 end
                 done(result)
             end)

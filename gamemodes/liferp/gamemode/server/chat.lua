@@ -28,15 +28,15 @@ local ANONYMOUS_NAME = "Anonymous"
 -- =========================================================================================================
 
 local function channelEnabled(channel)
-    for _, value in ipairs(LifeRP.Config.Get("chat.enabled_channels") or {}) do
+    for _, value in ipairs(LifeRP.Config.Get("chat.enabled_channels")) do
         if value == channel then return true end
     end
     return false
 end
 
 local function allowMessage(ply)
-    local window = LifeRP.Config.Get("chat.rate_window") or 10
-    local maximum = LifeRP.Config.Get("chat.rate_max") or 6
+    local window = LifeRP.Config.Get("chat.rate_window")
+    local maximum = LifeRP.Config.Get("chat.rate_max")
     local current = os.time()
     local bucket = buckets[ply]
     if not bucket or current - bucket.start >= window then
@@ -91,7 +91,7 @@ local function broadcast(channel, ply, text)
     local recipients
     if not isGlobalChannel(channel) then
         local origin = ply:GetPos()
-        local radius = LifeRP.Config.Get("chat.local_radius") or 500
+        local radius = LifeRP.Config.Get("chat.local_radius")
         local dimensions = Core.Service("Dimensions")
         recipients = function(other)
             if not dimensions.SameDimension(ply, other) then return false end
@@ -126,9 +126,9 @@ local function dispatchCommand(ply, name, raw)
     end
     sentBy(ply)
     local args = splitArgs(raw)
-    local ok, err = pcall(entry.handler, ply, args, raw)
+    local ok, err, captured = Core.Diagnostics.Capture(entry.handler, ply, args, raw)
     if not ok then
-        Core.Diagnostics.Report("Chat", "command_failed", name .. ": " .. tostring(err))
+        Core.Diagnostics.ReportCaptured("Chat", "command_failed", captured, "chat command " .. name .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { command = name, expected = "entry.handler(ply, args, raw) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         Core.Notify(ply, "The command failed.", "error")
     end
 end
@@ -144,7 +144,7 @@ local function send(actor, channel, text)
     if requiresCharacter(channel) and not characterName(actor) then
         return U.Err("no_character", "Select a character first.")
     end
-    local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length") or 200)
+    local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length"))
     if not message then return U.Err("invalid_message", "Invalid message.") end
     broadcast(channel, actor, message)
     return U.Ok(true)
@@ -194,7 +194,7 @@ Chat.Start(function()
             commandName = string.lower(commandName)
 
             if commandName == "ooc" then
-                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
+                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length"))
                 if not message then
                     Core.Notify(ply, "Write a message after /ooc.", "error")
                 elseif not channelEnabled(Enums.ChatChannel.OOC) then
@@ -206,7 +206,7 @@ Chat.Start(function()
             end
 
             if commandName == "ano" then
-                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
+                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length"))
                 if not message then
                     Core.Notify(ply, "Write a message after /ano.", "error")
                 elseif not channelEnabled(Enums.ChatChannel.ANO) then
@@ -218,7 +218,7 @@ Chat.Start(function()
             end
 
             if commandName == "me" then
-                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length") or 200)
+                local message = U.SanitizeChat(raw, LifeRP.Config.Get("chat.max_length"))
                 if not message then
                     Core.Notify(ply, "Write an action after /me.", "error")
                 elseif not channelEnabled(Enums.ChatChannel.ME) then
@@ -245,7 +245,7 @@ Chat.Start(function()
             return ""
         end
 
-        local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length") or 200)
+        local message = U.SanitizeChat(text, LifeRP.Config.Get("chat.max_length"))
         if not message then return "" end
         sentBy(ply)
         broadcast(Enums.ChatChannel.IC, ply, message)

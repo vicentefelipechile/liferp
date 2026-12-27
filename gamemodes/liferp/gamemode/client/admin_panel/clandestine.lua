@@ -34,7 +34,7 @@ local PICKER_HEIGHT = 52
 -- =========================================================================================================
 
 local function jobName(jobId)
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         if job.id == jobId then return job.name or jobId end
     end
     return jobId
@@ -57,7 +57,7 @@ local function buildClandestineAdmin(sheet)
     local content = Shared.createContent(scroll)
 
     local items = {}
-    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+    for _, item in ipairs(LifeRP.Config.Get("items")) do
         if item.enabled ~= false then items[#items + 1] = item end
     end
     local selectedItemId = items[1] and items[1].id or nil
@@ -84,7 +84,7 @@ local function buildClandestineAdmin(sheet)
     local jobBar = UI.Toolbar(content)
     local jobCombo = UI.ComboBox(jobBar)
     jobCombo:SetWide(JOB_WIDTH)
-    local jobs = LifeRP.Config.Get("jobs") or {}
+    local jobs = LifeRP.Config.Get("jobs")
     local selectedJobId = jobs[1] and jobs[1].id or nil
     for index, job in ipairs(jobs) do
         jobCombo:AddChoice(job.name or "Job", job.id)

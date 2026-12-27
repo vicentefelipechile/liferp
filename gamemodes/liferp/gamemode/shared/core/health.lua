@@ -16,8 +16,17 @@ function Core.GetHealthInternal()
         if record and record.defined then
             local health = nil
             if record.status == Enums.ModuleStatus.RUNNING and type(record.desc.health) == "function" then
-                local ok, result = pcall(record.desc.health, record.ctx)
-                if ok then health = result else Diagnostics.Report(id, "healthcheck_failed", tostring(result)) end
+                local ok, result, captured = Diagnostics.Capture(record.desc.health, record.ctx)
+                if ok then
+                    health = result
+                else
+                    Diagnostics.ReportCaptured(id, "healthcheck_failed", captured,
+                        "Health callback of module " .. id .. " raised: " .. Diagnostics.ErrorText(captured.error), {
+                            module = id,
+                            expected = "Health(ctx) returns a plain health table without raising",
+                            error = captured.error,
+                        })
+                end
             end
             modules[#modules + 1] = {
                 id = id,
@@ -35,8 +44,16 @@ function Core.GetHealthInternal()
 
     local revision = nil
     if Core.modules.Config and Core.modules.Config.status == Enums.ModuleStatus.RUNNING then
-        local ok, value = pcall(function() return LifeRP.Config.GetRevision() end)
-        if ok then revision = value end
+        local ok, value, captured = Diagnostics.Capture(function() return LifeRP.Config.GetRevision() end)
+        if ok then
+            revision = value
+        else
+            Diagnostics.ReportCaptured("Config", "revision_read_failed", captured,
+                "LifeRP.Config.GetRevision raised: " .. Diagnostics.ErrorText(captured.error), {
+                    expected = "Config module is RUNNING and GetRevision returns the current revision",
+                    error = captured.error,
+                })
+        end
     end
 
     return {
@@ -77,7 +94,10 @@ function Core.PrintHealth(actor, health)
             module.downReason and ("down: " .. module.downReason) or ""))
     end
     for _, entry in ipairs(data.diagnostics) do
-        print(string.format("  ! %s %s x%d: %s", entry.module, entry.code, entry.count, entry.message))
+        print(string.format("  ! error[%s] %s x%d @ %s: %s", entry.code, entry.module, entry.count, entry.location or "?", entry.message))
+        if entry.expected then print("      expected: " .. tostring(entry.expected)) end
+        if entry.found then print("      found:    " .. tostring(entry.found)) end
+        if entry.help then print("      help:     " .. tostring(entry.help)) end
     end
 end
 

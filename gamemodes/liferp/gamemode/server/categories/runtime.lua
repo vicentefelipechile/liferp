@@ -93,19 +93,19 @@ end
 
 local function itemIndex()
     local index = {}
-    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do index[item.id] = item end
+    for _, item in ipairs(LifeRP.Config.Get("items")) do index[item.id] = item end
     return index
 end
 
 local function jobIndex()
     local index = {}
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do index[job.id] = job end
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do index[job.id] = job end
     return index
 end
 
 local function offersForItem(itemId)
     local matches = {}
-    for _, offer in ipairs(LifeRP.Config.Get("offers") or {}) do
+    for _, offer in ipairs(LifeRP.Config.Get("offers")) do
         if offer.item_id == itemId and offer.enabled ~= false then
             matches[#matches + 1] = offer
         end
@@ -177,7 +177,7 @@ local function shopCatalog(ply)
     end
     local listed = listedItemIds()
     local other = {}
-    for _, offer in ipairs(LifeRP.Config.Get("offers") or {}) do
+    for _, offer in ipairs(LifeRP.Config.Get("offers")) do
         local item = items[offer.item_id]
         if offer.enabled ~= false and item and item.enabled ~= false and item.purchasable ~= false
             and not listed[item.id] then
@@ -232,7 +232,7 @@ local function jobsCatalog(ply)
         end
     end
     local other = {}
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         if job.enabled ~= false and not creditJobs[job.id] and not Shared.IsListed(Shared.KIND_JOB, job.id) then
             other[#other + 1] = jobRow(job, character)
             listed[job.id] = true
@@ -309,8 +309,7 @@ local function purgeOrphan(actor, definitionId)
     local inventory = Core.Service("Inventory")
     local result = inventory.PurgeDefinition(actor, definitionId)
     if result and result.ok then
-        local audited, auditError = pcall(LifeRP.Admin.Audit, actor, "categories.purge", definitionId, result.data or {})
-        if not audited then Core.Diagnostics.Report("Categories", "audit_failed", tostring(auditError)) end
+        LifeRP.Admin.Audit(actor, "categories.purge", definitionId, result.data or {})
     end
     return result
 end

@@ -412,7 +412,7 @@ local function placeSite(actor, kind)
         sites.washers[id] = { id = id, x = x, y = y, z = z }
     end
     saveSites(map, sites)
-    pcall(LifeRP.Admin.Audit, actor, "heists.place", id, { kind = kind, map = map })
+    LifeRP.Admin.Audit(actor, "heists.place", id, { kind = kind, map = map })
     spawnSites()
     pushState()
     return U.Ok({ id = id, kind = kind, x = x, y = y, z = z })
@@ -442,7 +442,7 @@ local function removeAimedSite(actor)
         return U.Err("no_target", "Look at a vault or washer.")
     end
     saveSites(map, sites)
-    pcall(LifeRP.Admin.Audit, actor, "heists.remove", removed, { map = map })
+    LifeRP.Admin.Audit(actor, "heists.remove", removed, { map = map })
     spawnSites()
     pushState()
     return U.Ok({ removed = removed })

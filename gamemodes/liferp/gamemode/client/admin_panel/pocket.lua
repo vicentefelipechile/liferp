@@ -359,14 +359,14 @@ local function buildPocketTab(page)
             modelEntry.OnValueChange = function(self)
                 local model = self:GetValue()
                 if model ~= "" and util.IsValidModel(model) then
-                    pcall(function() icon:SetModel(model) end)
+                    icon:SetModel(model)
                 end
             end
         end
         local browse = UI.Button(modelRow, "Browse...", function()
             UI.OpenModelBrowser(function(path)
                 modelEntry:SetText(path)
-                if icon then pcall(function() icon:SetModel(path) end) end
+                if icon and util.IsValidModel(path) then icon:SetModel(path) end
             end)
         end)
         browse:Dock(RIGHT)

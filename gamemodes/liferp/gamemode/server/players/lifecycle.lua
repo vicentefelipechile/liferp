@@ -27,10 +27,10 @@ local HEAL_COOLDOWN = 20
 
 local function updateLastSeen(characterId)
     if not characterId then return end
-    local ok, err = pcall(function()
+    local ok, err, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Query("UPDATE liferp_characters SET last_seen = " .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(characterId))
     end)
-    if not ok then Core.Diagnostics.Report("Players", "last_seen_failed", tostring(err)) end
+    if not ok then Core.Diagnostics.ReportCaptured("Players", "last_seen_failed", captured, "last-seen update raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "last-seen closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
 end
 
 local function dropOnDeath(ply)
@@ -151,7 +151,7 @@ Lifecycle.Start(function()
         dropOnDeath(ply)
         local characterId = session.characterId
         local generation = session.generation
-        local delay = LifeRP.Config.Get("players.death_respawn_delay") or 5
+        local delay = LifeRP.Config.Get("players.death_respawn_delay")
         Lifecycle.TimerSimple(delay, function()
             if not IsValid(ply) then return end
             local current = Shared.getSession(ply)
@@ -165,8 +165,8 @@ Lifecycle.Start(function()
         if not session then return end
         updateLastSeen(session.characterId)
         local inventory = Core.Service("Inventory")
-        local ok, err = pcall(inventory.SessionCleanup, ply)
-        if not ok then Core.Diagnostics.Report("Players", "session_cleanup_failed", tostring(err)) end
+        local ok, err, captured = Core.Diagnostics.Capture(inventory.SessionCleanup, ply)
+        if not ok then Core.Diagnostics.ReportCaptured("Players", "session_cleanup_failed", captured, "SessionCleanup raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "inventory.SessionCleanup(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
         Shared.sessions[ply] = nil
     end)
 

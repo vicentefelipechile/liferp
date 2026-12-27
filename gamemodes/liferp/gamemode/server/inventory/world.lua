@@ -51,7 +51,7 @@ local function updateOperation(operationId, status, errorMessage)
 end
 
 local function worldPosition(ply)
-    local range = LifeRP.Config.Get("inventory.drop_range") or 150
+    local range = LifeRP.Config.Get("inventory.drop_range")
     local eye = ply:GetEyeTrace()
     local position
     if eye.Hit and eye.HitPos:Distance(ply:GetPos()) <= range then
@@ -203,8 +203,8 @@ local function applyEntityState(entity, snapshot)
         if type(key) == "string" and not isReservedNwKey(key) then
             local decoded = decodeNetworkValue(entry)
             if decoded ~= nil then
-                local ok, err = pcall(applyNwValue, entity, key, decoded, entry.kind)
-                if not ok then Core.Diagnostics.Report("Inventory", "nw_restore_failed", tostring(err)) end
+                local ok, err, captured = Core.Diagnostics.Capture(applyNwValue, entity, key, decoded, entry.kind)
+                if not ok then Core.Diagnostics.ReportCaptured("Inventory", "nw_restore_failed", captured, "NW restore of key " .. tostring(key) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { key = key, expected = "applyNwValue applies the decoded NW value", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
             end
         end
     end
@@ -336,10 +336,25 @@ local function dropItem(ply, characterId, instanceId, quantity, requestId)
     if operation then
         if operation.status == Enums.OperationStatus.PENDING then
             local reconcile = Shared.ReconcileOperation
-            local ok, err = false, "reconcile unavailable"
-            if reconcile then ok, err = pcall(reconcile, operation) end
+            local ok, err, captured = false, "reconcile unavailable", nil
+            if reconcile then ok, err, captured = Core.Diagnostics.Capture(reconcile, operation) end
             if not ok then
-                Core.Diagnostics.Report("Inventory", "drop_reconcile_failed", tostring(err))
+                if captured then
+                    Core.Diagnostics.ReportCaptured("Inventory", "drop_reconcile_failed", captured,
+                        "drop reconcile for request " .. tostring(requestId) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                            requestId = requestId,
+                            expected = "Shared.ReconcileOperation completes the pending drop operation",
+                            found = Core.Diagnostics.ErrorText(captured.error),
+                            error = captured.error,
+                        })
+                else
+                    Core.Diagnostics.Report("Inventory", "drop_reconcile_failed",
+                        "drop operation " .. tostring(requestId) .. " has no ReconcileOperation available", {
+                            requestId = requestId,
+                            expected = "Shared.ReconcileOperation is set before a pending drop is reconciled",
+                            found = "nil",
+                        })
+                end
                 return U.Err("operation_pending", "The drop is still being reconciled.")
             end
         elseif operation.status == Enums.OperationStatus.FAILED then
@@ -439,17 +454,24 @@ local function dropItem(ply, characterId, instanceId, quantity, requestId)
     if not IsValid(entity) then
         local reconcile = Shared.ReconcileOperation
         if reconcile then
-            local ok, err = pcall(reconcile, operationRow(requestId))
-            if not ok then Core.Diagnostics.Report("Inventory", "drop_reconcile_failed", tostring(err)) end
+            local ok, err, captured = Core.Diagnostics.Capture(reconcile, operationRow(requestId))
+            if not ok then Core.Diagnostics.ReportCaptured("Inventory", "drop_reconcile_failed", captured, "drop reconcile for request " .. tostring(requestId) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { requestId = requestId, expected = "Shared.ReconcileOperation completes the pending drop operation", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
         end
         return U.Err("world_spawn_failed", "The world item could not be created; it will be retried.")
     end
 
-    local ok, err = pcall(finalizeDrop, requestId, characterId, dropId, {
+    local ok, err, captured = Core.Diagnostics.Capture(finalizeDrop, requestId, characterId, dropId, {
         x = position.x, y = position.y, z = position.z, ang = ply:EyeAngles().y,
     }, entity)
     if not ok then
-        Core.Diagnostics.Report("Inventory", "drop_finalize_failed", tostring(err))
+        Core.Diagnostics.ReportCaptured("Inventory", "drop_finalize_failed", captured,
+            "drop finalize for request " .. tostring(requestId) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), {
+                requestId = requestId,
+                itemId = dropId,
+                expected = "finalizeDrop spawns the world item and marks the operation done",
+                found = Core.Diagnostics.ErrorText(captured.error),
+                error = captured.error,
+            })
         return U.Err("operation_pending", "The drop is pending reconciliation.")
     end
 
@@ -469,8 +491,8 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
         if operation.status == Enums.OperationStatus.PENDING then
             local reconcile = Shared.ReconcileOperation
             if reconcile then
-                local ok, err = pcall(reconcile, operation)
-                if not ok then Core.Diagnostics.Report("Inventory", "pickup_reconcile_failed", tostring(err)) end
+                local ok, err, captured = Core.Diagnostics.Capture(reconcile, operation)
+                if not ok then Core.Diagnostics.ReportCaptured("Inventory", "pickup_reconcile_failed", captured, "pickup reconcile for request " .. tostring(requestId) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { requestId = requestId, expected = "Shared.ReconcileOperation completes the pending pickup operation", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
             end
         end
         return Shared.requestResult(requestId, "inventory.pickup") or U.Err("operation_pending", "The pickup is pending reconciliation.")
@@ -487,7 +509,7 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
         return U.Err("wrong_map", "The item belongs to another map.")
     end
 
-    local range = LifeRP.Config.Get("inventory.pickup_range") or 120
+    local range = LifeRP.Config.Get("inventory.pickup_range")
     local entity = Shared.worldEntities[item.id]
     if not IsValid(entity) then entity = findWorldEntity(item) end
     local position = IsValid(entity) and entity:GetPos() or Vector(item.worldX or 0, item.worldY or 0, item.worldZ or 0)
@@ -535,7 +557,7 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
         entity:Remove()
     end
 
-    local ok, err = pcall(function()
+    local ok, err, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             local current = Shared.toItem(Shared.itemRow(item.id))
             if not current then Shared.throw("item_not_found", "The item vanished during pickup.") end
@@ -578,7 +600,7 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     end)
 
     if not ok then
-        Core.Diagnostics.Report("Inventory", "pickup_finalize_failed", tostring(err))
+        Core.Diagnostics.ReportCaptured("Inventory", "pickup_finalize_failed", captured, "pickup finalize raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "pickup closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         return U.Err("operation_pending", "The pickup is pending reconciliation.")
     end
 
@@ -603,7 +625,7 @@ end
 local function pocketExternal(ply, characterId, pocket, entity)
     local class = entity:GetClass()
     local allowed = false
-    for _, allowedClass in ipairs(LifeRP.Config.Get("inventory.pocketable_entities") or {}) do
+    for _, allowedClass in ipairs(LifeRP.Config.Get("inventory.pocketable_entities")) do
         if allowedClass == class then allowed = true break end
     end
     local def = allowed and Shared.definition(class)
@@ -646,7 +668,7 @@ local function pocketStore(ply)
     if not pocket then return U.Err("not_pocket", "Equip your pocket first.") end
     -- Trace the aim vector explicitly so the aimed item is found even when it
     -- overlaps other geometry or sits against the player.
-    local range = LifeRP.Config.Get("inventory.pickup_range") or 120
+    local range = LifeRP.Config.Get("inventory.pickup_range")
     local eye = ply:EyePos()
     local trace = util.TraceLine({
         start = eye,
@@ -817,14 +839,24 @@ local function reconcile()
     if Shared.reconciling then return U.Ok({ skipped = true }) end
     Shared.reconciling = true
 
-    local ok, err = pcall(function()
+    local ok, err, captured = Core.Diagnostics.Capture(function()
         local pending = Shared.Storage.Query("SELECT * FROM liferp_operations WHERE status = "
             .. Shared.Storage.Escape(Enums.OperationStatus.PENDING) .. " ORDER BY created_at ASC LIMIT 100")
         for _, operation in ipairs(pending) do
-            local opOk, opErr = pcall(reconcileOperation, operation)
+            local opOk, opErr, opCaptured = Core.Diagnostics.Capture(reconcileOperation, operation)
             if not opOk then
-                Core.Diagnostics.Report("Inventory", "operation_reconcile_failed", tostring(opErr))
-                pcall(updateOperation, operation.id, Enums.OperationStatus.PENDING, "Reconciliation failed; will retry.")
+                Core.Diagnostics.ReportCaptured("Inventory", "operation_reconcile_failed", opCaptured, "reconcile of operation " .. tostring(operation.id) .. " raised: " .. Core.Diagnostics.ErrorText(opCaptured.error), { operationId = operation.id, expected = "reconcileOperation completes one pending operation", found = Core.Diagnostics.ErrorText(opCaptured.error), error = opCaptured.error })
+                local retryOk, _, retryCaptured = Core.Diagnostics.Capture(updateOperation, operation.id,
+                    Enums.OperationStatus.PENDING, "Reconciliation failed; will retry.")
+                if not retryOk then
+                    Core.Diagnostics.ReportCaptured("Inventory", "operation_retry_mark_failed", retryCaptured,
+                        "could not mark operation " .. tostring(operation.id) .. " PENDING for retry: "
+                            .. Core.Diagnostics.ErrorText(retryCaptured.error), {
+                            operationId = operation.id,
+                            expected = "updateOperation writes the PENDING retry marker for the failed operation",
+                            error = retryCaptured.error,
+                        })
+                end
             end
         end
 
@@ -869,7 +901,7 @@ local function reconcile()
 
     Shared.reconciling = false
     if not ok then
-        Core.Diagnostics.Report("Inventory", "reconcile_failed", tostring(err))
+        Core.Diagnostics.ReportCaptured("Inventory", "reconcile_failed", captured, "inventory reconciliation raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "reconciliation closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         return U.Err("reconcile_failed", "Inventory reconciliation failed.")
     end
     return U.Ok(true)
@@ -1000,7 +1032,7 @@ World.Start(function()
             A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
                 if not allowed then done(U.Err("not_authorized", "You are not allowed to reconcile inventory.")) return end
                 local result = reconcile()
-                pcall(LifeRP.Admin.Audit, ply, "inventory.reconcile", nil, { ok = result.ok })
+                LifeRP.Admin.Audit(ply, "inventory.reconcile", nil, { ok = result.ok })
                 done(result)
             end)
         end

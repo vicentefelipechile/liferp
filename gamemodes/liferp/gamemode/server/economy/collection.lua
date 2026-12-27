@@ -291,7 +291,7 @@ local function collectFinish(ply, requestId)
         buyers.RecordActivityStart(character.id, timestamp)
         notifyCollectionProgress(ply, nil)
         notifyCollectionState()
-        pcall(inventory.NotifyCharacter, character.id)
+        inventory.NotifyCharacter(character.id)
         Core.Notify(ply, "Collected " .. tostring(resultData.itemName) .. ".", "success")
         local contracts = Core.Service("economy.contracts")
         contracts.Progress(character.id, "collect", resultData.itemId, 1, "collection")
@@ -345,7 +345,7 @@ local function collectionPlace(actor, data)
         current[id] = node
         saveCollectionNodes(map, current)
     end)
-    pcall(LifeRP.Admin.Audit, actor, "collection.place", id, {
+    LifeRP.Admin.Audit(actor, "collection.place", id, {
         map = map, itemId = def.id, quantity = quantity, duration = duration, respawn = respawn,
     })
     notifyCollectionState()
@@ -370,7 +370,7 @@ local function collectionRemove(actor, nodeId)
         end
     end)
     if not removed then return U.Err("resource_not_found", "That resource does not exist on this map.") end
-    pcall(LifeRP.Admin.Audit, actor, "collection.remove", nodeId, { map = map })
+    LifeRP.Admin.Audit(actor, "collection.remove", nodeId, { map = map })
     notifyCollectionState()
     refreshCollectionNodeEntities()
     return U.Ok({ removed = nodeId })

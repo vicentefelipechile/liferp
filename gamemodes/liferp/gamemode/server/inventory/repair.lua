@@ -382,9 +382,21 @@ local function repairCommit(actor, data)
 
     local result
     if plan.action == "return_to_bag" then
-        local ok, response = pcall(returnItemToBag, plan.id)
+        local ok, response, captured = Core.Diagnostics.Capture(returnItemToBag, plan.id)
         if ok then result = response else
-            result = U.IsThrown(response) and U.FromThrown(response) or U.Err("internal_error", tostring(response))
+            if U.IsThrown(captured.error) then
+                result = U.FromThrown(captured.error)
+            else
+                Core.Diagnostics.ReportCaptured("Inventory", "return_to_bag_internal_error", captured,
+                    "repair return-to-bag for plan " .. tostring(plan.id) .. " raised: "
+                        .. Core.Diagnostics.ErrorText(captured.error), {
+                        planId = plan.id,
+                        expected = "returnItemToBag moves the item back to the bag or throws a structured repair error",
+                        found = Core.Diagnostics.ErrorText(captured.error),
+                        error = captured.error,
+                    })
+                result = U.Err("internal_error", "Returning the item to the bag failed on the server.")
+            end
         end
     elseif plan.action == "reconcile" then
         local opId = plan.operationId or plan.id
@@ -417,7 +429,7 @@ local function repairCommit(actor, data)
         if not Shared.requestResult(data.requestId, "admin.repair") then
             Shared.storeRequest(data.requestId, "admin.repair", actor, plan.characterId or "", result.data)
         end
-        pcall(LifeRP.Admin.Audit, actor, "inventory.repair", plan.id, {
+        LifeRP.Admin.Audit(actor, "inventory.repair", plan.id, {
             kind = plan.kind, action = plan.action, reason = reason,
             requestId = data.requestId, ok = true,
         })
@@ -525,11 +537,23 @@ Repair.Start(function()
         return function(done)
             A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
                 if not allowed then done(U.Err("not_authorized", "You are not allowed to repair items.")) return end
-                local ok, result = pcall(returnItemToBag, data.itemId)
+                local ok, result, captured = Core.Diagnostics.Capture(returnItemToBag, data.itemId)
                 if not ok then
-                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                    if U.IsThrown(captured.error) then
+                        result = U.FromThrown(captured.error)
+                    else
+                        Core.Diagnostics.ReportCaptured("Inventory", "return_item_internal_error", captured,
+                            "admin return of item " .. tostring(data.itemId) .. " raised: "
+                                .. Core.Diagnostics.ErrorText(captured.error), {
+                                itemId = data.itemId,
+                                expected = "returnItemToBag moves the item back to the bag or throws a structured repair error",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        result = U.Err("internal_error", "Returning the item failed on the server.")
+                    end
                 end
-                pcall(LifeRP.Admin.Audit, ply, "inventory.return", data.itemId, { ok = result.ok })
+                LifeRP.Admin.Audit(ply, "inventory.return", data.itemId, { ok = result.ok })
                 done(result)
             end)
         end
@@ -557,9 +581,21 @@ Repair.Start(function()
         return function(done)
             A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
                 if not allowed then done(U.Err("not_authorized", "You are not allowed to repair items.")) return end
-                local ok, result = pcall(repairCommit, ply, data)
+                local ok, result, captured = Core.Diagnostics.Capture(repairCommit, ply, data)
                 if not ok then
-                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                    if U.IsThrown(captured.error) then
+                        result = U.FromThrown(captured.error)
+                    else
+                        Core.Diagnostics.ReportCaptured("Inventory", "repair_commit_internal_error", captured,
+                            "repair commit for plan " .. tostring(data and data.planId) .. " raised: "
+                                .. Core.Diagnostics.ErrorText(captured.error), {
+                                planId = data and data.planId or nil,
+                                expected = "repairCommit applies the previewed plan or throws a structured repair error",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        result = U.Err("internal_error", "The repair commit failed on the server.")
+                    end
                 end
                 done(result)
             end)

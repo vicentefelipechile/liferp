@@ -48,7 +48,18 @@ function U.Err(code, message, fields)
 end
 
 function U.Thrown(code, message, fields)
-    return { liferp = true, code = tostring(code or "error"), message = tostring(message or "Error"), fields = fields }
+    local info = debug.getinfo(2, "Sl")
+    local location = nil
+    if info and info.source and info.source ~= "[C]" then
+        location = { source = info.source, line = info.currentline or 0 }
+    end
+    return {
+        liferp = true,
+        code = tostring(code or "error"),
+        message = tostring(message or "Error"),
+        fields = fields,
+        location = location,
+    }
 end
 
 function U.IsThrown(value)
@@ -60,13 +71,31 @@ function U.FromThrown(value)
 end
 
 function U.Try(fn)
-    local ok, result = pcall(fn)
+    local captured = nil
+    local ok, result = xpcall(fn, function(err)
+        local traceback = debug.traceback(tostring(err), 2)
+        captured = { error = err, traceback = traceback }
+        return captured
+    end)
     if ok then
         if type(result) == "table" and result.ok ~= nil then return result end
         return U.Ok(result)
     end
-    if U.IsThrown(result) then return U.FromThrown(result) end
-    return U.Err("internal_error", tostring(result))
+    local err = captured and captured.error or result
+    if U.IsThrown(err) then
+        err.traceback = captured and captured.traceback or err.traceback
+        return U.FromThrown(err)
+    end
+    local diagnostics = LifeRP.Core and LifeRP.Core.Diagnostics
+    if diagnostics then
+        diagnostics.Report("Util", "try_internal_error", tostring(err), {
+            traceback = captured and captured.traceback or nil,
+            expected = "U.Try callback returns a value or throws a structured U.Thrown error",
+            found = type(err),
+            help = "inspect the backtrace; the caller only receives internal_error",
+        })
+    end
+    return U.Err("internal_error", U.Truncate(tostring(err), 300))
 end
 
 function U.Copy(value, seen)

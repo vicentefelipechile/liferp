@@ -1,0 +1,714 @@
+{
+ "gamemodes/liferp/entities/entities/liferp_cheque/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_cheque/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_cheque/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_donation_jar/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/entities/entities/liferp_donation_jar/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_donation_jar/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_item/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_item/init.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_money/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_money/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_money/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_camera/cl_init.lua": {
+  "eq_true": 1,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_camera/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_camera/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_kiosk/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_kiosk/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_kiosk/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_screen/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_screen/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_screen/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_station/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_station/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_radio_station/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/entities/liferp_shipment/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_shipment/init.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/entities/liferp_shipment/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/entities/weapons/fesi_moneygiver/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/weapons/gmod_tool/stools/liferp_heist.lua": {
+  "eq_true": 1,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/entities/weapons/liferp_pocket/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/cl_init.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/client/admin_forms.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/admin_forms/catalog.lua": {
+  "eq_true": 0,
+  "or_empty": 10
+ },
+ "gamemodes/liferp/gamemode/client/admin_forms/inputs.lua": {
+  "eq_true": 1,
+  "or_empty": 11
+ },
+ "gamemodes/liferp/gamemode/client/admin_forms/readable.lua": {
+  "eq_true": 0,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel.lua": {
+  "eq_true": 4,
+  "or_empty": 7
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/audit.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/buyers.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/clandestine.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/collection.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/configuration.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/creditshop.lua": {
+  "eq_true": 1,
+  "or_empty": 16
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/maintenance.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/panel.lua": {
+  "eq_true": 1,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/pocket.lua": {
+  "eq_true": 1,
+  "or_empty": 8
+ },
+ "gamemodes/liferp/gamemode/client/admin_panel/zones.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/client/character.lua": {
+  "eq_true": 1,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/client/config.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/cosmetics.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/heists.lua": {
+  "eq_true": 0,
+  "or_empty": 6
+ },
+ "gamemodes/liferp/gamemode/client/hud_styles.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/inventory_panel.lua": {
+  "eq_true": 0,
+  "or_empty": 6
+ },
+ "gamemodes/liferp/gamemode/client/inventory_panel/bodygroups.lua": {
+  "eq_true": 2,
+  "or_empty": 7
+ },
+ "gamemodes/liferp/gamemode/client/inventory_panel/drag.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/inventory_panel/layout.lua": {
+  "eq_true": 0,
+  "or_empty": 8
+ },
+ "gamemodes/liferp/gamemode/client/inventory_panel/operations.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/client/inventory_panel/panel.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/menus.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/menus/bank.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/menus/clandestine.lua": {
+  "eq_true": 0,
+  "or_empty": 7
+ },
+ "gamemodes/liferp/gamemode/client/menus/collection.lua": {
+  "eq_true": 0,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/client/menus/contracts.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/client/menus/craft.lua": {
+  "eq_true": 0,
+  "or_empty": 6
+ },
+ "gamemodes/liferp/gamemode/client/menus/credits.lua": {
+  "eq_true": 1,
+  "or_empty": 14
+ },
+ "gamemodes/liferp/gamemode/client/menus/donation_jar.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/client/menus/help.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/menus/jobs.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/client/menus/main.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/menus/market.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/client/menus/pay.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/menus/properties.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/menus/sell.lua": {
+  "eq_true": 0,
+  "or_empty": 6
+ },
+ "gamemodes/liferp/gamemode/client/menus/shop.lua": {
+  "eq_true": 1,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/client/menus/trade.lua": {
+  "eq_true": 2,
+  "or_empty": 9
+ },
+ "gamemodes/liferp/gamemode/client/menus/workpanels.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/client/radio.lua": {
+  "eq_true": 2,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/radio/admin.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/radio/panels.lua": {
+  "eq_true": 0,
+  "or_empty": 8
+ },
+ "gamemodes/liferp/gamemode/client/radio/screens.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/scoreboard.lua": {
+  "eq_true": 1,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/client/theme.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/client/ui.lua": {
+  "eq_true": 3,
+  "or_empty": 9
+ },
+ "gamemodes/liferp/gamemode/client/ui/components.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/client/ui/hud.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/weapons.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/client/weapons/chart.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/client/weapons/panel.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/init.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/admin.lua": {
+  "eq_true": 2,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/server/categories/runtime.lua": {
+  "eq_true": 1,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/chat.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/config.lua": {
+  "eq_true": 1,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/config/drafts.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/config/history.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/credits.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/credits/bodygroups.lua": {
+  "eq_true": 1,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/credits/cases.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/credits/earn.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/credits/store.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/dimensions.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/server/economy.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/bank.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/bank/terminals.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/buyers.lua": {
+  "eq_true": 0,
+  "or_empty": 7
+ },
+ "gamemodes/liferp/gamemode/server/economy/collection.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/contracts.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/crafting.lua": {
+  "eq_true": 0,
+  "or_empty": 7
+ },
+ "gamemodes/liferp/gamemode/server/economy/crafting/sessions.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/donation_jar.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/economy/money_giver.lua": {
+  "eq_true": 2,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/server/economy/payments.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/economy/restricted.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/economy/shops.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/economy/terminals.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/economy/trade.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/server/heists.lua": {
+  "eq_true": 0,
+  "or_empty": 8
+ },
+ "gamemodes/liferp/gamemode/server/inventory.lua": {
+  "eq_true": 2,
+  "or_empty": 9
+ },
+ "gamemodes/liferp/gamemode/server/inventory/delivery.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/inventory/equipment.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/inventory/grid.lua": {
+  "eq_true": 1,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/inventory/item_use.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/inventory/repair.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/server/inventory/shipments.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/inventory/world.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/jobs.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/jobs/assign.lua": {
+  "eq_true": 1,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/jobs/models.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/jobs/retired.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/jobs/salary.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/players.lua": {
+  "eq_true": 2,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/players/characters.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/players/lifecycle.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/police.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/properties.lua": {
+  "eq_true": 1,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/server/properties/doors.lua": {
+  "eq_true": 0,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/server/properties/rentals.lua": {
+  "eq_true": 1,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/server/properties/zones.lua": {
+  "eq_true": 3,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/protection.lua": {
+  "eq_true": 2,
+  "or_empty": 9
+ },
+ "gamemodes/liferp/gamemode/server/protection/compat.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/protection/ownership.lua": {
+  "eq_true": 3,
+  "or_empty": 5
+ },
+ "gamemodes/liferp/gamemode/server/protection/physgun_gestures.lua": {
+  "eq_true": 2,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/protection/safety.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/radio.lua": {
+  "eq_true": 15,
+  "or_empty": 12
+ },
+ "gamemodes/liferp/gamemode/server/radio/ads.lua": {
+  "eq_true": 3,
+  "or_empty": 6
+ },
+ "gamemodes/liferp/gamemode/server/radio/broadcast.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/radio/events.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/server/radio/station.lua": {
+  "eq_true": 3,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/scoreboard.lua": {
+  "eq_true": 1,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/storage.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/server/weapons.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/server/weapons/tweaks.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/server/weapons/usage.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/shared.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/shared/base.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/shared/base/enums.lua": {
+  "eq_true": 0,
+  "or_empty": 4
+ },
+ "gamemodes/liferp/gamemode/shared/base/grid.lua": {
+  "eq_true": 0,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/shared/base/privileges.lua": {
+  "eq_true": 5,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/shared/base/util.lua": {
+  "eq_true": 1,
+  "or_empty": 6
+ },
+ "gamemodes/liferp/gamemode/shared/categories.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/shared/core/api.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/shared/core/commands.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/shared/core/diagnostics.lua": {
+  "eq_true": 2,
+  "or_empty": 7
+ },
+ "gamemodes/liferp/gamemode/shared/core/extensions.lua": {
+  "eq_true": 0,
+  "or_empty": 12
+ },
+ "gamemodes/liferp/gamemode/shared/core/health.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/shared/core/lifecycle.lua": {
+  "eq_true": 1,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/shared/core/modules.lua": {
+  "eq_true": 3,
+  "or_empty": 10
+ },
+ "gamemodes/liferp/gamemode/shared/core/network.lua": {
+  "eq_true": 1,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/shared/core/reload.lua": {
+  "eq_true": 0,
+  "or_empty": 1
+ },
+ "gamemodes/liferp/gamemode/shared/loader.lua": {
+  "eq_true": 0,
+  "or_empty": 10
+ },
+ "gamemodes/liferp/gamemode/shared/schema.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ },
+ "gamemodes/liferp/gamemode/shared/schema/catalog_validation.lua": {
+  "eq_true": 1,
+  "or_empty": 13
+ },
+ "gamemodes/liferp/gamemode/shared/schema/defaults.lua": {
+  "eq_true": 0,
+  "or_empty": 17
+ },
+ "gamemodes/liferp/gamemode/shared/schema/entries.lua": {
+  "eq_true": 1,
+  "or_empty": 3
+ },
+ "gamemodes/liferp/gamemode/shared/schema/public.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/shared/schema/validation.lua": {
+  "eq_true": 0,
+  "or_empty": 2
+ },
+ "gamemodes/liferp/gamemode/shared/weapons.lua": {
+  "eq_true": 0,
+  "or_empty": 0
+ }
+}

@@ -91,8 +91,8 @@ local function ensureCharacterContainers(characterId)
             local players = Core.Service("Players")
             local ply = players.GetPlayerByCharacterId(characterId)
             if ply then
-                local ok, err = pcall(syncEquipment, ply)
-                if not ok then Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(err)) end
+                local ok, err, captured = Core.Diagnostics.Capture(syncEquipment, ply)
+                if not ok then Core.Diagnostics.ReportCaptured("Inventory", "equipment_sync_failed", captured, "equipment sync raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "syncEquipment(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
             end
         end
     elseif existing.location ~= LOCATION.EQUIPMENT then
@@ -106,8 +106,8 @@ local function ensureCharacterContainers(characterId)
         local players = Core.Service("Players")
         local ply = players.GetPlayerByCharacterId(characterId)
         if ply then
-            local ok, err = pcall(syncEquipment, ply)
-            if not ok then Core.Diagnostics.Report("Inventory", "equipment_sync_failed", tostring(err)) end
+            local ok, err, captured = Core.Diagnostics.Capture(syncEquipment, ply)
+            if not ok then Core.Diagnostics.ReportCaptured("Inventory", "equipment_sync_failed", captured, "equipment sync raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "syncEquipment(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
         end
     end
 end

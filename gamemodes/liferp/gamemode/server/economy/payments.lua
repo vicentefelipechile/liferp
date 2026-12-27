@@ -30,7 +30,7 @@ local PAYMENT_QUOTE_TTL = 30
 -- =========================================================================================================
 
 local function directPayRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.direct_pay_range")) or 160)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.direct_pay_range")))
 end
 
 local function characterInfo(characterId)
@@ -288,7 +288,7 @@ local function payConfirm(actor, quoteId, requestId)
         Core.Notify(actor, string.format("Paid %s%d to %s from %s.", Shared.currency(), receipt.amount,
             receipt.to.name, receipt.source == Enums.MoneySource.BANK and Enums.MoneySource.BANK or Enums.MoneySource.CASH), "success")
         Core.Notify(targetPly, string.format("Received %s%d from %s.", Shared.currency(), receipt.amount, receipt.from.name), "success")
-        pcall(LifeRP.Admin.Audit, actor, "economy.directPayment", receipt.to.characterId, {
+        LifeRP.Admin.Audit(actor, "economy.directPayment", receipt.to.characterId, {
             from = receipt.from.characterId, to = receipt.to.characterId, amount = receipt.amount,
             source = receipt.source, ledgerId = receipt.ledgerId, quoteId = quoteId,
         })

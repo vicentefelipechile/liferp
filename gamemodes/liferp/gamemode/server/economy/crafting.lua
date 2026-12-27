@@ -28,7 +28,7 @@ local CRAFT_STATION_MODEL = "models/props_c17/consolebox01a.mdl"
 -- =========================================================================================================
 
 local function craftRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.craft_range")) or 180)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.craft_range")))
 end
 
 local function stationsMetaKey(map) return "craft_stations:" .. tostring(map) end
@@ -221,7 +221,7 @@ local function saveRecipe(actor, data)
     local requirements = {}
     if type(data.requirements) == "table" then
         local jobs = {}
-        for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do jobs[job.id] = true end
+        for _, job in ipairs(LifeRP.Config.Get("jobs")) do jobs[job.id] = true end
         local seen = {}
         for _, jobId in ipairs(data.requirements) do
             if type(jobId) ~= "string" or not jobs[jobId] then
@@ -250,7 +250,7 @@ local function saveRecipe(actor, data)
         current[id] = recipe
         saveJsonMeta(recipesMetaKey(map), current)
     end)
-    pcall(LifeRP.Admin.Audit, actor, "economy.recipeSave", id, {
+    LifeRP.Admin.Audit(actor, "economy.recipeSave", id, {
         map = map, name = name, station = recipe.stationName, duration = duration,
         ingredients = ingredients, results = results, requirements = requirements,
     })
@@ -274,7 +274,7 @@ local function removeRecipe(actor, recipeId)
         end
     end)
     if not removed then return U.Err("recipe_not_found", "That recipe does not exist on this map.") end
-    pcall(LifeRP.Admin.Audit, actor, "economy.recipeRemove", recipeId, { map = map })
+    LifeRP.Admin.Audit(actor, "economy.recipeRemove", recipeId, { map = map })
     return U.Ok({ removed = recipeId })
 end
 
@@ -318,7 +318,7 @@ local function placeCraftStation(actor, data)
         saveJsonMeta(stationsMetaKey(map), current)
     end)
     spawnCraftStationEntity(station)
-    pcall(LifeRP.Admin.Audit, actor, "economy.craftStationPlace", id, { map = map, name = name, x = x, y = y, z = z })
+    LifeRP.Admin.Audit(actor, "economy.craftStationPlace", id, { map = map, name = name, x = x, y = y, z = z })
     return U.Ok(station)
 end
 
@@ -342,7 +342,7 @@ local function removeCraftStation(actor, stationId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPCraftStationId == stationId then ent:Remove() end
     end
-    pcall(LifeRP.Admin.Audit, actor, "economy.craftStationRemove", stationId, { map = map })
+    LifeRP.Admin.Audit(actor, "economy.craftStationRemove", stationId, { map = map })
     return U.Ok({ removed = stationId })
 end
 

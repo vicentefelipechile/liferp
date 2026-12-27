@@ -220,8 +220,8 @@ end
 local function ensurePocketContainer(characterId)
     local row = containerRow(characterId, POCKET_KIND)
     if row then return row end
-    local cols = LifeRP.Config.Get("inventory.pocket_cols") or 4
-    local rows = LifeRP.Config.Get("inventory.pocket_rows") or 2
+    local cols = LifeRP.Config.Get("inventory.pocket_cols")
+    local rows = LifeRP.Config.Get("inventory.pocket_rows")
     Shared.Storage.Query(string.format(
         "INSERT OR IGNORE INTO liferp_containers(id, character_id, kind, cols, rows, revision, updated_at) "
             .. "VALUES(%s, %s, %s, %d, %d, 0, %d)",
@@ -403,20 +403,41 @@ local function itemModel(def)
 end
 
 local function notifyCharacter(characterId)
-    local players = Core.Service("Players")
-    local ply = players.GetPlayerByCharacterId(characterId)
-    if ply then
+    local ok, pushed, captured = Core.Diagnostics.Capture(function()
+        local players = Core.Service("Players")
+        local ply = players.GetPlayerByCharacterId(characterId)
+        if not ply then return false end
         -- Snapshot lives in inventory.equipment; resolve it at call time so
         -- load order and per-file reloads cannot leave a stale or nil alias.
         local snapshot = Shared.snapshot
-        local ok, state = pcall(snapshot, characterId)
-        if not ok then
-            Core.Diagnostics.Report("Inventory", "snapshot_push_failed", tostring(state))
+        local snapOk, state, snapCaptured = Core.Diagnostics.Capture(snapshot, characterId)
+        if not snapOk then
+            Core.Diagnostics.ReportCaptured("Inventory", "snapshot_push_failed", snapCaptured,
+                "inventory snapshot for character " .. tostring(characterId) .. " raised: "
+                    .. Core.Diagnostics.ErrorText(snapCaptured.error), {
+                    characterId = characterId,
+                    expected = "inventory snapshot function returns the character snapshot table",
+                    found = Core.Diagnostics.ErrorText(snapCaptured.error),
+                    error = snapCaptured.error,
+                })
             Core.Push(ply, "inventory.changed", {})
-            return
+            return false
         end
         Core.Push(ply, "inventory.changed", state)
+        return true
+    end)
+    if not ok then
+        Core.Diagnostics.ReportCaptured("Inventory", "notify_failed", captured,
+            "inventory notify for character " .. tostring(characterId) .. " raised: "
+                .. Core.Diagnostics.ErrorText(captured.error), {
+                characterId = characterId,
+                expected = "online player for the character receives the inventory.changed push",
+                found = Core.Diagnostics.ErrorText(captured.error),
+                error = captured.error,
+            })
+        return false
     end
+    return pushed == true
 end
 
 local function notifyItemOwner(item)
@@ -483,9 +504,8 @@ local function getItem(instanceId)
 end
 
 local function notifyInventory(characterId)
-    local ok, err = pcall(notifyCharacter, characterId)
-    if not ok then Core.Diagnostics.Report("Inventory", "notify_failed", tostring(err)) end
-    return ok
+    -- notifyCharacter reports its own failures with character context.
+    return notifyCharacter(characterId)
 end
 
 local function registerWeaponAdapter(adapterId, contract)

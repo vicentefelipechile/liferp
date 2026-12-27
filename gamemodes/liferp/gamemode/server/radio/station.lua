@@ -40,7 +40,7 @@ local function stationState(actor)
         radios = countMap(world.radios),
         kiosks = countMap(world.kiosks),
         cash = character and (Core.Service("Economy").GetBalance(character.id) or 0) or 0,
-        currency = LifeRP.Config.Get("economy.currency") or "$",
+        currency = LifeRP.Config.Get("economy.currency"),
         contest = Shared.contest,
         hostName = character and character.name or nil,
     }
@@ -373,12 +373,12 @@ Station.Start(function()
         end
         local character = Shared.characterOf(ply)
         if not character then return end
-        local ok, err = pcall(function()
+        local ok, err, captured = Core.Diagnostics.Capture(function()
             ensureStation(ply, character)
             ensureCamera(ply, character)
         end)
         if not ok then
-            Core.Diagnostics.Report("Radio", "host_spawn_failed", tostring(err))
+            Core.Diagnostics.ReportCaptured("Radio", "host_spawn_failed", captured, "radio host spawn raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "host spawn closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         end
     end)
 end)

@@ -484,7 +484,7 @@ local function notifyStreamRadio(ply, micOn)
     -- StreamRadio is an optional third-party addon; probe it only when present.
     local stream = StreamRadio or STREAMRADIO
     if type(stream) ~= "table" then return end
-    local ok, err = pcall(function()
+    local ok, err, captured = Core.Diagnostics.Capture(function()
         if type(stream.SetMicrophone) == "function" then
             stream.SetMicrophone(ply, micOn == true)
         elseif type(stream.EnableMicrophone) == "function" then
@@ -492,7 +492,7 @@ local function notifyStreamRadio(ply, micOn)
         end
     end)
     if not ok then
-        Core.Diagnostics.Report("Radio", "streamradio_failed", tostring(err))
+        Core.Diagnostics.ReportCaptured("Radio", "streamradio_failed", captured, "stream radio start raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "stream radio closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
     end
 end
 

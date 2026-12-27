@@ -49,8 +49,36 @@ local function reportFailure(label, err)
 end
 
 local function safeFind(pattern, realm)
-    local ok, files, dirs = pcall(file.Find, pattern, realm)
-    if not ok then return {}, {} end
+    -- Diagnostics may not exist yet while the shared tree is being collected.
+    local diagnostics = LifeRP.Core and LifeRP.Core.Diagnostics
+    local ok, packed, captured
+    if diagnostics then
+        ok, packed, captured = diagnostics.Capture(function()
+            local foundFiles, foundDirs = file.Find(pattern, realm)
+            return { foundFiles, foundDirs }
+        end)
+    else
+        local findOk, foundFiles, foundDirs = pcall(file.Find, pattern, realm)
+        ok, packed, captured = findOk, { foundFiles, foundDirs }, { error = foundFiles }
+    end
+    local files, dirs = ok and packed[1] or nil, ok and packed[2] or nil
+    if not ok then
+        if diagnostics then
+            diagnostics.ReportCaptured("Loader", "find_failed", captured,
+                "file.Find failed for pattern " .. tostring(pattern) .. " in realm " .. tostring(realm) .. ": "
+                    .. diagnostics.ErrorText(captured.error), {
+                    pattern = pattern,
+                    realm = realm,
+                    expected = "file.Find(pattern, realm) returns files and dirs tables (possibly empty)",
+                    found = diagnostics.ErrorText(captured.error),
+                    error = captured.error,
+                })
+        else
+            ErrorNoHalt("[LifeRP][Loader] error[find_failed] file.Find failed for pattern "
+                .. tostring(pattern) .. " in realm " .. tostring(realm) .. ": " .. tostring(captured.error) .. "\n")
+        end
+        return {}, {}
+    end
     table.sort(files or {})
     table.sort(dirs or {})
     return files or {}, dirs or {}

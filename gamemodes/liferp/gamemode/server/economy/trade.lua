@@ -28,7 +28,7 @@ local TRADE_TTL = 180
 -- =========================================================================================================
 
 local function tradeRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.trade_range")) or 180)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.trade_range")))
 end
 
 local function playerBySteam(steam)
@@ -431,11 +431,11 @@ local function tradeConfirm(actor, tradeId, requestId)
             Shared.sendState(info.ply)
             Core.Push(info.ply, "economy.tradeReceipt", receipt)
             local inv = Core.Service("Inventory")
-            pcall(inv.NotifyInventory, info.charId)
+            inv.NotifyInventory(info.charId)
         end
         Core.Notify(plyA, string.format("Trade completed with %s.", receipt.playerB.name), "success")
         Core.Notify(plyB, string.format("Trade completed with %s.", receipt.playerA.name), "success")
-        pcall(LifeRP.Admin.Audit, actor, "economy.trade", trade.id, {
+        LifeRP.Admin.Audit(actor, "economy.trade", trade.id, {
             a = receipt.playerA.characterId, b = receipt.playerB.characterId,
             cashFromA = receipt.cashFromA, cashFromB = receipt.cashFromB,
             itemsFromA = #receipt.itemsFromAToB, itemsFromB = #receipt.itemsFromBToA,

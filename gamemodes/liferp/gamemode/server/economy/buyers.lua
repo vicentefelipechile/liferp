@@ -247,7 +247,7 @@ local function buyerPlace(actor, data)
         current[id] = existing
         saveBuyers(map, current)
     end)
-    pcall(LifeRP.Admin.Audit, actor, created and "buyer.place" or "buyer.update", id, {
+    LifeRP.Admin.Audit(actor, created and "buyer.place" or "buyer.update", id, {
         map = map, name = name, items = existing.items, x = existing.x, y = existing.y, z = existing.z,
     })
     notifyBuyerState()
@@ -272,7 +272,7 @@ local function buyerRemove(actor, buyerId)
         end
     end)
     if not removed then return U.Err("buyer_not_found", "That buyer does not exist on this map.") end
-    pcall(LifeRP.Admin.Audit, actor, "buyer.remove", buyerId, { map = map })
+    LifeRP.Admin.Audit(actor, "buyer.remove", buyerId, { map = map })
     notifyBuyerState()
     refreshBuyerEntities()
     return U.Ok({ removed = buyerId })
@@ -347,13 +347,13 @@ local function sellToBuyer(actor, request)
             Shared.storeRequest(request.requestId, kind, actor, characterId, receipt)
         end)
         if firstFlag then
-            pcall(LifeRP.Admin.Audit, actor, "economy.firstIncome", characterId, {
+            LifeRP.Admin.Audit(actor, "economy.firstIncome", characterId, {
                 minutes = firstIncome.minutes, amount = receipt.amount, itemId = receipt.definitionId, kind = "buyer",
                 buyer = receipt.buyerName,
             })
         end
         Shared.notifyCharacter(characterId)
-        pcall(inventory.NotifyCharacter, characterId)
+        inventory.NotifyCharacter(characterId)
         Core.Push(actor, "economy.receipt", receipt)
         Core.Notify(actor, string.format("Sold %d %s to %s for %s%d.",
             quantity, tostring(receipt.itemName), tostring(receipt.buyerName), Shared.currency(), amount), "success")

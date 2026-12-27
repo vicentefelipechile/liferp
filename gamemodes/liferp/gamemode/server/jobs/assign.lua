@@ -191,7 +191,7 @@ Assign.Start(function()
         local job = character and Shared.jobById(character.jobId)
         if job then
             Core.Notify(ply, string.format("Job: %s | Salary: %s%d", job.name,
-                LifeRP.Config.Get("economy.currency") or "$", tonumber(job.salary) or 0), "info")
+                LifeRP.Config.Get("economy.currency"), tonumber(job.salary) or 0), "info")
         else
             Core.Notify(ply, "You have no active job.", "warning")
         end

@@ -115,7 +115,7 @@ local function closeShopsForPlayer(ply, reason)
     end
     if changed then
         saveShops(map, shops)
-        pcall(LifeRP.Admin.Audit, nil, "economy.shopAutoClose", steam, { map = map, reason = reason or "disconnect" })
+        LifeRP.Admin.Audit(nil, "economy.shopAutoClose", steam, { map = map, reason = reason or "disconnect" })
     end
 end
 
@@ -209,8 +209,8 @@ local function shopDeposit(actor, instanceId, price, requestId)
             Shared.storeRequest(requestId, "economy.shopDeposit", actor, character.id, result)
             shopPublic = publicShop(shop)
         end)
-        pcall(inventory.NotifyInventory, character.id)
-        pcall(LifeRP.Admin.Audit, actor, "economy.shopDeposit", shopPublic.id, {
+        inventory.NotifyInventory(character.id)
+        LifeRP.Admin.Audit(actor, "economy.shopDeposit", shopPublic.id, {
             characterId = character.id, itemId = instanceId, price = price,
         })
         pushOwnShop(character.id)
@@ -245,7 +245,7 @@ local function shopSetPrice(actor, instanceId, price, requestId)
             saveShops(map, shops)
             shopPublic = publicShop(shop)
         end)
-        pcall(LifeRP.Admin.Audit, actor, "economy.shopPrice", shopPublic.id, {
+        LifeRP.Admin.Audit(actor, "economy.shopPrice", shopPublic.id, {
             instanceId = instanceId, price = price,
         })
         pushOwnShop(character.id)
@@ -276,7 +276,7 @@ local function setShopStatus(actor, open)
             saveShops(map, shops)
             shopPublic = publicShop(shop)
         end)
-        pcall(LifeRP.Admin.Audit, actor, open and "economy.shopOpen" or "economy.shopClose", shopPublic.id, {
+        LifeRP.Admin.Audit(actor, open and "economy.shopOpen" or "economy.shopClose", shopPublic.id, {
             characterId = character.id, status = shopPublic.status,
         })
         pushOwnShop(character.id)
@@ -322,8 +322,8 @@ local function shopWithdraw(actor, instanceId, requestId)
             Shared.storeRequest(requestId, "economy.shopWithdraw", actor, character.id, receipt)
             shopPublic = publicShop(shop)
         end)
-        pcall(inventory.NotifyInventory, character.id)
-        pcall(LifeRP.Admin.Audit, actor, "economy.shopWithdraw", shopPublic.id, {
+        inventory.NotifyInventory(character.id)
+        LifeRP.Admin.Audit(actor, "economy.shopWithdraw", shopPublic.id, {
             instanceId = instanceId, quantity = receipt.quantity,
         })
         pushOwnShop(character.id)
@@ -408,7 +408,7 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
         Shared.notifyCharacter(buyerId)
         local sellerPly = Shared.notifyCharacter(receipt.seller.characterId)
         local buyerPly = playerBySteam(receipt.buyer.steamid)
-        pcall(inventory.NotifyInventory, buyerId)
+        inventory.NotifyInventory(buyerId)
         if IsValid(buyerPly) then
             Core.Push(buyerPly, "economy.shopBuy", receipt)
             Core.Notify(buyerPly, string.format("Bought %d x %s for %s%d.", receipt.quantity, receipt.itemName,
@@ -419,7 +419,7 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
             Core.Notify(sellerPly, string.format("Player shop sale: %d x %s for %s%d from %s.", receipt.quantity,
                 receipt.itemName, Shared.currency(), receipt.total, receipt.buyer.name), "success")
         end
-        pcall(LifeRP.Admin.Audit, actor, "economy.shopBuy", shopId, {
+        LifeRP.Admin.Audit(actor, "economy.shopBuy", shopId, {
             buyer = receipt.buyer.characterId, seller = receipt.seller.characterId,
             itemId = receipt.itemId, quantity = receipt.quantity, total = receipt.total,
             ledgerId = receipt.ledgerId,

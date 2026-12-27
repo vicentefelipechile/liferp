@@ -106,7 +106,7 @@ end
 
 local function refreshTools()
     for tool in pairs(Shared.allowedTools) do Shared.allowedTools[tool] = nil end
-    for _, tool in ipairs(LifeRP.Config.Get("protection.allowed_tools") or {}) do
+    for _, tool in ipairs(LifeRP.Config.Get("protection.allowed_tools")) do
         Shared.allowedTools[tool] = true
     end
 end
@@ -148,8 +148,7 @@ local function ownedBySteamid(steamid)
 end
 
 local function audit(actor, action, target, data)
-    local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
-    if not ok then Core.Diagnostics.Report("protection.ownership", "audit_failed", tostring(err)) end
+    LifeRP.Admin.Audit(actor, action, target, data)
 end
 
 local function removeOwnedBySteamid(steamid, reason)
@@ -294,7 +293,7 @@ local function jobFor(ply)
     local players = Core.Service("Players")
     local character = players.GetCharacter(ply)
     if not character then return nil end
-    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
         if job.id == character.jobId then return job end
     end
     return nil

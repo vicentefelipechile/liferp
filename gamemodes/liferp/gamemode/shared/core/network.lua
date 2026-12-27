@@ -49,8 +49,9 @@ local function newTransferId()
 end
 
 local function encode(value)
-    local ok, json = pcall(util.TableToJSON, value)
-    if not ok or not json then return nil end
+    local ok, json, captured = Diagnostics.Capture(util.TableToJSON, value)
+    if not ok then return nil, captured end
+    if type(json) ~= "string" then return nil end
     local compressed = util.Compress(json)
     if not compressed then return nil end
     if #compressed > MAX_TRANSFER_BYTES then return nil end
@@ -93,9 +94,21 @@ end
 
 local function sendEnvelope(ply, envelope)
     envelope.v = Core.PROTOCOL
-    local data = encode(envelope)
+    local data, captured = encode(envelope)
     if not data then
-        Diagnostics.Report("Core", "encode_failed", "Could not encode network envelope.")
+        local context = {
+            type = envelope.type,
+            action = envelope.action,
+            expected = "envelope serializes to compressed JSON within " .. MAX_TRANSFER_BYTES .. " bytes",
+            help = "check for cyclic tables, functions/userdata or oversized payloads in the action result",
+        }
+        if captured then
+            Diagnostics.ReportCaptured("Core", "encode_failed", captured,
+                "could not encode network envelope type=" .. tostring(envelope.type) .. " action=" .. tostring(envelope.action), context)
+        else
+            Diagnostics.Report("Core", "encode_failed",
+                "could not encode network envelope type=" .. tostring(envelope.type) .. " action=" .. tostring(envelope.action), context)
+        end
         return false
     end
     return sendPackets(ply, data)
@@ -179,6 +192,12 @@ end
 local function sendReply(ply, requestId, result)
     if not IsValid(ply) then return end
     if type(result) ~= "table" or type(result.ok) ~= "boolean" then
+        Diagnostics.Report("Core", "invalid_handler_result",
+            "action handler returned an invalid result (expected a result table with boolean ok)", {
+                expected = "handler returns U.Ok/U.Err table or a deferred function, replies pass boolean ok",
+                found = type(result),
+                help = "fix the handler return path; the client receives internal_error",
+            })
         result = U.Err("internal_error", "Handler returned an invalid result.")
     end
     if result.ok then
@@ -223,9 +242,18 @@ local function handleRequest(ply, envelope)
         return
     end
 
-    local ok, result = pcall(entry.handler, ply, payload)
+    local ok, result, captured = Diagnostics.Capture(entry.handler, ply, payload)
     if not ok then
-        Diagnostics.Report(entry.owner or "Core", "action_failed", action .. ": " .. tostring(result))
+        Diagnostics.ReportCaptured(entry.owner or "Core", "action_failed", captured,
+            "action " .. action .. " raised: " .. Diagnostics.ErrorText(captured.error), {
+                action = action,
+                owner = entry.owner or "Core",
+                actor = tostring(ply:SteamID64() or ply:EntIndex()),
+                requestId = requestId,
+                expected = "action handler returns a result table or a structured U.Thrown error",
+                help = "server console has the full diagnostic; the client only receives internal_error",
+                error = captured.error,
+            })
         sendReply(ply, requestId, U.Err("internal_error", "The action failed on the server."))
         return
     end
@@ -237,9 +265,18 @@ local function handleRequest(ply, envelope)
             replied = true
             sendReply(ply, requestId, deferredResult)
         end
-        local deferredOk, deferredError = pcall(result, done)
+        local deferredOk, _, deferredCaptured = Diagnostics.Capture(result, done)
         if not deferredOk then
-            done(U.Err("internal_error", tostring(deferredError)))
+            Diagnostics.ReportCaptured(entry.owner or "Core", "action_deferred_failed", deferredCaptured,
+                "deferred action " .. action .. " raised: " .. Diagnostics.ErrorText(deferredCaptured.error), {
+                    action = action,
+                    owner = entry.owner or "Core",
+                    actor = tostring(ply:SteamID64() or ply:EntIndex()),
+                    requestId = requestId,
+                    expected = "deferred action function calls done(result) exactly once without raising",
+                    error = deferredCaptured.error,
+                })
+            done(U.Err("internal_error", "The action failed on the server."))
         end
         timer.Simple(REQUEST_TIMEOUT, function()
             if not replied then
@@ -251,6 +288,15 @@ local function handleRequest(ply, envelope)
     end
 
     if type(result) ~= "table" then
+        Diagnostics.Report(entry.owner or "Core", "missing_handler_result",
+            "action " .. action .. " handler did not return a result table", {
+                action = action,
+                owner = entry.owner or "Core",
+                requestId = requestId,
+                expected = "handler returns U.Ok/U.Err table or a deferred function",
+                found = type(result),
+                help = "fix the handler return path; the client receives internal_error",
+            })
         sendReply(ply, requestId, U.Err("internal_error", "Handler did not return a result."))
         return
     end
@@ -271,8 +317,15 @@ local function dispatchClient(envelope)
             result = { ok = false, error = errorInfo }
         end
         if type(pending.callback) == "function" then
-            local ok, err = pcall(pending.callback, result)
-            if not ok then Diagnostics.Report("Core", "request_callback_failed", tostring(err)) end
+            local ok, _, captured = Diagnostics.Capture(pending.callback, result)
+            if not ok then
+                Diagnostics.ReportCaptured("Core", "request_callback_failed", captured,
+                    "client callback for request " .. tostring(requestId) .. " raised: " .. Diagnostics.ErrorText(captured.error), {
+                        requestId = requestId,
+                        expected = "request callback handles the result table without raising",
+                        error = captured.error,
+                    })
+            end
         end
     elseif envelope.type == Enums.NetMessage.PUSH then
         local action = envelope.action
@@ -280,8 +333,15 @@ local function dispatchClient(envelope)
         local handlers = Core._pushHandlers[action]
         if not handlers then return end
         for _, fn in pairs(handlers) do
-            local ok, err = pcall(fn, envelope.data)
-            if not ok then Diagnostics.Report("Core", "push_handler_failed", action .. ": " .. tostring(err)) end
+            local ok, _, captured = Diagnostics.Capture(fn, envelope.data)
+            if not ok then
+                Diagnostics.ReportCaptured("Core", "push_handler_failed", captured,
+                    "push handler for " .. action .. " raised: " .. Diagnostics.ErrorText(captured.error), {
+                        action = action,
+                        expected = "push handler consumes envelope.data without raising",
+                        error = captured.error,
+                    })
+            end
         end
     end
 end

@@ -120,8 +120,8 @@ local function stripArrestedTools(ply)
     if not IsValid(ply) then return end
     ply:StripWeapons()
     local inventory = Core.Service("Inventory")
-    local ok, err = pcall(inventory.SyncEquipment, ply)
-    if not ok then Core.Diagnostics.Report("Police", "sync_equipment_failed", tostring(err)) end
+    local ok, err, captured = Core.Diagnostics.Capture(inventory.SyncEquipment, ply)
+    if not ok then Core.Diagnostics.ReportCaptured("Police", "sync_equipment_failed", captured, "SyncEquipment for " .. tostring(ply) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "inventory.SyncEquipment(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
 end
 
 local function releasePosition(ply)
@@ -144,7 +144,7 @@ local function releaseRecord(record, actor, requestId, status, reason)
     local inventory = Core.Service("Inventory")
     local restored = nil
 
-    local ok, errorValue = pcall(function()
+    local ok, errorValue, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             local live = recordById(record.id)
             if not live or live.status ~= Enums.PoliceStatus.ACTIVE then
@@ -169,7 +169,7 @@ local function releaseRecord(record, actor, requestId, status, reason)
 
     if not ok then
         if U.IsThrown(errorValue) then return U.FromThrown(errorValue) end
-        Core.Diagnostics.Report("Police", "release_failed", tostring(errorValue))
+        Core.Diagnostics.ReportCaptured("Police", "release_failed", captured, "police release transaction raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "release transaction commits or throws a structured police error", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         return U.Err("database_error", "Could not release the character.")
     end
 
@@ -215,7 +215,7 @@ local function arrest(actor, targetPly, reason, requestId)
         if not targetPly:Alive() then throw("target_dead", "The target is not alive.") end
         if activeRecord(targetCharacter.id) then throw("already_arrested", "The target is already arrested.") end
 
-        local range = LifeRP.Config.Get("police.arrest_range") or 120
+        local range = LifeRP.Config.Get("police.arrest_range")
         if actor:GetPos():Distance(targetPly:GetPos()) > range then
             throw("too_far", "The target is too far away.")
         end
@@ -224,12 +224,12 @@ local function arrest(actor, targetPly, reason, requestId)
         if not jail then throw("jail_not_configured", "No jail position is configured for this map.") end
 
         local safeReason = U.SanitizeChat(reason or "Arrested by police", 120) or "Arrested by police"
-        local duration = LifeRP.Config.Get("police.arrest_duration") or 300
+        local duration = LifeRP.Config.Get("police.arrest_duration")
         local expiresAt = now() + duration
         local recordId
         local confiscated = nil
 
-        local ok, errorValue = pcall(function()
+        local ok, errorValue, captured = Core.Diagnostics.Capture(function()
             Shared.Storage.Transaction(function()
                 Shared.Storage.Query(string.format(
                     "INSERT INTO liferp_police(character_id, reason, actor_steamid, actor_character_id, "
@@ -260,7 +260,7 @@ local function arrest(actor, targetPly, reason, requestId)
 
         if not ok then
             if U.IsThrown(errorValue) then return U.FromThrown(errorValue) end
-            Core.Diagnostics.Report("Police", "arrest_failed", tostring(errorValue))
+            Core.Diagnostics.ReportCaptured("Police", "arrest_failed", captured, "police arrest transaction raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "arrest transaction commits or throws a structured police error", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
             return U.Err("database_error", "Could not arrest the target.")
         end
 
@@ -272,8 +272,7 @@ local function arrest(actor, targetPly, reason, requestId)
         sendState(targetPly)
         Core.Notify(actor, "Arrested " .. targetPly:Nick() .. ".", "success")
         Core.Notify(targetPly, "You were arrested: " .. safeReason, "warning")
-        local auditOk, auditErr = pcall(LifeRP.Admin.Audit, actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
-        if not auditOk then Core.Diagnostics.Report("Police", "audit_failed", tostring(auditErr)) end
+        LifeRP.Admin.Audit(actor, "police.arrest", targetCharacter.id, { recordId = recordId, reason = safeReason })
         Core.Service("credits").EarnActivity(actor, "arrest")
         return U.Ok({ recordId = recordId, expiresAt = expiresAt, confiscated = confiscated })
     end)
@@ -342,8 +341,8 @@ local function expireAll()
         local requestId = "expire_" .. record.id
         local existing = requestResult(requestId, "police.release")
         if not existing then
-            local ok, err = pcall(releaseRecord, record, Core.Console, requestId, Enums.PoliceStatus.EXPIRED, "Sentence expired")
-            if not ok then Core.Diagnostics.Report("Police", "expiry_failed", tostring(err)) end
+            local ok, err, captured = Core.Diagnostics.Capture(releaseRecord, record, Core.Console, requestId, Enums.PoliceStatus.EXPIRED, "Sentence expired")
+            if not ok then Core.Diagnostics.ReportCaptured("Police", "expiry_failed", captured, "expiry releaseRecord raised: " .. Core.Diagnostics.ErrorText(captured.error), { requestId = requestId, expected = "releaseRecord completes the expiry release", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
         end
     end
 end
@@ -451,9 +450,22 @@ Police.Start(function()
             A.Check(ply, Enums.Privilege.POLICE_MANAGE, function(allowed)
                 if not allowed then done(U.Err("not_authorized", "You are not allowed to release characters.")) return end
                 local requestId = data.requestId or Shared.Storage.GenerateId("release")
-                local ok, result = pcall(forceReleaseCharacter, data.characterId, ply, data.reason, requestId)
+                local ok, result, captured = Core.Diagnostics.Capture(forceReleaseCharacter, data.characterId, ply, data.reason, requestId)
                 if not ok then
-                    result = U.IsThrown(result) and U.FromThrown(result) or U.Err("internal_error", tostring(result))
+                    if U.IsThrown(captured.error) then
+                        result = U.FromThrown(captured.error)
+                    else
+                        Core.Diagnostics.ReportCaptured("Police", "release_internal_error", captured,
+                            "police force release for character " .. tostring(data.characterId) .. " raised: "
+                                .. Core.Diagnostics.ErrorText(captured.error), {
+                                characterId = data.characterId,
+                                requestId = requestId,
+                                expected = "forceReleaseCharacter completes the release transaction",
+                                found = Core.Diagnostics.ErrorText(captured.error),
+                                error = captured.error,
+                            })
+                        result = U.Err("internal_error", "The police release failed on the server.")
+                    end
                 end
                 done(result)
             end)

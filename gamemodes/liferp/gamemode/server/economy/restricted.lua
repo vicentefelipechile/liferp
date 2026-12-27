@@ -75,7 +75,7 @@ local function saveRestrictedGood(actor, data)
     local requirements = {}
     if type(data.requirements) == "table" then
         local jobs = {}
-        for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do jobs[job.id] = true end
+        for _, job in ipairs(LifeRP.Config.Get("jobs")) do jobs[job.id] = true end
         local seen = {}
         for _, jobId in ipairs(data.requirements) do
             if type(jobId) ~= "string" or not jobs[jobId] then
@@ -95,7 +95,7 @@ local function saveRestrictedGood(actor, data)
         itemId = def.id, label = label, price = price, requirements = requirements, updatedAt = Shared.now(),
     }
     saveRestrictedGoods(goods)
-    pcall(LifeRP.Admin.Audit, actor, "economy.restrictedGoodSave", def.id, {
+    LifeRP.Admin.Audit(actor, "economy.restrictedGoodSave", def.id, {
         price = price, requirements = requirements, label = label,
     })
     return U.Ok(goods[def.id])
@@ -111,12 +111,12 @@ local function removeRestrictedGood(actor, itemId)
     if goods[itemId] == nil then return U.Err("not_restricted", "That item is not configured as restricted.") end
     goods[itemId] = nil
     saveRestrictedGoods(goods)
-    pcall(LifeRP.Admin.Audit, actor, "economy.restrictedGoodRemove", itemId, {})
+    LifeRP.Admin.Audit(actor, "economy.restrictedGoodRemove", itemId, {})
     return U.Ok({ removed = itemId })
 end
 
 local function clandestineRange()
-    return math.max(32, tonumber(LifeRP.Config.Get("economy.clandestine_range")) or 180)
+    return math.max(32, tonumber(LifeRP.Config.Get("economy.clandestine_range")))
 end
 
 local function clandestinePointsMetaKey(map) return "clandestine_points:" .. tostring(map) end
@@ -203,7 +203,7 @@ local function placeClandestinePoint(actor, data)
         saveClandestinePoints(map, current)
     end)
     spawnClandestinePointEntity(point)
-    pcall(LifeRP.Admin.Audit, actor, "economy.clandestinePointPlace", id, { map = map, name = name, x = x, y = y, z = z })
+    LifeRP.Admin.Audit(actor, "economy.clandestinePointPlace", id, { map = map, name = name, x = x, y = y, z = z })
     return U.Ok(point)
 end
 
@@ -227,7 +227,7 @@ local function removeClandestinePoint(actor, pointId)
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and ent.LifeRPClandestinePointId == pointId then ent:Remove() end
     end
-    pcall(LifeRP.Admin.Audit, actor, "economy.clandestinePointRemove", pointId, { map = map })
+    LifeRP.Admin.Audit(actor, "economy.clandestinePointRemove", pointId, { map = map })
     return U.Ok({ removed = pointId })
 end
 
@@ -318,9 +318,9 @@ local function clandestineSell(actor, instanceId, quantity, requestId)
             if #sales > 500 then table.remove(sales, 1) end
             saveJsonMeta("clandestine_sales", sales)
         end)
-        pcall(inventory.NotifyInventory, characterId)
+        inventory.NotifyInventory(characterId)
         Shared.notifyCharacter(characterId)
-        pcall(LifeRP.Admin.Audit, actor, "economy.clandestineSale", receipt.pointId, {
+        LifeRP.Admin.Audit(actor, "economy.clandestineSale", receipt.pointId, {
             characterId = characterId, itemId = receipt.definitionId, quantity = quantity,
             total = total, ledgerId = receipt.ledgerId,
         })

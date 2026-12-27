@@ -62,16 +62,14 @@ local function storageKeyFor(map, key)
 end
 
 local function audit(actor, action, target, data)
-    local ok, err = pcall(LifeRP.Admin.Audit, actor, action, target, data)
-    if not ok then Core.Diagnostics.Report("properties.rentals", "audit_failed", tostring(err)) end
+    LifeRP.Admin.Audit(actor, action, target, data)
 end
 
 local function notifyReturnedItems(results)
     local inventory = Core.Service("Inventory")
     for _, result in ipairs(results or {}) do
         if result.returned then
-            local ok, err = pcall(inventory.NotifyInventory, result.characterId)
-            if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
+            inventory.NotifyInventory(result.characterId)
         end
     end
 end
@@ -224,7 +222,7 @@ local function rent(actor, requestId)
             for _, groupKey in ipairs(keys) do
                 if Shared.propertyRow(map, groupKey) then Shared.throw("already_owned", "That door already has an owner or tenant.") end
             end
-            local maxProperties = LifeRP.Config.Get("properties.max_per_account") or 0
+            local maxProperties = LifeRP.Config.Get("properties.max_per_account")
             if maxProperties > 0 and Shared.propertyCount(steamid) + #keys > maxProperties then
                 Shared.throw("property_limit", "This account would exceed the maximum number of properties.")
             end
@@ -262,7 +260,7 @@ local function rent(actor, requestId)
         })
         Shared.notifyList(actor)
         Core.Notify(actor, string.format("Rented %d door(s) for %s%d until %s.", #keys,
-            LifeRP.Config.Get("economy.currency") or "$", price, os.date("%H:%M:%S", expiresAt)), "success")
+            LifeRP.Config.Get("economy.currency"), price, os.date("%H:%M:%S", expiresAt)), "success")
         return U.Ok({
             id = rentalKey(map, storageKey), map = map, entityKey = key, entityKeys = keys,
             doorCount = #keys, price = price, duration = duration, expiresAt = expiresAt,
@@ -283,7 +281,7 @@ local function storageList(actor)
     for _, entry in pairs(storage) do
         if type(entry) == "table" and entry.map == map and entry.storageKey == storageKey then
             local defName = entry.definitionId
-            for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+            for _, item in ipairs(LifeRP.Config.Get("items")) do
                 if item.id == entry.definitionId then defName = item.name or item.id break end
             end
             items[#items + 1] = {
@@ -332,8 +330,7 @@ local function storageDeposit(actor, instanceId, requestId)
                 storageKey = storageKey, depositorCharacterId = character.id, map = map,
             })
         end)
-        local ok, err = pcall(inventory.NotifyInventory, character.id)
-        if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
+        inventory.NotifyInventory(character.id)
         audit(actor, "properties.storageDeposit", snapshot.id, {
             map = map, storageKey = storageKey, depositor = character.id,
             definitionId = snapshot.definitionId, quantity = snapshot.quantity,
@@ -379,8 +376,7 @@ local function storageWithdraw(actor, instanceId, requestId)
                 instanceId = instanceId, depositorCharacterId = entry.depositorCharacterId, returned = returned,
             })
         end)
-        local ok, err = pcall(inventory.NotifyInventory, entry.depositorCharacterId)
-        if not ok then Core.Diagnostics.Report("properties.rentals", "notify_inventory_failed", tostring(err)) end
+        inventory.NotifyInventory(entry.depositorCharacterId)
         return U.Ok({
             instanceId = instanceId, depositorCharacterId = entry.depositorCharacterId,
             returned = returned, doorCount = #keys,

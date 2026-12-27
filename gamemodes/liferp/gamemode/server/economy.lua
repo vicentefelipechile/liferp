@@ -68,11 +68,11 @@ local function characterExists(characterId)
 end
 
 local function currency()
-    return LifeRP.Config.Get("economy.currency") or "$"
+    return LifeRP.Config.Get("economy.currency")
 end
 
 local function maxBalance()
-    return LifeRP.Config.Get("economy.max_balance") or 10000000
+    return LifeRP.Config.Get("economy.max_balance")
 end
 
 local function balanceOf(characterId)
@@ -172,14 +172,14 @@ local function notifyCharacter(characterId)
 end
 
 local function offerById(offerId)
-    for _, offer in ipairs(LifeRP.Config.Get("offers") or {}) do
+    for _, offer in ipairs(LifeRP.Config.Get("offers")) do
         if offer.id == offerId then return offer end
     end
     return nil
 end
 
 local function itemById(itemId)
-    for _, item in ipairs(LifeRP.Config.Get("items") or {}) do
+    for _, item in ipairs(LifeRP.Config.Get("items")) do
         if item.id == itemId then return item end
     end
     return nil
@@ -273,7 +273,7 @@ local function adminAdjustService(actor, characterId, delta, reason, requestId)
     if not delta or delta == 0 then return U.Err("invalid_amount", "Invalid adjustment.") end
     local safeReason = U.SanitizeChat(reason or "Administrative adjustment", 120) or "Administrative adjustment"
 
-    local ok, result = pcall(function()
+    local ok, result, captured = Core.Diagnostics.Capture(function()
         local newBalance
         Shared.Storage.Transaction(function()
             newBalance = addBalance(characterId, delta)
@@ -288,10 +288,20 @@ local function adminAdjustService(actor, characterId, delta, reason, requestId)
         return U.Ok({ balance = newBalance, delta = delta })
     end)
     if not ok then
-        if U.IsThrown(result) then return U.FromThrown(result) end
-        return U.Err("internal_error", tostring(result))
+        if U.IsThrown(captured.error) then return U.FromThrown(captured.error) end
+        Core.Diagnostics.ReportCaptured("Economy", "adjust_internal_error", captured,
+            "economy adjust for character " .. tostring(characterId) .. " delta " .. tostring(delta) .. " raised: "
+                .. Core.Diagnostics.ErrorText(captured.error), {
+                characterId = characterId,
+                delta = delta,
+                requestId = requestId,
+                expected = "balance transaction commits or throws a structured economy error",
+                found = Core.Diagnostics.ErrorText(captured.error),
+                error = captured.error,
+            })
+        return U.Err("internal_error", "The balance adjustment failed on the server.")
     end
-    pcall(LifeRP.Admin.Audit, actor, "economy.adjust", characterId, { delta = delta, reason = safeReason })
+    LifeRP.Admin.Audit(actor, "economy.adjust", characterId, { delta = delta, reason = safeReason })
     return result
 end
 
@@ -462,7 +472,7 @@ local function purchase(actor, offerId, requestId, categoryId)
 
         notifyCharacter(characterId)
         local inventoryNotify = Core.Service("Inventory")
-        pcall(inventoryNotify.NotifyCharacter, characterId)
+        inventoryNotify.NotifyCharacter(characterId)
         return U.Ok({
             offerId = offer.id,
             itemId = item.id,
@@ -501,7 +511,7 @@ local function sell(actor, itemId, quantity, requestId)
 
         quantity = U.ToInt(quantity, 1, item.quantity)
         if not quantity then throw("invalid_quantity", "Invalid quantity.") end
-        local percent = LifeRP.Config.Get("economy.sell_percent") or 50
+        local percent = LifeRP.Config.Get("economy.sell_percent")
         local amount = math.floor(unitPrice * quantity * percent / 100)
         if amount <= 0 then throw("not_sellable", "That quantity has no sell value.") end
 
@@ -525,13 +535,13 @@ local function sell(actor, itemId, quantity, requestId)
             })
         end)
         if firstIncomeFlag then
-            pcall(LifeRP.Admin.Audit, actor, "economy.firstIncome", characterId, {
+            LifeRP.Admin.Audit(actor, "economy.firstIncome", characterId, {
                 minutes = firstIncome.minutes, amount = amount, itemId = def.id, kind = "shop",
             })
         end
 
         notifyCharacter(characterId)
-        pcall(inventory.NotifyCharacter, characterId)
+        inventory.NotifyCharacter(characterId)
         return U.Ok({ itemId = item.id, quantity = quantity, amount = amount, balance = newBalance,
             minutesToFirstIncome = firstIncome and firstIncome.minutes or nil })
     end)

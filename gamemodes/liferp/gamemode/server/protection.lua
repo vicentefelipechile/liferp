@@ -86,11 +86,11 @@ local function steamidOf(ply)
 end
 
 local function ownershipLimit()
-    return tonumber(LifeRP.Config.Get("protection.max_props")) or DEFAULT_PROP_LIMIT
+    return tonumber(LifeRP.Config.Get("protection.max_props"))
 end
 
 local function globalLimit()
-    return tonumber(LifeRP.Config.Get("protection.max_props_global")) or DEFAULT_GLOBAL_LIMIT
+    return tonumber(LifeRP.Config.Get("protection.max_props_global"))
 end
 
 local function graceSeconds()

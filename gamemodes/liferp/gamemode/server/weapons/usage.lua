@@ -64,7 +64,7 @@ local function flushUsage()
     local pending = Shared.pendingUsage
     if not next(pending) then return true end
     local storage = Shared.Storage
-    local ok, err = pcall(function()
+    local ok, err, captured = Core.Diagnostics.Capture(function()
         storage.Transaction(function()
             for bucket, byClass in pairs(pending) do
                 for class, counters in pairs(byClass) do
@@ -87,7 +87,7 @@ local function flushUsage()
         end)
     end)
     if not ok then
-        Core.Diagnostics.Report("Weapons", "usage_flush_failed", tostring(err))
+        Core.Diagnostics.ReportCaptured("Weapons", "usage_flush_failed", captured, "weapon usage flush raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "usage flush closure completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         return false
     end
     Shared.pendingUsage = {}

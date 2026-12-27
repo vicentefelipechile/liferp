@@ -25,8 +25,8 @@ local function sendDomainStates(ply)
     if not IsValid(ply) then return end
     for _, moduleId in ipairs({ "Jobs", "Economy", "Police" }) do
         local service = Core.Service(moduleId)
-        local ok, err = pcall(service.SendState, ply)
-        if not ok then Core.Diagnostics.Report(moduleId, "send_state_failed", tostring(err)) end
+        local ok, err, captured = Core.Diagnostics.Capture(service.SendState, ply)
+        if not ok then Core.Diagnostics.ReportCaptured(moduleId, "send_state_failed", captured, "SendState raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "service.SendState(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
     end
 end
 
@@ -61,7 +61,7 @@ local function selectCharacter(ply, characterId)
         return U.Err("arrested", "You cannot change characters while arrested.")
     end
 
-    local cooldown = LifeRP.Config.Get("general.character_switch_cooldown") or 0
+    local cooldown = LifeRP.Config.Get("general.character_switch_cooldown")
     if session.characterId and session.lastSwitch > 0 and Shared.now() - session.lastSwitch < cooldown then
         return U.Err("cooldown", "Wait before switching characters again.")
     end
@@ -101,7 +101,7 @@ local function selectCharacter(ply, characterId)
     Shared.sendCharacters(ply, false)
     Shared.sendState(ply)
     sendDomainStates(ply)
-    pcall(LifeRP.Config.Sync, ply)
+    LifeRP.Config.Sync(ply)
     if session.arrested then Core.Notify(ply, "You are in jail. Wait for release.", "warning") end
 
     Core.Log("Players", "%s selected character %s (%s).", ply:Nick(), row.name, row.id)
@@ -120,7 +120,7 @@ local function createCharacter(ply, name)
     local validName, nameError = U.SanitizeName(name)
     if not validName then return U.Err("invalid_name", nameError) end
 
-    local slots = LifeRP.Config.Get("general.character_slots") or 1
+    local slots = LifeRP.Config.Get("general.character_slots")
     local count = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_characters WHERE steamid = "
         .. Shared.Storage.Escape(session.steamid))) or 0
     if count >= slots then
@@ -133,8 +133,8 @@ local function createCharacter(ply, name)
         return U.Err("duplicate_name", "That character name already exists on this account.")
     end
 
-    local jobs = LifeRP.Config.Get("jobs") or {}
-    local defaultJobId = LifeRP.Config.Get("general.default_job") or "citizen"
+    local jobs = LifeRP.Config.Get("jobs")
+    local defaultJobId = LifeRP.Config.Get("general.default_job")
     if not Shared.jobById(jobs, defaultJobId) and jobs[1] then defaultJobId = jobs[1].id end
     if not Shared.jobById(jobs, defaultJobId) then
         return U.Err("no_jobs", "No valid job is configured; ask an administrator.")
@@ -145,13 +145,13 @@ local function createCharacter(ply, name)
 
     local characterId = Shared.Storage.GenerateId("char")
     local started = Shared.now()
-    local startingMoney = LifeRP.Config.Get("general.starting_money") or 0
-    local bagCols = LifeRP.Config.Get("inventory.bag_cols") or 6
-    local bagRows = LifeRP.Config.Get("inventory.bag_rows") or 4
-    local confiscatedCols = LifeRP.Config.Get("inventory.confiscated_cols") or 8
-    local confiscatedRows = LifeRP.Config.Get("inventory.confiscated_rows") or 8
+    local startingMoney = LifeRP.Config.Get("general.starting_money")
+    local bagCols = LifeRP.Config.Get("inventory.bag_cols")
+    local bagRows = LifeRP.Config.Get("inventory.bag_rows")
+    local confiscatedCols = LifeRP.Config.Get("inventory.confiscated_cols")
+    local confiscatedRows = LifeRP.Config.Get("inventory.confiscated_rows")
 
-    local ok, errorValue = pcall(function()
+    local ok, errorValue, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             Shared.Storage.Query(string.format(
                 "INSERT INTO liferp_characters(id, steamid, name, job_id, created_at, last_seen, revision) "
@@ -166,7 +166,7 @@ local function createCharacter(ply, name)
 
     if not ok then
         if U.IsThrown(errorValue) then return U.FromThrown(errorValue) end
-        Core.Diagnostics.Report("Players", "character_create_failed", tostring(errorValue))
+        Core.Diagnostics.ReportCaptured("Players", "character_create_failed", captured, "character creation transaction raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "character creation transaction commits or throws a structured character error", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error })
         return U.Err("database_error", "Could not create the character.")
     end
 

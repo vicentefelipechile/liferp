@@ -15,15 +15,15 @@ local REQUIRED_GAMEPLAY_MODULES = { "storage", "config", "players", "inventory",
 local function runPhase(record, phase)
     local fn = record.desc[phase]
     if type(fn) ~= "function" then return true end
-    local ok, result = pcall(fn, record.ctx)
+    local ok, result, captured = Diagnostics.Capture(fn, record.ctx)
     if ok then return true, result end
-    local message
-    if U.IsThrown(result) then
-        message = tostring(result.code) .. ": " .. tostring(result.message)
-    else
-        message = tostring(result)
-    end
-    Diagnostics.Report(record.id, phase .. "_failed", message)
+    local message = Diagnostics.ErrorText(captured.error)
+    Diagnostics.ReportCaptured(record.id, phase .. "_failed", captured, message, {
+        phase = phase,
+        expected = "module " .. record.id .. " " .. phase .. " phase completes without raising",
+        help = "the module is DOWN until fixed and restarted; see liferp_health",
+        error = captured.error,
+    })
     return false, message
 end
 

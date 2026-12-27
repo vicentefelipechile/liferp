@@ -27,10 +27,10 @@ local ROUNDING_MODES = { floor = true, nearest = true, ceil = true }
 local function deathPenaltyConfig(overrides)
     local percent = tonumber(LifeRP.Config.Get("economy.death_penalty_percent"))
     if percent == nil then percent = 10 end
-    local rounding = tostring(LifeRP.Config.Get("economy.death_penalty_rounding") or "floor"):lower()
+    local rounding = tostring(LifeRP.Config.Get("economy.death_penalty_rounding")):lower()
     if not ROUNDING_MODES[rounding] then rounding = "floor" end
-    local minimum = tonumber(LifeRP.Config.Get("economy.death_penalty_min")) or 0
-    local maximum = tonumber(LifeRP.Config.Get("economy.death_penalty_max")) or 0
+    local minimum = tonumber(LifeRP.Config.Get("economy.death_penalty_min"))
+    local maximum = tonumber(LifeRP.Config.Get("economy.death_penalty_max"))
     if type(overrides) == "table" then
         if tonumber(overrides.percent) ~= nil then percent = tonumber(overrides.percent) end
         if overrides.rounding ~= nil then
@@ -176,7 +176,7 @@ local function applyDeathPenalty(characterId, eventId)
             Shared.storeRequest(requestId, kind, nil, characterId, receipt)
         end)
         if not receipt.skipped then
-            pcall(LifeRP.Admin.Audit, nil, "economy.deathPenalty", characterId, {
+            LifeRP.Admin.Audit(nil, "economy.deathPenalty", characterId, {
                 amount = receipt.amount, cashBefore = receipt.cashBefore, cashAfter = receipt.cashAfter,
                 bank = receipt.bank, eventId = token, capped = receipt.capped,
             })
