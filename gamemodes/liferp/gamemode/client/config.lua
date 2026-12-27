@@ -58,13 +58,47 @@ end
 -- Main logic
 -- =========================================================================================================
 
+local function fallbackGet(key, stage, producer)
+    local diagnostics = Core.Diagnostics
+    local ok, value, captured
+    if diagnostics and diagnostics.Capture then
+        ok, value, captured = diagnostics.Capture(producer)
+    else
+        ok, value = pcall(producer)
+        captured = { error = value }
+    end
+    if not ok then
+        if diagnostics and diagnostics.Capture and diagnostics.ReportCaptured then
+            diagnostics.ReportCaptured("Config", "get_fallback_failed", captured,
+                "Config.Get(" .. tostring(key) .. ") fallback stage " .. stage .. " raised: "
+                    .. diagnostics.ErrorText(captured.error), {
+                    key = key,
+                    stage = stage,
+                    location = { source = "config:" .. tostring(key), line = 0 },
+                    expected = "schema defaults resolve without raising at stage " .. stage,
+                    found = diagnostics.ErrorText(captured.error),
+                    error = captured.error,
+                })
+        else
+            ErrorNoHalt("[LifeRP] error[get_fallback_failed] config:" .. tostring(key)
+                .. ": Config.Get fallback stage " .. stage .. " raised: " .. tostring(captured.error) .. "\n")
+        end
+        return nil
+    end
+    return value
+end
+
 function CONFIG.Get(key)
     local value = U.GetPath(state.payload, key)
     if value == nil then
-        value = U.GetPath(Schema.SanitizePublic(Schema.Defaults()), key)
+        value = fallbackGet(key, "sanitized_defaults", function()
+            return U.GetPath(Schema.SanitizePublic(Schema.Defaults()), key)
+        end)
     end
     if value == nil then
-        value = U.GetPath(Schema.Defaults(), key)
+        value = fallbackGet(key, "raw_defaults", function()
+            return U.GetPath(Schema.Defaults(), key)
+        end)
     end
     if value == nil and Core.Diagnostics then
         Core.Diagnostics.Report("Config", "unknown_key",
