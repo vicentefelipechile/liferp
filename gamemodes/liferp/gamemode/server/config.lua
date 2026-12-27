@@ -187,6 +187,16 @@ end
 local function get(key)
     local value = U.GetPath(Shared.state.payload, key)
     if value == nil then value = U.GetPath(Schema.Defaults(), key) end
+    if value == nil and Core.Diagnostics then
+        Core.Diagnostics.Report("Config", "unknown_key",
+            "Config.Get(" .. tostring(key) .. ") returned nil: key is missing from the payload and from schema defaults", {
+                key = key,
+                location = { source = "config:" .. tostring(key), line = 0 },
+                expected = "every Config.Get key exists in schema entries with a value in Defaults()",
+                found = "nil",
+                help = "add the key to shared/schema/entries.lua and shared/schema/defaults.lua, or fix the caller",
+            })
+    end
     if type(value) == "table" then return copy(value) end
     return value
 end

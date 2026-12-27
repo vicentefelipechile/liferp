@@ -63,6 +63,16 @@ function CONFIG.Get(key)
     if value == nil then
         value = U.GetPath(Schema.SanitizePublic(Schema.Defaults()), key)
     end
+    if value == nil and Core.Diagnostics then
+        Core.Diagnostics.Report("Config", "unknown_key",
+            "Config.Get(" .. tostring(key) .. ") returned nil on the client: key is missing from the public payload and from public schema defaults", {
+                key = key,
+                location = { source = "config:" .. tostring(key), line = 0 },
+                expected = "every client Config.Get key is public in schema entries and has a value in Defaults()",
+                found = "nil",
+                help = "mark the entry public in shared/schema/entries.lua and add it to shared/schema/defaults.lua, or fix the caller",
+            })
+    end
     if type(value) == "table" then return U.Copy(value) end
     return value
 end
