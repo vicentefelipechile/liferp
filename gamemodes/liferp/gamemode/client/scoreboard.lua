@@ -601,13 +601,9 @@ end
 -- =========================================================================================================
 UI.OpenScoreboard = openScoreboard
 
-GAMEMODE.ScoreboardShow = function()
-    openScoreboard()
-    return true
-end
-GAMEMODE.ScoreboardHide = function()
-    if IsValid(frame) then frame:Remove() end
-end
+-- ScoreboardShow/Hide are registered as hooks in Start below; assigning to
+-- the GAMEMODE global here fails because loader-executed chunks do not run
+-- with the engine gamemode environment, so GAMEMODE is nil in this file.
 
 -- =========================================================================================================
 -- Registration
@@ -625,14 +621,6 @@ Scoreboard.Start(function()
     Scoreboard.Hook("ScoreboardHide", function()
         if IsValid(frame) then frame:Remove() end
     end)
-
-    GAMEMODE.ScoreboardShow = function()
-        openScoreboard()
-        return true
-    end
-    GAMEMODE.ScoreboardHide = function()
-        if IsValid(frame) then frame:Remove() end
-    end
 
     concommand.Add("liferp_scoreboard", function()
         if IsValid(frame) then

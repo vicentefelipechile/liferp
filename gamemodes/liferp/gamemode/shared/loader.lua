@@ -49,10 +49,12 @@ local function reportFailure(label, err)
 end
 
 local function safeFind(pattern, realm)
-    -- Diagnostics may not exist yet while the shared tree is being collected.
+    -- Diagnostics may not exist yet while the shared tree is being collected,
+    -- and a stale diagnostics.lua without Capture must not break loading.
     local diagnostics = LifeRP.Core and LifeRP.Core.Diagnostics
+    local canCapture = diagnostics ~= nil and diagnostics.Capture ~= nil
     local ok, packed, captured
-    if diagnostics then
+    if canCapture then
         ok, packed, captured = diagnostics.Capture(function()
             local foundFiles, foundDirs = file.Find(pattern, realm)
             return { foundFiles, foundDirs }
@@ -63,7 +65,7 @@ local function safeFind(pattern, realm)
     end
     local files, dirs = ok and packed[1] or nil, ok and packed[2] or nil
     if not ok then
-        if diagnostics then
+        if canCapture then
             diagnostics.ReportCaptured("Loader", "find_failed", captured,
                 "file.Find failed for pattern " .. tostring(pattern) .. " in realm " .. tostring(realm) .. ": "
                     .. diagnostics.ErrorText(captured.error), {
