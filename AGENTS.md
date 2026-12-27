@@ -604,6 +604,24 @@ El fallo: `PlayerUse` corre **cada tick** mientras E sigue presionada, `SWEP:Rel
 
 Está prohibido repetir el arreglo anterior quitando un guard «porque con SIMPLE_USE ya basta», fiándose de `KeyDown(IN_USE)` dentro del tick de uso, o reclamando en un handler genérico para todas las entidades. Ese olvido es exactamente el ciclo que esta sección viene a cortar.
 
+## 8.4 El cliente ejecuta archivos del servidor: prohibido culpar al cliente
+
+El cliente **no** decide qué código de LifeRP corre. El servidor envía los archivos del gamemode (`AddCSLuaFile`: shared, client y entities) y el cliente ejecuta **esos** archivos, tal como están en disco en el servidor y en el build de Workshop. Un error reportado desde el cliente contra un archivo de LifeRP es un bug del servidor/proyecto, punto.
+
+**PROHIBIDO**
+
+- Atribuir un error de cliente a archivos locales del jugador, a su carpeta de addons, a su caché, a su montaje de Workshop, a la versión de su juego o a cualquier estado local de su máquina.
+- Pedir al jugador que borre archivos, limpie caché, reinstale o reinicie el juego como «arreglo» de un error cuyo traceback apunta a un archivo de LifeRP.
+- Declarar que una capa del servidor «envía bien los datos» mientras el cliente no los recibe: si el consumidor de cliente explota, el flujo completo servidor→red→cliente→consumidor está roto y se ataca entero (§6.1.12, §6.1.13).
+
+**OBLIGATORIO**
+
+- Todo traceback de cliente contra código de LifeRP se trata como bug del proyecto y se reproduce contra los archivos servidos: payload público que envía el servidor, defaults servidos, orden de carga servido y transporte (JSON/compresión) incluidos.
+- La evidencia se mide en el servidor (log de arranque, payload serializado, tipos en `setLive`/`sync`) y en el cliente solo como síntoma, nunca como causa atribuida a su máquina.
+- Addons de terceros locales del cliente (p. ej. un override de `hook.lua` de GAS) son entorno ajeno: se nombran como contexto si aparecen en el traceback, pero no cierran ni explican un error cuyo frame roto es de LifeRP.
+
+Esto es arquitectura de GMod, no una cortesía: el servidor es la autoridad y también el origen de todo el código cliente que corre. Culpar al cliente por un archivo que el servidor le mandó es invertir la arquitectura.
+
 ## 9. Verificación
 
 - Antes de commit, antes de abrir el PR y antes de cada update del PR: pasar la checklist de §8.1.8 sobre el diff completo.
