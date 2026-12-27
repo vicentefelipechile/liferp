@@ -494,6 +494,11 @@ end)
 
 Config.Start(function()
     bootstrap()
+    Core.Log("Config", "bootstrap revision=%s credit_shop.entries=%s jobs=%s credit_shop=%s",
+        tostring(Shared.state.activeRevision),
+        type(Shared.state.publicPayload.credit_shop and Shared.state.publicPayload.credit_shop.entries),
+        type(Shared.state.publicPayload.jobs),
+        type(Shared.state.publicPayload.credit_shop))
 
     Config.Hook("PlayerInitialSpawn", function(ply)
         Config.TimerSimple(1, function()
