@@ -10,6 +10,7 @@ Enums.Define("NotifyKind", { "info", "success", "warning", "error" })
 -- This file loads before diagnostics.lua, so resolve Diagnostics at call
 -- time instead of capturing a nil local during load.
 local function diagnostics()
+    if Core._ensureDiagnosticsCompat then return Core._ensureDiagnosticsCompat() end
     return LifeRP.Core.Diagnostics
 end
 

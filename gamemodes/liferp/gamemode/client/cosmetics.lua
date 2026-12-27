@@ -52,8 +52,19 @@ local function dumpCatalogStateOnce(entries)
     if catalogDumped then return end
     catalogDumped = true
     local function probe(label, fn)
-        local ok, value, captured = Core.Diagnostics.Capture(fn)
-        if not ok then return label .. "=THREW:" .. Core.Diagnostics.ErrorText(captured.error) end
+        if Core._ensureDiagnosticsCompat then Core._ensureDiagnosticsCompat() end
+        local diagnostics = Core.Diagnostics
+        local ok, value, captured
+        if diagnostics and diagnostics.Capture then
+            ok, value, captured = diagnostics.Capture(fn)
+        else
+            ok, value = pcall(fn)
+            captured = { error = value }
+        end
+        if not ok then
+            local text = diagnostics and diagnostics.ErrorText and diagnostics.ErrorText(captured.error) or tostring(captured.error)
+            return label .. "=THREW:" .. text
+        end
         return label .. "=" .. type(value)
     end
     local parts = {

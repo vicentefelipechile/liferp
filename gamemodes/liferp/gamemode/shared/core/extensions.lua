@@ -63,6 +63,7 @@ local function onReady(fn)
         error("LifeRP.Extensions.Ready requires a function", 2)
     end
     if Core._booted then
+        if Core._ensureDiagnosticsCompat then Core._ensureDiagnosticsCompat() end
         local ok, _, captured = Core.Diagnostics.Capture(fn)
         if not ok then
             Core.Diagnostics.ReportCaptured("Extensions", "ready_callback_failed", captured,
@@ -82,6 +83,7 @@ function Extensions._RunReady()
     local callbacks = Extensions._readyCallbacks or {}
     Extensions._readyCallbacks = {}
     for _, fn in ipairs(callbacks) do
+        if Core._ensureDiagnosticsCompat then Core._ensureDiagnosticsCompat() end
         local ok, _, captured = Core.Diagnostics.Capture(fn)
         if not ok then
             Core.Diagnostics.ReportCaptured("Extensions", "ready_callback_failed", captured,

@@ -25,8 +25,58 @@ local function util()
     return LifeRP.Internal.Util
 end
 local function diagnostics()
-    return LifeRP.Core.Diagnostics
+    local diag = LifeRP.Core.Diagnostics
+    -- A stale diagnostics.lua (older build without Capture) must not break
+    -- every Capture caller: install compatible implementations on the table.
+    if diag and diag.Capture == nil and not diag._compatInstalled then
+        diag._compatInstalled = true
+        diag.Capture = function(fn, ...)
+            local args = { ... }
+            local nargs = select("#", ...)
+            local captured = nil
+            local ok, result = xpcall(function()
+                return fn(unpack(args, 1, nargs))
+            end, function(err)
+                local traceback = debug.traceback(tostring(err), 2)
+                local location = nil
+                for line in traceback:gmatch("[^\n]+") do
+                    if not line:find("core/diagnostics%.lua", 1) then
+                        local source, lineNumber = line:match("(%S-%.lua):(%d+)")
+                        if source and lineNumber then
+                            location = { source = source, line = tonumber(lineNumber) }
+                            break
+                        end
+                    end
+                end
+                captured = { error = err, traceback = traceback, location = location }
+                return captured
+            end)
+            if ok then return true, result end
+            return false, captured and captured.error or result, captured
+        end
+        diag.ErrorText = diag.ErrorText or function(value)
+            if type(value) == "table" and value.liferp == true then
+                return tostring(value.code or "error") .. ": " .. tostring(value.message or "Error")
+            end
+            return tostring(value)
+        end
+        diag.ReportCaptured = diag.ReportCaptured or function(moduleId, code, captured, message, context)
+            local merged = {}
+            if type(context) == "table" then
+                for key, value in pairs(context) do merged[key] = value end
+            end
+            if type(captured) == "table" then
+                merged.traceback = merged.traceback or captured.traceback
+                merged.location = merged.location or captured.location
+                merged.error = captured.error
+                if message == nil then message = diag.ErrorText(captured.error) end
+            end
+            return diag.Report(moduleId, code, message or "error", merged)
+        end
+    end
+    return diag
 end
+Core._ensureDiagnosticsCompat = diagnostics
 
 Core.VERSION = "0.1.0"
 Core.API_VERSION = 1

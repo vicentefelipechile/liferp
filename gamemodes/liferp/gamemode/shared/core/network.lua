@@ -304,6 +304,7 @@ local function handleRequest(ply, envelope)
 end
 
 local function dispatchClient(envelope)
+    if Core._ensureDiagnosticsCompat then Core._ensureDiagnosticsCompat() end
     if envelope.type == Enums.NetMessage.REPLY then
         local requestId = envelope.id
         local pending = Net.pending[requestId]
