@@ -63,6 +63,9 @@ function CONFIG.Get(key)
     if value == nil then
         value = U.GetPath(Schema.SanitizePublic(Schema.Defaults()), key)
     end
+    if value == nil then
+        value = U.GetPath(Schema.Defaults(), key)
+    end
     if value == nil and Core.Diagnostics then
         Core.Diagnostics.Report("Config", "unknown_key",
             "Config.Get(" .. tostring(key) .. ") returned nil on the client: key is missing from the public payload and from public schema defaults", {
