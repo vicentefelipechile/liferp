@@ -46,45 +46,13 @@ local killCard = nil
 -- Helpers
 -- =========================================================================================================
 
-local catalogDumped = false
-
-local function dumpCatalogStateOnce(entries)
-    if catalogDumped then return end
-    catalogDumped = true
-    local function probe(label, fn)
-        if Core._ensureDiagnosticsCompat then Core._ensureDiagnosticsCompat() end
-        local diagnostics = Core.Diagnostics
-        local ok, value, captured
-        if diagnostics and diagnostics.Capture then
-            ok, value, captured = diagnostics.Capture(fn)
-        else
-            ok, value = pcall(fn)
-            captured = { error = value }
-        end
-        if not ok then
-            local text = diagnostics and diagnostics.ErrorText and diagnostics.ErrorText(captured.error) or tostring(captured.error)
-            return label .. "=THREW:" .. text
-        end
-        return label .. "=" .. type(value)
-    end
-    local parts = {
-        probe("Get(credit_shop.entries)", function() return LifeRP.Config.Get("credit_shop.entries") end),
-        probe("Get(credit_shop)", function() return LifeRP.Config.Get("credit_shop") end),
-        probe("Get(jobs)", function() return LifeRP.Config.Get("jobs") end),
-        probe("GetPublic().credit_shop", function() return LifeRP.Config.GetPublic().credit_shop end),
-        probe("Defaults().credit_shop.entries", function() return LifeRP.ConfigSchema.Defaults().credit_shop.entries end),
-        probe("SanitizePublic(Defaults()).credit_shop.entries", function()
-            return LifeRP.ConfigSchema.SanitizePublic(LifeRP.ConfigSchema.Defaults()).credit_shop.entries
-        end),
-        "entriesArg=" .. type(entries),
-        "revision=" .. tostring(LifeRP.Config.GetRevision()),
-    }
-    ErrorNoHalt("[LifeRP][Cosmetics] catalog state: " .. table.concat(parts, " | ") .. "\n")
-end
-
 local function refreshCatalog()
     local revision = LifeRP.Config.GetRevision()
     if revision == catalogRevision then return end
+    -- Revision 0 means the server config has not synced yet: the local
+    -- payload is still the load-time defaults snapshot, which may lack
+    -- newer sections. Wait for the synced revision instead of reading it.
+    if not revision or revision == 0 then return end
     catalogRevision = revision
     catalogIndex = {}
     jobIndex = {}
@@ -94,8 +62,17 @@ local function refreshCatalog()
     skinClasses = {}
     local seenClasses = {}
     local shopEntries = LifeRP.Config.Get("credit_shop.entries")
-    if type(shopEntries) ~= "table" then dumpCatalogStateOnce(shopEntries) end
-    for _, entry in ipairs(shopEntries or {}) do
+    if type(shopEntries) ~= "table" then
+        Core.Diagnostics.Report("Cosmetics", "catalog_entries_missing",
+            "Config.Get(credit_shop.entries) returned " .. type(shopEntries) .. " at synced revision " .. tostring(revision), {
+                revision = revision,
+                expected = "synced public payload contains credit_shop.entries table (possibly empty)",
+                found = type(shopEntries),
+                help = "compare with the server Config bootstrap log line (credit_shop.entries type)",
+            })
+        shopEntries = {}
+    end
+    for _, entry in ipairs(shopEntries) do
         catalogIndex[entry.id] = entry
         if entry.kind == "weapon_skin" and not seenClasses[entry.weapon_class] then
             seenClasses[entry.weapon_class] = true

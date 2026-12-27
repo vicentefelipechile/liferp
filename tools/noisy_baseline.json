@@ -201,7 +201,7 @@
  },
  "gamemodes/liferp/gamemode/client/cosmetics.lua": {
   "eq_true": 1,
-  "or_empty": 3
+  "or_empty": 2
  },
  "gamemodes/liferp/gamemode/client/heists.lua": {
   "eq_true": 0,
