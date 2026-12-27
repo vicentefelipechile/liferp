@@ -532,6 +532,7 @@ Ownership.Api("Cleanup", cleanup)
 Ownership.Api("SendState", sendState)
 
 Ownership.Start(function()
+    Shared.refreshTools()
     local function spawnAllowed(ply)
         if isBypass(ply) then return true end
         local players = Core.Service("Players")

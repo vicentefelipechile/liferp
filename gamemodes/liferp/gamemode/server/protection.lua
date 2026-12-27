@@ -352,7 +352,8 @@ Protection.RawApi("KindOf")
 Protection.Init(function(ctx)
     Shared.Storage = ctx.Service("Storage")
     ctx.SetService(Shared)
-    Shared.refreshTools()
+    -- refreshTools reads Config.Get, which is nil before Config reaches
+    -- RUNNING; Ownership.Start performs the first refresh instead.
     local configService = ctx.Service("Config")
     configService.OnChange("Protection", function()
         Shared.refreshTools()
