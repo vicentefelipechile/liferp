@@ -462,12 +462,15 @@ end
 local function openScoreboard()
     if IsValid(frame) then
         frame:MakePopup()
+        -- Movement and voice stay available while TAB is held, like the inventory.
+        frame:SetKeyboardInputEnabled(false)
         requestState()
         nextRefreshAt = 0
         return
     end
 
     frame = UI.Frame("Scoreboard", FRAME_W, FRAME_H)
+    frame:SetKeyboardInputEnabled(false)
     UI.ScoreboardFrame = frame
     frame.OnRemove = function(self)
         if UI.ScoreboardFrame == self then UI.ScoreboardFrame = nil end
@@ -579,6 +582,12 @@ local function openScoreboard()
     local frameThink = frame.Think
     frame.Think = function(self)
         if frameThink then frameThink(self) end
+        -- Keyboard goes to the player for movement unless the search entry
+        -- is being typed in; focus decides, checked here without overrides.
+        local searchFocused = IsValid(searchEntry) and searchEntry:HasFocus() or false
+        if self:IsKeyboardInputEnabled() ~= searchFocused then
+            self:SetKeyboardInputEnabled(searchFocused)
+        end
         local now = CurTime()
         if now >= nextStateAt then
             nextStateAt = now + STATE_INTERVAL
