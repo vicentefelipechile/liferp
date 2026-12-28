@@ -92,7 +92,7 @@ function UI.Open(menu, data)
     if menu == "inventory" then
         UI.OpenInventory()
     elseif menu == "characters" then
-        UI.OpenCharacters()
+        UI.OpenMain("character")
     elseif menu == "admin" then
         UI.OpenAdminPanel()
     elseif menu == "help" then
@@ -396,7 +396,7 @@ Ui.Start(function(ctx)
                 return true
             elseif bind == "gm_showteam" then
                 if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
-                UI.OpenCharacters()
+                UI.OpenMain("character")
                 return true
             end
         end)
@@ -415,7 +415,7 @@ Ui.Start(function(ctx)
             UI.ToggleInventory()
         end)
         concommand.Add("liferp_character", function()
-            UI.OpenCharacters()
+            UI.OpenMain("character")
         end)
         concommand.Add("liferp_admin", function()
             UI.OpenAdminPanel()

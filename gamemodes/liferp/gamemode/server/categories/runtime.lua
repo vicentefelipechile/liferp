@@ -202,6 +202,8 @@ end
 
 local function jobRow(job, character)
     local row = U.Copy(job)
+    row.occupants = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_characters WHERE job_id = "
+        .. Shared.Storage.Escape(job.id))) or 0
     if character and type(job.models) == "table" then
         local jobs = Core.Service("Jobs")
         row.variant = jobs.VariantModel(character.id, job.id)
