@@ -114,6 +114,7 @@ local function scoreboardState(ply)
         averagePing = count > 0 and math.floor(pingTotal / count + 0.5) or 0,
         uptimeSeconds = math.max(0, os.time() - startedAt),
         canManage = A.Can(ply, Enums.Privilege.PLAYERS_MANAGE),
+        canLicense = A.Can(ply, Enums.Privilege.POLICE_MANAGE) or A.Can(ply, Enums.Privilege.PLAYERS_MANAGE),
     })
 end
 
@@ -176,6 +177,17 @@ local function freezePlayer(actor, data)
     return U.Ok({ steamid = tostring(target:SteamID64()), frozen = frozen })
 end
 
+local function grantLicense(actor, data)
+    local target, err = moderationTarget(actor, data)
+    if err then return err end
+    local players = Core.Service("Players")
+    local character = players.GetCharacter(target)
+    if not character then return U.Err("target_no_character", "That player has no active character.") end
+    auditModeration(actor, "scoreboard.grantLicense", target, {})
+    players.SetGunLicense(character.id, "active", actor)
+    return U.Ok({ steamid = tostring(target:SteamID64()) })
+end
+
 Shared.State = scoreboardState
 
 -- =========================================================================================================
@@ -232,4 +244,32 @@ Scoreboard.Start(function()
     Scoreboard.Action("scoreboard.bring", manageAction(bringPlayer), { rate = { max = 6, window = 10 } })
     Scoreboard.Action("scoreboard.goto", manageAction(gotoPlayer), { rate = { max = 6, window = 10 } })
     Scoreboard.Action("scoreboard.freeze", manageAction(freezePlayer), { rate = { max = 6, window = 10 } })
+
+    local function licenseAction(ply, data)
+        return function(done)
+            local function run()
+                local ok, result = pcall(grantLicense, ply, data)
+                if not ok then
+                    Core.Diagnostics.Report("Scoreboard", "license_failed", tostring(result))
+                    done(U.Err("internal_error", "The action failed."))
+                    return
+                end
+                done(result)
+            end
+            A.Check(ply, Enums.Privilege.POLICE_MANAGE, function(policeAllowed)
+                if policeAllowed then
+                    run()
+                    return
+                end
+                A.Check(ply, Enums.Privilege.PLAYERS_MANAGE, function(manageAllowed)
+                    if not manageAllowed then
+                        done(U.Err("not_authorized", "You cannot grant gun licenses."))
+                        return
+                    end
+                    run()
+                end)
+            end)
+        end
+    end
+    Scoreboard.Action("scoreboard.grantLicense", licenseAction, { rate = { max = 4, window = 10 } })
 end)

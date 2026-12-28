@@ -41,6 +41,7 @@ local groupHeaders = {}
 local groupsData = {}
 local jobsById = {}
 local canManage = false
+local canLicense = false
 local serverUptime = 0
 local serverAveragePing = 0
 local selectedSteam = nil
@@ -213,6 +214,12 @@ local function openPlayerMenu(ply)
         menu:AddOption(ply:IsFrozen() and "Unfreeze" or "Freeze", function()
             adminRequest("scoreboard.freeze", { steamid = steamid, frozen = not ply:IsFrozen() },
                 string.format("%s is now %s.", name, ply:IsFrozen() and "unfrozen" or "frozen"))
+        end)
+        menu:AddSpacer()
+    end
+    if canLicense and ply ~= LocalPlayer() then
+        menu:AddOption("Grant gun license", function()
+            adminRequest("scoreboard.grantLicense", { steamid = steamid }, string.format("Gun license granted to %s.", name))
         end)
         menu:AddSpacer()
     end
@@ -435,6 +442,7 @@ local function requestState()
         jobsById = {}
         for _, job in ipairs(result.data.jobs or {}) do jobsById[job.id] = job end
         canManage = result.data.canManage == true
+        canLicense = result.data.canLicense == true
         serverUptime = tonumber(result.data.uptimeSeconds) or 0
         serverAveragePing = tonumber(result.data.averagePing) or 0
         if IsValid(adminButton) then adminButton:SetVisible(canManage) end

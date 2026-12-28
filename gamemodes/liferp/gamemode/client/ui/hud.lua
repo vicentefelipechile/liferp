@@ -171,6 +171,7 @@ local function drawHUD()
     shadowText(name, "LifeRP.HUDName", x + pad, y + pad + math.floor((topH - nameH) / 2), p.text)
 
     local jobLine = state.character.jobName or (state.job and state.job.name) or "Citizen"
+    if state.character.title and state.character.title ~= "" then jobLine = jobLine .. " - " .. state.character.title end
     local salary = state.job and tonumber(state.job.salary) or 0
     if salary > 0 then jobLine = jobLine .. "  + " .. UI.Money(salary) end
     if state.credits then jobLine = jobLine .. "  CR " .. tostring(math.floor(state.credits.balance or 0)) end

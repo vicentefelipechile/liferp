@@ -9,6 +9,8 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local Enums = LifeRP.Enums
+local A = LifeRP.Internal.Admin
 
 -- =========================================================================================================
 -- Constants
@@ -16,6 +18,10 @@ local U = LifeRP.Internal.Util
 
 local Characters = LifeRP.Core.Extend("players").To("characters")
 local Shared = Characters.Category().Shared
+
+local TITLE_MAX_LENGTH = 24
+local TITLE_META_PREFIX = "job_title:"
+local LICENSE_META_PREFIX = "gun_license:"
 
 -- =========================================================================================================
 -- Helpers
@@ -188,6 +194,121 @@ local function selectCharacterApi(actor, characterId)
     return U.Try(function() return selectCharacter(actor, characterId) end)
 end
 
+local function metaRow(key)
+    return Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(key))
+end
+
+local function setMetaValue(key, value)
+    Shared.Storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
+        .. Shared.Storage.Escape(key) .. ", " .. Shared.Storage.Escape(value) .. ")")
+end
+
+local function getJobTitle(characterId)
+    if not characterId then return nil end
+    local row = metaRow(TITLE_META_PREFIX .. characterId)
+    if not row or row.value == "" then return nil end
+    return row.value
+end
+
+local function licenseData(characterId)
+    local row = metaRow(LICENSE_META_PREFIX .. characterId)
+    if not row then return {} end
+    local data = Shared.Storage.JsonDecode(row.value, {})
+    if type(data) ~= "table" then data = {} end
+    return data
+end
+
+local function getGunLicense(characterId)
+    if not characterId then return nil end
+    local status = licenseData(characterId).status
+    if status == "requested" or status == "active" then return status end
+    return nil
+end
+
+local function setGunLicense(characterId, status, actor)
+    local data = licenseData(characterId)
+    data.status = status
+    data.by = actor == Core.Console and "console" or IsValid(actor) and tostring(actor:SteamID64()) or "system"
+    data.ts = Shared.now()
+    setMetaValue(LICENSE_META_PREFIX .. characterId, Shared.Storage.JsonEncode(data))
+    local ply = Shared.GetPlayerByCharacterId(characterId)
+    if IsValid(ply) then
+        Shared.sendState(ply)
+        if status == "active" then
+            Core.Notify(ply, "Your gun license was approved.", "success")
+        end
+    end
+    return U.Ok({ characterId = characterId, status = status })
+end
+
+local function renameCharacter(actor, name)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    return U.Try(function()
+        local session = Shared.ensureSession(actor)
+        if not session or not session.characterId then Shared.throw("no_character", "Select a character first.") end
+        local validName, nameError = U.SanitizeName(name)
+        if not validName then Shared.throw("invalid_name", nameError) end
+        local duplicate = Shared.Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_characters WHERE steamid = "
+            .. Shared.Storage.Escape(session.steamid) .. " AND lower(name) = "
+            .. Shared.Storage.Escape(string.lower(validName)) .. " AND id <> "
+            .. Shared.Storage.Escape(session.characterId))
+        if tonumber(duplicate) and tonumber(duplicate) > 0 then
+            Shared.throw("duplicate_name", "That character name already exists on this account.")
+        end
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query("UPDATE liferp_characters SET name = " .. Shared.Storage.Escape(validName)
+                .. ", revision = revision + 1 WHERE id = " .. Shared.Storage.Escape(session.characterId))
+        end)
+        session.characterName = validName
+        actor:SetNWString("LifeRP.Character", validName)
+        Shared.sendState(actor)
+        Shared.sendCharacters(actor, false)
+        return U.Ok({ name = validName })
+    end)
+end
+
+local function setJobTitle(actor, title)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    return U.Try(function()
+        local session = Shared.ensureSession(actor)
+        if not session or not session.characterId then Shared.throw("no_character", "Select a character first.") end
+        local clean = U.SanitizeChat(title or "", TITLE_MAX_LENGTH) or ""
+        setMetaValue(TITLE_META_PREFIX .. session.characterId, clean)
+        actor:SetNWString("LifeRP.JobTitle", clean)
+        Shared.sendState(actor)
+        return U.Ok({ title = clean == "" and nil or clean })
+    end)
+end
+
+local function requestLicense(actor)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    return U.Try(function()
+        local session = Shared.ensureSession(actor)
+        if not session or not session.characterId then Shared.throw("no_character", "Select a character first.") end
+        if getGunLicense(session.characterId) == "active" then
+            return U.Ok({ status = "active" })
+        end
+        local data = licenseData(session.characterId)
+        data.status = "requested"
+        data.ts = Shared.now()
+        setMetaValue(LICENSE_META_PREFIX .. session.characterId, Shared.Storage.JsonEncode(data))
+        local auditOk, auditError = pcall(LifeRP.Admin.Audit, actor, "players.licenseRequest", session.characterId, {})
+        if not auditOk then Core.Diagnostics.Report("Players", "audit_failed", tostring(auditError)) end
+        for _, ply in ipairs(player.GetAll()) do
+            if IsValid(ply) and ply ~= actor
+                and (Shared.HasCapability(ply, "police.arrest") or A.Can(ply, Enums.Privilege.PLAYERS_MANAGE)) then
+                Core.Notify(ply, string.format("%s requested a gun license.", session.characterName or actor:Nick()), "warning")
+            end
+        end
+        Shared.sendState(actor)
+        return U.Ok({ status = "requested" })
+    end)
+end
+
+Shared.GetJobTitle = getJobTitle
+Shared.GetGunLicense = getGunLicense
+Shared.SetGunLicense = setGunLicense
+
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================
@@ -220,4 +341,16 @@ Characters.Start(function()
         end
         return result
     end, { rate = { max = 6, window = 10 } })
+
+    Characters.Action("players.rename", function(ply, data)
+        return renameCharacter(ply, data and data.name)
+    end, { rate = { max = 4, window = 10 } })
+
+    Characters.Action("players.setJobTitle", function(ply, data)
+        return setJobTitle(ply, data and data.title)
+    end, { rate = { max = 4, window = 10 } })
+
+    Characters.Action("players.requestLicense", function(ply)
+        return requestLicense(ply)
+    end, { rate = { max = 2, window = 60 } })
 end)

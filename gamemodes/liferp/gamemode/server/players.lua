@@ -155,6 +155,8 @@ local function sendState(ply)
             name = session.characterName,
             jobId = session.jobId,
             jobName = jobName(session.jobId),
+            title = Shared.GetJobTitle(session.characterId),
+            license = Shared.GetGunLicense(session.characterId),
             arrested = session.arrested,
             idle = isIdle(ply),
         },
@@ -227,6 +229,9 @@ local function giveLoadout(ply)
         return
     end
 
+    -- Money Giver obligatorio para todo personaje, sea cual sea su job (independiente de sus tools).
+    if canGiveWeapon("fesi_moneygiver") and not ply:HasWeapon("fesi_moneygiver") then ply:Give("fesi_moneygiver") end
+
     if canBuild(ply) then
         for _, class in ipairs(LOADOUT_CLASSES) do
             if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
@@ -257,6 +262,7 @@ local function applyCharacter(ply)
 
     ply:SetNWString("LifeRP.Character", session.characterName or "Unknown")
     ply:SetNWString("LifeRP.Job", session.jobId or "citizen")
+    ply:SetNWString("LifeRP.JobTitle", Shared.GetJobTitle(session.characterId) or "")
     ply:SetMaxHealth(100)
     ply:SetHealth(100)
     ply:SetArmor(0)
