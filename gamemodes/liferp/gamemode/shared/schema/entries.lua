@@ -84,6 +84,18 @@ entry("players.idle_seconds", "Players", "Idle threshold", "int", {
     editor = { presets = { { "5 min", 300 }, { "15 min", 900 }, { "30 min", 1800 } } },
     description = "Seconds without activity before salary is withheld.",
 })
+entry("players.medkit_enabled", "Players", "Medkit weapon enabled", "bool", {
+    default = true, public = true,
+    description = "Give medical jobs the medkit weapon to heal other players.",
+})
+entry("features.billboard_enabled", "Features", "Billboards enabled", "bool", {
+    default = true, public = true,
+    description = "Billboards can be placed and their message edited by their owner.",
+})
+entry("features.letter_enabled", "Features", "Letters enabled", "bool", {
+    default = true, public = true,
+    description = "Letter items can be written on and dropped in the world to be read.",
+})
 
 entry("inventory.bag_cols", "Inventory", "Bag columns", "int", {
     default = 6, min = 2, max = 12, public = true, apply = "immediate (overflow to recovery)",
@@ -230,6 +242,14 @@ entry("properties.max_access", "Properties", "Access entries per door", "int", {
     editor = { presets = { { "5", 5 }, { "10", 10 }, { "25", 25 } } },
     description = "Maximum Steam accounts on one door access list.",
 })
+entry("properties.unlock_on_start", "Properties", "Unlock doors on start", "bool", {
+    default = true, public = true,
+    description = "Unlock every registered door when the server starts.",
+})
+entry("properties.can_force_unowned_doors", "Properties", "Force unowned doors", "bool", {
+    default = true, public = true,
+    description = "Allow lockpicks and rams to force doors with no registered owner.",
+})
 entry("properties.resale_percent", "Properties", "Resale payout percent", "int", {
     default = 60, min = 0, max = 100, public = true, unit = "%",
     description = "Percentage of the purchase price paid back to the active character when selling a property.",
@@ -373,6 +393,75 @@ entry("police.arrest_range", "Police", "Arrest range", "int", {
     default = 120, min = 32, max = 500, public = true,
     editor = { control = "slider", presets = { { "64", 64 }, { "120", 120 }, { "200", 200 } } },
     description = "Maximum distance for an arrest.",
+})
+entry("police.need_wanted_for_arrest", "Police", "Arrest only wanted", "bool", {
+    default = false, public = true,
+    description = "Only allow arresting players who currently have an active wanted status.",
+})
+entry("police.wanted_duration", "Police", "Wanted duration", "int", {
+    default = 120, min = 10, max = 3600, public = true, unit = "s",
+    description = "Default seconds a wanted status lasts.",
+})
+entry("police.warrant_duration", "Police", "Warrant duration", "int", {
+    default = 300, min = 30, max = 3600, public = true, unit = "s",
+    description = "Seconds a search warrant stays valid.",
+})
+entry("police.demote_ban_time", "Police", "Demote ban time", "int", {
+    default = 120, min = 0, max = 3600, public = true, unit = "s",
+    description = "Seconds a demoted character is banned from every job in the demote group.",
+})
+entry("police.stun_duration", "Police", "Stun duration", "int", {
+    default = 4, min = 1, max = 30, public = true, unit = "s",
+    description = "Seconds a police stunstick hit freezes the target.",
+})
+entry("police.keypad_crack_time", "Police", "Keypad crack time", "int", {
+    default = 8, min = 1, max = 60, public = true, unit = "s",
+    description = "Seconds of holding a keypad cracker on a keypad before it opens or fails.",
+})
+entry("police.keypad_crack_chance", "Police", "Keypad crack chance", "int", {
+    default = 75, min = 1, max = 100, public = true, unit = "%",
+    description = "Chance that a finished keypad crack grants access instead of denying it.",
+})
+entry("police.stun_enabled", "Police", "Stunsticks enabled", "bool", {
+    default = true, public = true,
+    description = "Give police the stunstick and let it stun on hit.",
+})
+entry("police.baton_enabled", "Police", "Arrest/release batons enabled", "bool", {
+    default = true, public = true,
+    description = "Give police the arrest and release batons.",
+})
+entry("police.keypad_cracker_enabled", "Police", "Keypad cracker enabled", "bool", {
+    default = true, public = true,
+    description = "Give criminal jobs the keypad cracker and let it crack keypads.",
+})
+entry("police.demote_vote_open", "Police", "Open demote votes", "bool", {
+    default = true, public = true,
+    description = "Let any player start a demote vote with /demote or /demotevote. Mayor and police chief instant-demote is not affected.",
+})
+
+entry("survival.enabled", "Survival", "Hunger enabled", "bool", {
+    default = true, public = true,
+    description = "Track hunger: it drains over time, food restores it and starving damages the character.",
+})
+entry("survival.loss_interval", "Survival", "Hunger loss interval", "int", {
+    default = 30, min = 5, max = 3600, public = true, unit = "s",
+    description = "Seconds between each point of hunger lost while alive.",
+})
+entry("survival.starve_damage", "Survival", "Starve damage", "int", {
+    default = 2, min = 0, max = 20, public = true,
+    description = "Damage taken per loss interval while hunger is empty.",
+})
+entry("survival.sleep_enabled", "Survival", "Sleep enabled", "bool", {
+    default = true, public = true,
+    description = "Allow players to fall asleep with /sleep.",
+})
+entry("cooking.enabled", "Cooking", "Cooking enabled", "bool", {
+    default = true, public = true,
+    description = "Microwaves cook raw meat into cooked meat.",
+})
+entry("cooking.cook_time", "Cooking", "Cook time", "int", {
+    default = 5, min = 1, max = 120, public = true, unit = "s",
+    description = "Seconds a microwave needs to cook one raw item.",
 })
 
 entry("protection.enabled", "Protection", "Protection enabled", "bool", {
@@ -555,6 +644,18 @@ entry("weapons.enabled", "Weapons", "Weapon balance module", "bool", {
     default = true, public = true,
     description = "Live weapon tuning and usage tracking. The fast toggle lives in the spawnmenu (LifeRP tab); this entry seeds the first boot and publishing it here also applies it.",
 })
+entry("locker.enabled", "Locker", "Weapon lockers enabled", "bool", {
+    default = true, public = true,
+    description = "Enable police weapon lockers and their package menus.",
+})
+entry("locker.breach_duration", "Locker", "Breach duration", "int", {
+    default = 120, min = 10, max = 1800, public = true, unit = "s",
+    description = "Seconds a breached locker stays open to anyone.",
+})
+entry("locker.robbery_lock_duration", "Locker", "Robbery lock duration", "int", {
+    default = 600, min = 0, max = 86400, public = true, unit = "s",
+    description = "Seconds a stolen package stays locked until its crate is returned.",
+})
 
 entry("chat.rate_window", "Chat", "Chat rate window", "int", {
     default = 10, min = 2, max = 120, unit = "s",
@@ -587,6 +688,26 @@ entry("chat.enabled_channels", "Chat", "Enabled channels", "stringlist", {
         },
     },
     description = "Channels available to players: ic, ooc, me and ano.",
+})
+entry("chat.jobchat_enabled", "Chat", "Job chat enabled", "bool", {
+    default = true, public = true,
+    description = "Allow /j and /jobchat group messages for the sender's job.",
+})
+entry("chat.agenda_enabled", "Chat", "Job agendas enabled", "bool", {
+    default = true, public = true,
+    description = "Allow reading and editing per-job agendas with /agenda and /setagenda.",
+})
+entry("chat.questions_enabled", "Chat", "Admin questions enabled", "bool", {
+    default = true, public = true,
+    description = "Allow /question, /questions and /answer between players and admins.",
+})
+entry("chat.admintell_enabled", "Chat", "Admin tell enabled", "bool", {
+    default = true, public = true,
+    description = "Allow admins to send private messages with /admintell.",
+})
+entry("chat.giveammo_enabled", "Chat", "Give ammo enabled", "bool", {
+    default = true, public = true,
+    description = "Allow /giveammo transfers of reserve ammo between players.",
 })
 
 entry("credits.enabled", "Credits", "Credits enabled", "bool", {

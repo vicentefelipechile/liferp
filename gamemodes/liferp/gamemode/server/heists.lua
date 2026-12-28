@@ -178,6 +178,24 @@ local function refreshVaultCash(map)
     return sites
 end
 
+local function resetVaultCashOnStart()
+    -- Vault cash resets to its configured base at boot and never accrues
+    -- while the server is down (AGENTS.md §6.2).
+    local map = game.GetMap()
+    local sites = loadSites(map)
+    local timestamp = now()
+    local base = math.max(0, math.floor(tonumber(cfg("vault_start", 5000)) or 5000))
+    local changed = false
+    for _, vault in pairs(sites.vaults) do
+        if type(vault) == "table" then
+            vault.cash = base
+            vault.updatedAt = timestamp
+            changed = true
+        end
+    end
+    if changed then saveSites(map, sites) end
+end
+
 local function removeSiteEntities()
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) and (ent.LifeRPHeistVaultId or ent.LifeRPHeistWasherId) then
@@ -787,6 +805,8 @@ Heists.Start(function()
             if type(vault) == "table" then syncVaultCash(vault) end
         end
     end)
+
+    resetVaultCashOnStart()
 
     timer.Simple(0.5, function()
         spawnSites()

@@ -479,6 +479,46 @@ migrations[5] = function()
     execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN secondary_ammo TEXT NOT NULL DEFAULT ''")
 end
 
+migrations[7] = function()
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN blast_damage_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN blast_radius_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN cso_secondary_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN special_cost_mult REAL NOT NULL DEFAULT 1")
+end
+
+migrations[6] = function()
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_wanted (
+            character_id TEXT PRIMARY KEY,
+            reason TEXT NOT NULL DEFAULT '',
+            actor_steamid TEXT NOT NULL DEFAULT '',
+            started_at INTEGER NOT NULL DEFAULT 0,
+            expires_at INTEGER NOT NULL DEFAULT 0
+        )
+    ]])
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_warrants (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_character_id TEXT NOT NULL,
+            reason TEXT NOT NULL DEFAULT '',
+            issuer_steamid TEXT NOT NULL DEFAULT '',
+            issuer_character_id TEXT NOT NULL DEFAULT '',
+            issued_at INTEGER NOT NULL DEFAULT 0,
+            expires_at INTEGER NOT NULL DEFAULT 0,
+            served INTEGER NOT NULL DEFAULT 0
+        )
+    ]])
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_job_bans (
+            character_id TEXT NOT NULL,
+            job_id TEXT NOT NULL,
+            until INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(character_id, job_id)
+        )
+    ]])
+    execStatement("ALTER TABLE liferp_properties ADD COLUMN door_group TEXT NOT NULL DEFAULT ''")
+end
+
 local function ensureSchemaTable()
     rawQuery([[
         CREATE TABLE IF NOT EXISTS liferp_schema (
@@ -582,6 +622,8 @@ Storage.Start(function()
     if ready then return end
     migrate()
     ready = true
+    -- Legacy test-probe keys left in liferp_meta by old tooling (AGENTS.md §6.2).
+    Service.Query("DELETE FROM liferp_meta WHERE key IN ('probe_bodygroups', 'probe_stage')")
     prune()
     Core.Log("Storage", "Database ready. Schema version %d.", schemaVersion)
 end)

@@ -52,6 +52,52 @@ local function resolveOwnedTarget(actor, data)
     return map, key, property
 end
 
+local DOOR_GROUPS = {
+    cops = { police = true, police_chief = true, mayor = true },
+    criminals = { criminal = true, hitman = true, gun_dealer = true },
+    medics = { paramedic = true },
+}
+
+local function actorJobId(actor)
+    local character = Core.Service("Players").GetCharacter(actor)
+    return character and character.jobId or nil
+end
+
+local function canAccessProperty(actor, property)
+    if not property then return false end
+    local steamid = Shared.steamidOf(actor)
+    if property.owner_steamid == steamid then return true end
+    local access = Shared.decodeAccess(property.access)
+    if type(access) == "table" then
+        for _, entry in ipairs(access) do
+            if entry == steamid then return true end
+        end
+    end
+    local group = DOOR_GROUPS[property.door_group or ""]
+    if group and group[actorJobId(actor)] then return true end
+    return false
+end
+
+local function resolveAccessibleTarget(actor, data)
+    local propertyId = data and U.ToInt(data.propertyId, 1, 1000000000) or nil
+    local map, key, property
+    if propertyId then
+        property = Shared.Storage.Row("SELECT * FROM liferp_properties WHERE id = " .. propertyId)
+        if not property then Shared.throw("property_not_found", "That property does not exist.") end
+        map, key = property.map, property.entity_key
+    else
+        local door, message = Shared.lookedDoor(actor)
+        if not door then Shared.throw("no_door", message or "Look at a door.") end
+        map, key = Shared.propertyKeyFor(door)
+        if not map or not key then Shared.throw("no_door", "That door cannot be registered.") end
+        property = Shared.propertyRow(map, key)
+    end
+    if not property then Shared.throw("not_owned", "That door has no owner.") end
+    if not canAccessProperty(actor, property) then Shared.throw("not_owner", "You do not have access to that door.") end
+    return map, key, property
+end
+
+
 local function audit(actor, action, target, data)
     LifeRP.Admin.Audit(actor, action, target, data)
 end
@@ -307,7 +353,7 @@ local function toggleLock(actor, requestId, data)
         local players = Core.Service("Players")
         local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
-        local map, key, property = resolveOwnedTarget(actor, data)
+        local map, key, property = resolveAccessibleTarget(actor, data)
         local keys = Shared.groupKeysFor(map, key)
 
         local locked = tonumber(property.locked) == 1 and 0 or 1
@@ -501,6 +547,102 @@ end
 Shared.Purchase = purchase
 Shared.Quote = quote
 Shared.Sell = sell
+local function setDoorGroup(actor, group, requestId, data)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = Shared.requestResult(requestId, "properties.doorGroup")
+        if existing then return existing end
+        if group ~= "" and not DOOR_GROUPS[group] then throw("invalid_group", "Unknown door group.") end
+        local players = Core.Service("Players")
+        local character = players.GetCharacter(actor)
+        if not character then throw("no_character", "Select a character first.") end
+        local isMayor = players.HasCapability(actor, "mayor.manage") == true
+        local map, key, property
+        if not isMayor then
+            map, key, property = resolveOwnedTarget(actor, data)
+        else
+            local door, message = Shared.lookedDoor(actor)
+            if not door then throw("no_door", message or "Look at a door.") end
+            map, key = Shared.propertyKeyFor(door)
+            if not map or not key then throw("no_door", "That door cannot be registered.") end
+            property = Shared.propertyRow(map, key)
+            if not property then throw("not_owned", "That door has no owner.") end
+        end
+        local keys = Shared.groupKeysFor(map, key)
+        Shared.Storage.Transaction(function()
+            for _, groupKey in ipairs(keys) do
+                Shared.Storage.Query("UPDATE liferp_properties SET door_group = " .. Shared.Storage.Escape(group)
+                    .. " WHERE map = " .. Shared.Storage.Escape(map) .. " AND entity_key = " .. Shared.Storage.Escape(groupKey))
+            end
+            Shared.storeRequest(requestId, "properties.doorGroup", actor, character.id, { group = group })
+        end)
+        Core.Notify(actor, group == "" and "Door group cleared." or string.format("Door group set to %s.", group), "success")
+        return U.Ok({ group = group, doorCount = #keys })
+    end)
+end
+
+local function forceUnlock(actor, tool, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    requestId = requestId or Shared.Storage.GenerateId("forceunlock")
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = Shared.requestResult(requestId, "properties.forceUnlock")
+        if existing then return existing end
+        local players = Core.Service("Players")
+        local character = players.GetCharacter(actor)
+        if not character then throw("no_character", "Select a character first.") end
+        if character.arrested then throw("arrested", "You cannot force doors while arrested.") end
+
+        if tool == "ram" then
+            if players.HasCapability(actor, "police.arrest") ~= true then throw("not_authorized", "Only police can ram doors.") end
+        elseif tool == "lockpick" then
+            local jobId = actorJobId(actor)
+            if not (DOOR_GROUPS.criminals[jobId] or players.HasCapability(actor, "police.chief") == true) then
+                throw("not_authorized", "Your job cannot pick locks.")
+            end
+        else
+            throw("invalid_tool", "Unknown forcing tool.")
+        end
+
+        local door, message = Shared.lookedDoor(actor)
+        if not door then throw("no_door", message or "Look at a door.") end
+        local map, key = Shared.propertyKeyFor(door)
+        local property = map and key and Shared.propertyRow(map, key) or nil
+
+        if property then
+            local police = Core.Service("Police")
+            if police and police.HasActiveWarrant then
+                local warrant = police.HasActiveWarrant(actor, property.owner_character_id)
+                if warrant and police.ServeWarrant then police.ServeWarrant(warrant.id) end
+            end
+            local keys = Shared.groupKeysFor(map, key)
+            Shared.Storage.Transaction(function()
+                for _, groupKey in ipairs(keys) do
+                    Shared.Storage.Query("UPDATE liferp_properties SET locked = 0 WHERE map = "
+                        .. Shared.Storage.Escape(map) .. " AND entity_key = " .. Shared.Storage.Escape(groupKey))
+                end
+                Shared.storeRequest(requestId, "properties.forceUnlock", actor, character.id, { tool = tool })
+            end)
+            for _, groupKey in ipairs(keys) do Shared.invalidateProperty(map, groupKey) end
+            local ownerPly = players.GetPlayerByCharacterId(property.owner_character_id)
+            if IsValid(ownerPly) and ownerPly ~= actor then
+                Core.Notify(ownerPly, "Someone forced your door!", "warning")
+            end
+        else
+            if LifeRP.Config.Get("properties.can_force_unowned_doors") == false then
+                throw("force_disabled", "Unowned doors cannot be forced.")
+            end
+            pcall(function() door:Fire("Unlock") end)
+        end
+
+        Core.Notify(actor, "Door forced open.", "success")
+        return U.Ok({ tool = tool, owned = property ~= nil })
+    end)
+end
+
+Shared.SetDoorGroup = setDoorGroup
+Shared.ForceUnlock = forceUnlock
 Shared.ToggleLock = toggleLock
 Shared.GrantAccess = grantAccess
 Shared.RevokeAccess = revokeAccess
@@ -518,6 +660,8 @@ Doors.Api("Purchase", purchase)
 Doors.Api("Quote", quote)
 Doors.Api("Sell", sell)
 Doors.Api("ToggleLock", toggleLock)
+Doors.Api("SetDoorGroup", setDoorGroup)
+Doors.Api("ForceUnlock", forceUnlock)
 Doors.Api("GrantAccess", grantAccess)
 Doors.Api("RevokeAccess", revokeAccess)
 Doors.Api("List", listProperties)
@@ -526,6 +670,18 @@ Doors.Api("Release", release)
 Doors.Api("SendState", sendState)
 
 Doors.Start(function()
+    if LifeRP.Config.Get("properties.unlock_on_start") ~= false then
+        local lockedRows = Shared.Storage.Query("SELECT map, entity_key FROM liferp_properties WHERE locked = 1")
+        Shared.Storage.Query("UPDATE liferp_properties SET locked = 0 WHERE locked = 1")
+        if lockedRows then
+            for _, row in ipairs(lockedRows) do
+                for _, groupKey in ipairs(Shared.groupKeysFor(row.map, row.entity_key)) do
+                    Shared.invalidateProperty(row.map, groupKey)
+                end
+            end
+        end
+    end
+
     Doors.Command("buy", "Buy the door you are looking at.", function(ply)
         local result = purchase(ply, Shared.Storage.GenerateId("property"))
         if not result.ok then Core.Notify(ply, result.error.message, "error") end
@@ -567,6 +723,10 @@ Doors.Start(function()
         local data = result.data
         Core.Notify(ply, string.format("Door %s | price %d | owned %s", data.entityKey, data.price, tostring(data.owned)), "info")
     end)
+
+    Doors.Action("properties.setDoorGroup", function(ply, data)
+        return setDoorGroup(ply, data and data.group or "", data and data.requestId, data)
+    end, { rate = { max = 6, window = 10 } })
 
     Doors.Action("properties.list", function(ply)
         return listProperties(ply)

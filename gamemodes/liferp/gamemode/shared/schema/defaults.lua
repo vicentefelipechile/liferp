@@ -37,6 +37,11 @@ local defaults = {
     players = {
         death_respawn_delay = 5,
         idle_seconds = 900,
+        medkit_enabled = true,
+    },
+    features = {
+        billboard_enabled = true,
+        letter_enabled = true,
     },
     inventory = {
         bag_cols = 6,
@@ -75,6 +80,8 @@ local defaults = {
         default_price = 300,
         max_per_account = 3,
         max_access = 10,
+        unlock_on_start = true,
+        can_force_unowned_doors = true,
         resale_percent = 60,
         rental_price = 100,
         rental_duration = 3600,
@@ -83,6 +90,27 @@ local defaults = {
         enabled = true,
         arrest_duration = 300,
         arrest_range = 120,
+        need_wanted_for_arrest = false,
+        wanted_duration = 120,
+        warrant_duration = 300,
+        demote_ban_time = 120,
+        stun_duration = 4,
+        keypad_crack_time = 8,
+        keypad_crack_chance = 75,
+        stun_enabled = true,
+        baton_enabled = true,
+        keypad_cracker_enabled = true,
+        demote_vote_open = true,
+    },
+    survival = {
+        enabled = true,
+        loss_interval = 30,
+        starve_damage = 2,
+        sleep_enabled = true,
+    },
+    cooking = {
+        enabled = true,
+        cook_time = 5,
     },
     protection = {
         enabled = true,
@@ -133,6 +161,11 @@ local defaults = {
         max_length = 200,
         local_radius = 500,
         enabled_channels = { "ic", "ooc", "me", "ano" },
+        jobchat_enabled = true,
+        agenda_enabled = true,
+        questions_enabled = true,
+        admintell_enabled = true,
+        giveammo_enabled = true,
     },
     heists = {
         enabled = true,
@@ -190,11 +223,12 @@ local defaults = {
         {
             id = "police", name = "Police Officer", description = "Keeps the peace and can arrest.",
             salary = 65, max = 4, color = { 70, 110, 220 }, capabilities = { "police.arrest" }, sort = 20,
-            model = "models/player/police.mdl",
+            model = "models/player/police.mdl", weapons = { "liferp_ram", "liferp_weaponchecker", "liferp_stunstick", "liferp_arreststick", "liferp_unarreststick" },
         },
         {
             id = "paramedic", name = "Paramedic", description = "Heals other characters.",
             salary = 55, max = 3, color = { 230, 80, 80 }, capabilities = { "players.heal" }, sort = 30,
+            weapons = { "liferp_medkit" },
             model = "models/player/Group03m/male_01.mdl",
         },
         {
@@ -205,6 +239,7 @@ local defaults = {
         {
             id = "criminal", name = "Criminal", description = "Takes part in bank heists.",
             salary = 35, max = 6, color = { 90, 90, 90 }, capabilities = { "heists.rob" }, sort = 40,
+            weapons = { "liferp_lockpick" },
             models = {
                 "models/player/Group03/female_01.mdl", "models/player/Group03/female_02.mdl",
                 "models/player/Group03/female_03.mdl", "models/player/Group03/female_04.mdl",
@@ -221,21 +256,56 @@ local defaults = {
             salary = 55, max = 1, color = { 220, 160, 60 }, capabilities = { "radio.host" }, tools = { "physgun" }, sort = 45,
             model = "models/player/Group01/male_05.mdl",
         },
+        {
+            id = "mayor", name = "Mayor", description = "Runs the city: laws, taxes, lockdowns and lotteries.",
+            salary = 90, max = 1, color = { 230, 190, 60 }, capabilities = { "mayor.manage" }, sort = 15,
+            model = "models/player/Group01/male_07.mdl",
+        },
+        {
+            id = "police_chief", name = "Police Chief", description = "Leads the police force.",
+            salary = 85, max = 1, color = { 50, 80, 200 }, capabilities = { "police.arrest", "police.chief" }, sort = 18,
+            model = "models/player/police.mdl", weapons = { "liferp_ram", "liferp_weaponchecker", "liferp_stunstick", "liferp_arreststick", "liferp_unarreststick" },
+        },
+        {
+            id = "hitman", name = "Hitman", description = "Takes paid contracts on targets.",
+            salary = 30, max = 2, color = { 60, 60, 70 }, capabilities = { "hitman.contracts" }, sort = 42,
+            model = "models/player/Group03/male_07.mdl", weapons = { "liferp_lockpick" },
+        },
+        {
+            id = "gun_dealer", name = "Gun Dealer", description = "Sells weapons and runs weapon shipments.",
+            salary = 55, max = 2, color = { 180, 140, 40 }, capabilities = {}, sort = 35,
+            model = "models/player/Group01/male_09.mdl", weapons = { "liferp_lockpick" },
+        },
     },
     items = {
         {
             id = "bread", name = "Bread", category = "Food", description = "A simple meal.",
             model = "models/props_junk/garbage_takeoutcarton001a.mdl",
             width = 1, height = 1, stackable = true, max_stack = 5,
-            weapon_class = "", adapter = "", usable = "heal", use_health = 10, use_sound = "ambient/creatures/pigeon_peck1.wav",
+            weapon_class = "", adapter = "", usable = "heal", use_health = 10, use_hunger = 25, use_sound = "ambient/creatures/pigeon_peck1.wav",
             sell_price = 8, sellable = true, purchasable = true, enabled = true, sort = 10,
         },
         {
             id = "water", name = "Water Bottle", category = "Food", description = "Cold water.",
             model = "models/props_junk/garbage_plasticbottle001a.mdl",
             width = 1, height = 1, stackable = true, max_stack = 5,
-            weapon_class = "", adapter = "", usable = "heal", use_health = 5, use_sound = "ambient/water/water_splash2.wav",
+            weapon_class = "", adapter = "", usable = "heal", use_health = 5, use_hunger = 10, use_sound = "ambient/water/water_splash2.wav",
             sell_price = 5, sellable = true, purchasable = true, enabled = true, sort = 20,
+        },
+        {
+            id = "raw_meat", name = "Raw Meat", category = "Food", description = "Cook it in a microwave before eating.",
+            model = "models/props_junk/garbage_takeoutcarton001a.mdl",
+            width = 1, height = 1, stackable = true, max_stack = 5,
+            weapon_class = "", adapter = "",
+            usable = "none", use_health = 0, use_hunger = 0,
+            sell_price = 10, sellable = true, purchasable = true, enabled = true, sort = 25,
+        },
+        {
+            id = "cooked_meat", name = "Cooked Meat", category = "Food", description = "Fresh out of the microwave.",
+            model = "models/props_junk/garbage_takeoutcarton001a.mdl",
+            width = 1, height = 1, stackable = true, max_stack = 5,
+            weapon_class = "", adapter = "", usable = "heal", use_health = 15, use_hunger = 45, use_sound = "ambient/creatures/pigeon_peck1.wav",
+            sell_price = 20, sellable = true, purchasable = false, enabled = true, sort = 26,
         },
         {
             id = "medkit", name = "Medkit", category = "Medical", description = "Restores health.",
@@ -293,12 +363,126 @@ local defaults = {
             place_class = "liferp_donation_jar", max_owned = 1,
         },
         {
+            id = "microwave", name = "Microwave", category = "Gear",
+            description = "Place it and use it on raw meat to cook a meal.",
+            model = "models/props_c17/microwave01a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "",
+            usable = "place", use_health = 0, sell_price = 100, sellable = true, purchasable = true, enabled = true, sort = 95,
+            place_class = "liferp_microwave", max_owned = 2,
+        },
+        {
+            id = "letter", name = "Letter", category = "Gear",
+            description = "Write a note and drop the letter in the world for anyone to read.",
+            model = "models/props_lab/manual01.mdl",
+            width = 1, height = 1, stackable = true, max_stack = 5,
+            weapon_class = "", adapter = "",
+            usable = "letter", use_health = 0, sell_price = 2, sellable = true, purchasable = true, enabled = true, sort = 96,
+        },
+        {
+            id = "billboard", name = "Billboard", category = "Gear",
+            description = "Place a signboard and set its message from the owner side.",
+            model = "models/props_lab/monitor01a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "",
+            usable = "place", use_health = 0, sell_price = 150, sellable = true, purchasable = true, enabled = true, sort = 97,
+            place_class = "liferp_billboard", max_owned = 2,
+        },
+        {
             id = "portable_radio", name = "Portable Radio", category = "Gear",
             description = "Place it in the world to hear the radio host.",
             model = "models/props_lab/citizenradio.mdl",
             width = 1, height = 1, stackable = false, max_stack = 1,
             weapon_class = "", adapter = "",
             usable = "place", use_health = 0, use_sound = "ui/buttonclickrelease.wav", sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 100,
+        },
+        {
+            id = "money_printer", name = "Money Printer", category = "Devices",
+            description = "Prints cash over time. Can overheat; destroying it pays a reward.",
+            model = "models/props_c17/computer01_prod1.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "place", use_health = 0, use_sound = "ui/buttonclickrelease.wav",
+            sell_price = 150, sellable = true, purchasable = true, enabled = true, sort = 110,
+        },
+        {
+            id = "drug_lab", name = "Drug Lab", category = "Devices",
+            description = "Cooks drug packs over time for resale.",
+            model = "models/props_lab/biotank003.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "place", use_health = 0, use_sound = "ui/buttonclickrelease.wav",
+            sell_price = 200, sellable = true, purchasable = true, enabled = true, sort = 120,
+        },
+        {
+            id = "gun_lab", name = "Gun Lab", category = "Devices",
+            description = "Assembles a pistol for the user, paid to the lab owner.",
+            model = "models/props_c17/metalbox001a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "place", use_health = 0, use_sound = "ui/buttonclickrelease.wav",
+            sell_price = 250, sellable = true, purchasable = true, enabled = true, sort = 130,
+        },
+        {
+            id = "kevlar_light", name = "Light Kevlar", category = "Gear",
+            description = "Light body armor (50 armor).",
+            model = "models/props_c17/suitcase001a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "armor", use_health = 0, use_armor = 50, use_sound = "ui/buttonclickrelease.wav",
+            sell_price = 150, sellable = true, purchasable = true, enabled = true, sort = 150,
+        },
+        {
+            id = "kevlar_medium", name = "Medium Kevlar", category = "Gear",
+            description = "Medium body armor (100 armor).",
+            model = "models/props_c17/suitcase001a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "armor", use_health = 0, use_armor = 100, use_sound = "ui/buttonclickrelease.wav",
+            sell_price = 300, sellable = true, purchasable = true, enabled = true, sort = 160,
+        },
+        {
+            id = "kevlar_heavy", name = "Heavy Kevlar", category = "Gear",
+            description = "Heavy body armor (150 armor).",
+            model = "models/props_c17/suitcase001a.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "armor", use_health = 0, use_armor = 150, use_sound = "ui/buttonclickrelease.wav",
+            sell_price = 450, sellable = true, purchasable = true, enabled = true, sort = 170,
+        },
+        {
+            id = "drugs", name = "Drug Pack", category = "Contraband",
+            description = "Contraband produced by a drug lab. Sell it for profit.",
+            model = "models/props_junk/garbage_glassbottle003a.mdl",
+            width = 1, height = 1, stackable = true, max_stack = 20,
+            weapon_class = "", adapter = "", usable = "", use_health = 0, use_sound = "",
+            sell_price = 120, sellable = true, purchasable = false, enabled = true, sort = 140,
+        },
+        {
+            id = "universal_ammo", name = "Universal Ammo Pile", category = "Gear",
+            description = "Place it and use it to receive 2 magazines of your current weapon's ammo.",
+            model = "models/items/ar2ammo.mdl",
+            width = 1, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "place", use_health = 0, use_sound = "items/ammopickup.wav",
+            sell_price = 20, sellable = true, purchasable = true, enabled = true, sort = 180,
+        },
+        {
+            id = "universal_ammo_crate", name = "Universal Ammo Crate", category = "Gear",
+            description = "Place it and use it to receive 4 magazines of your current weapon's ammo.",
+            model = "models/items/item_item_crate.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "place", use_health = 0, use_sound = "items/ammopickup.wav",
+            sell_price = 35, sellable = true, purchasable = true, enabled = true, sort = 190,
+        },
+        {
+            id = "ammo_pack", name = "Ammo Pack", category = "Gear",
+            description = "Reusable ammo bag: use it to draw 1 magazine of your current weapon (5 uses).",
+            model = "models/codbo6/other/ammobag.mdl",
+            width = 2, height = 2, stackable = false, max_stack = 1,
+            weapon_class = "", adapter = "", usable = "place", use_health = 0, use_sound = "items/ammopickup.wav",
+            sell_price = 75, sellable = true, purchasable = true, enabled = true, sort = 200,
+        },
+        {
+            id = "locker_lockpick", name = "Locker Lockpick", category = "Weapons",
+            description = "Slowly breaks into a police weapon locker.",
+            model = "models/weapons/w_crowbar.mdl",
+            width = 2, height = 1, stackable = false, max_stack = 1,
+            weapon_class = "liferp_locker_lockpick", adapter = "swep", weapon_batch = false,
+            usable = "none", use_health = 0, sell_price = 100, sellable = true, purchasable = true, enabled = true, sort = 210,
         },
     },
     offers = {
@@ -310,6 +494,20 @@ local defaults = {
         { id = "offer_backpack", item_id = "backpack", price = 1500, quantity = 1, enabled = true, sort = 60 },
         { id = "offer_donation_jar", item_id = "donation_jar", price = 50, quantity = 1, enabled = true, sort = 70 },
         { id = "offer_portable_radio", item_id = "portable_radio", price = 75, quantity = 1, enabled = true, sort = 80 },
+        { id = "offer_money_printer", item_id = "money_printer", price = 500, quantity = 1, enabled = true, sort = 90 },
+        { id = "offer_drug_lab", item_id = "drug_lab", price = 750, quantity = 1, enabled = true, sort = 100 },
+        { id = "offer_gun_lab", item_id = "gun_lab", price = 1000, quantity = 1, enabled = true, sort = 110 },
+        { id = "offer_kevlar_light", item_id = "kevlar_light", price = 300, quantity = 1, enabled = true, sort = 120 },
+        { id = "offer_kevlar_medium", item_id = "kevlar_medium", price = 600, quantity = 1, enabled = true, sort = 130 },
+        { id = "offer_kevlar_heavy", item_id = "kevlar_heavy", price = 900, quantity = 1, enabled = true, sort = 140 },
+        { id = "offer_universal_ammo", item_id = "universal_ammo", price = 40, quantity = 1, enabled = true, sort = 150 },
+        { id = "offer_universal_ammo_crate", item_id = "universal_ammo_crate", price = 75, quantity = 1, enabled = true, sort = 160 },
+        { id = "offer_ammo_pack", item_id = "ammo_pack", price = 150, quantity = 1, enabled = true, sort = 170 },
+        { id = "offer_locker_lockpick", item_id = "locker_lockpick", price = 300, quantity = 1, enabled = true, sort = 180 },
+        { id = "offer_raw_meat", item_id = "raw_meat", price = 30, quantity = 1, enabled = true, sort = 190 },
+        { id = "offer_microwave", item_id = "microwave", price = 250, quantity = 1, enabled = true, sort = 200 },
+        { id = "offer_letter", item_id = "letter", price = 10, quantity = 1, enabled = true, sort = 210 },
+        { id = "offer_billboard", item_id = "billboard", price = 400, quantity = 1, enabled = true, sort = 220 },
     },
     categories = {
         {
@@ -320,12 +518,12 @@ local defaults = {
         {
             id = "police", name = "Police", color = { 70, 110, 220 }, enabled = true, sort = 20,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = { "police" }, entities = {},
+            weapons = {}, member_jobs = { "police", "police_chief", "mayor" }, entities = {},
         },
         {
             id = "criminals", name = "Criminals", color = { 90, 90, 90 }, enabled = true, sort = 30,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = { "criminal" }, entities = {},
+            weapons = {}, member_jobs = { "criminal", "hitman", "gun_dealer" }, entities = {},
         },
         {
             id = "others", name = "Others", color = { 160, 160, 160 }, enabled = true, sort = 40,
@@ -335,12 +533,12 @@ local defaults = {
         {
             id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 50,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = { "pistol", "crowbar", "pocket" }, member_jobs = {}, entities = {},
+            weapons = { "pistol", "crowbar", "pocket", "locker_lockpick" }, member_jobs = {}, entities = {},
         },
         {
             id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water", "medkit", "backpack", "donation_jar", "portable_radio" },
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "raw_meat", "cooked_meat", "medkit", "backpack", "donation_jar", "microwave", "letter", "billboard", "portable_radio", "money_printer", "drug_lab", "gun_lab", "drugs", "kevlar_light", "kevlar_medium", "kevlar_heavy", "universal_ammo", "universal_ammo_crate", "ammo_pack" },
         },
     },
     credits = {
@@ -371,6 +569,11 @@ local defaults = {
     doors = { overrides = {} },
     positions = { maps = {} },
     weapons = { enabled = true },
+    locker = {
+        enabled = true,
+        breach_duration = 120,
+        robbery_lock_duration = 600,
+    },
 }
 
 local function merge(defaultValue, value)
@@ -626,7 +829,218 @@ end
 
 function Schema.Normalize(payload)
     if type(payload) ~= "table" then return Schema.Defaults() end
-    return migrateProtectionGrace(migrateJobModels(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload))))))))))
+-- Existing servers keep stored catalogs; add mayor/hitman/gundealer/chief jobs and criminal-economy items when absent.
+local function migrateMayorPack(payload)
+    payload.jobs = type(payload.jobs) == "table" and payload.jobs or {}
+    payload.items = type(payload.items) == "table" and payload.items or {}
+    payload.offers = type(payload.offers) == "table" and payload.offers or {}
+    payload.categories = type(payload.categories) == "table" and payload.categories or {}
+    local wantedJobs = { mayor = true, police_chief = true, hitman = true, gun_dealer = true }
+    for jobId in pairs(wantedJobs) do
+        local has = false
+        for _, job in ipairs(payload.jobs) do
+            if type(job) == "table" and job.id == jobId then has = true break end
+        end
+        if not has then
+            for _, job in ipairs(defaults.jobs) do
+                if job.id == jobId then
+                    payload.jobs[#payload.jobs + 1] = U.Copy(job)
+                    break
+                end
+            end
+        end
+    end
+    local jobWeapons = {
+        police = { "liferp_ram", "liferp_weaponchecker", "liferp_stunstick", "liferp_arreststick", "liferp_unarreststick" },
+        police_chief = { "liferp_ram", "liferp_weaponchecker", "liferp_stunstick", "liferp_arreststick", "liferp_unarreststick" },
+        paramedic = { "liferp_medkit" },
+        criminal = { "liferp_lockpick" },
+    }
+    for _, job in ipairs(payload.jobs) do
+        local weapons = type(job) == "table" and jobWeapons[job.id] or nil
+        if weapons then
+            job.weapons = type(job.weapons) == "table" and job.weapons or {}
+            for _, weaponId in ipairs(weapons) do
+                local listed = false
+                for _, existing in ipairs(job.weapons) do
+                    if existing == weaponId then listed = true break end
+                end
+                if not listed then job.weapons[#job.weapons + 1] = weaponId end
+            end
+        end
+    end
+    local wantedItems = { money_printer = true, drug_lab = true, gun_lab = true, drugs = true, kevlar_light = true, kevlar_medium = true, kevlar_heavy = true }
+    for itemId in pairs(wantedItems) do
+        local has = false
+        for _, item in ipairs(payload.items) do
+            if type(item) == "table" and item.id == itemId then has = true break end
+        end
+        if not has then
+            for _, item in ipairs(defaults.items) do
+                if item.id == itemId then
+                    payload.items[#payload.items + 1] = U.Copy(item)
+                    break
+                end
+            end
+        end
+    end
+    local wantedOffers = { offer_money_printer = true, offer_drug_lab = true, offer_gun_lab = true, offer_kevlar_light = true, offer_kevlar_medium = true, offer_kevlar_heavy = true }
+    for offerId in pairs(wantedOffers) do
+        local has = false
+        for _, offer in ipairs(payload.offers) do
+            if type(offer) == "table" and offer.id == offerId then has = true break end
+        end
+        if not has then
+            for _, offer in ipairs(defaults.offers) do
+                if offer.id == offerId then
+                    payload.offers[#payload.offers + 1] = U.Copy(offer)
+                    break
+                end
+            end
+        end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" then
+            if category.id == "police" then
+                category.member_jobs = type(category.member_jobs) == "table" and category.member_jobs or {}
+                for _, jobId in ipairs({ "police_chief", "mayor" }) do
+                    local listed = false
+                    for _, existing in ipairs(category.member_jobs) do
+                        if existing == jobId then listed = true break end
+                    end
+                    if not listed then category.member_jobs[#category.member_jobs + 1] = jobId end
+                end
+            elseif category.id == "criminals" then
+                category.member_jobs = type(category.member_jobs) == "table" and category.member_jobs or {}
+                for _, jobId in ipairs({ "hitman", "gun_dealer" }) do
+                    local listed = false
+                    for _, existing in ipairs(category.member_jobs) do
+                        if existing == jobId then listed = true break end
+                    end
+                    if not listed then category.member_jobs[#category.member_jobs + 1] = jobId end
+                end
+            elseif category.id == "items" then
+                category.entities = type(category.entities) == "table" and category.entities or {}
+                for _, itemId in ipairs({ "money_printer", "drug_lab", "gun_lab", "drugs", "kevlar_light", "kevlar_medium", "kevlar_heavy" }) do
+                    local listed = false
+                    for _, existing in ipairs(category.entities) do
+                        if existing == itemId then listed = true break end
+                    end
+                    if not listed then category.entities[#category.entities + 1] = itemId end
+                end
+            end
+        end
+    end
+    return payload
+end
+-- Existing servers keep stored catalogs; add universal ammo resupply and the locker lockpick when absent.
+local function migrateUniversalAmmo(payload)
+    payload.items = type(payload.items) == "table" and payload.items or {}
+    payload.offers = type(payload.offers) == "table" and payload.offers or {}
+    payload.categories = type(payload.categories) == "table" and payload.categories or {}
+    local wantedItems = { universal_ammo = true, universal_ammo_crate = true, ammo_pack = true, locker_lockpick = true }
+    for itemId in pairs(wantedItems) do
+        local has = false
+        for _, item in ipairs(payload.items) do
+            if type(item) == "table" and item.id == itemId then has = true break end
+        end
+        if not has then
+            for _, item in ipairs(defaults.items) do
+                if item.id == itemId then
+                    payload.items[#payload.items + 1] = U.Copy(item)
+                    break
+                end
+            end
+        end
+    end
+    local wantedOffers = { offer_universal_ammo = true, offer_universal_ammo_crate = true, offer_ammo_pack = true, offer_locker_lockpick = true }
+    for offerId in pairs(wantedOffers) do
+        local has = false
+        for _, offer in ipairs(payload.offers) do
+            if type(offer) == "table" and offer.id == offerId then has = true break end
+        end
+        if not has then
+            for _, offer in ipairs(defaults.offers) do
+                if offer.id == offerId then
+                    payload.offers[#payload.offers + 1] = U.Copy(offer)
+                    break
+                end
+            end
+        end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" then
+            if category.id == "items" then
+                category.entities = type(category.entities) == "table" and category.entities or {}
+                for _, itemId in ipairs({ "universal_ammo", "universal_ammo_crate", "ammo_pack" }) do
+                    local listed = false
+                    for _, existing in ipairs(category.entities) do
+                        if existing == itemId then listed = true break end
+                    end
+                    if not listed then category.entities[#category.entities + 1] = itemId end
+                end
+            elseif category.id == "weapons" then
+                category.weapons = type(category.weapons) == "table" and category.weapons or {}
+                local listed = false
+                for _, existing in ipairs(category.weapons) do
+                    if existing == "locker_lockpick" then listed = true break end
+                end
+                if not listed then category.weapons[#category.weapons + 1] = "locker_lockpick" end
+            end
+        end
+    end
+    return payload
+end
+-- Existing servers keep stored catalogs; add survival/cooking items when absent.
+local function migrateSurvivalPack(payload)
+    payload.items = type(payload.items) == "table" and payload.items or {}
+    payload.offers = type(payload.offers) == "table" and payload.offers or {}
+    payload.categories = type(payload.categories) == "table" and payload.categories or {}
+    local wantedItems = { raw_meat = true, cooked_meat = true, microwave = true, letter = true, billboard = true }
+    for itemId in pairs(wantedItems) do
+        local has = false
+        for _, item in ipairs(payload.items) do
+            if type(item) == "table" and item.id == itemId then has = true break end
+        end
+        if not has then
+            for _, item in ipairs(defaults.items) do
+                if item.id == itemId then
+                    payload.items[#payload.items + 1] = U.Copy(item)
+                    break
+                end
+            end
+        end
+    end
+    local wantedOffers = { offer_raw_meat = true, offer_microwave = true, offer_letter = true, offer_billboard = true }
+    for offerId in pairs(wantedOffers) do
+        local has = false
+        for _, offer in ipairs(payload.offers) do
+            if type(offer) == "table" and offer.id == offerId then has = true break end
+        end
+        if not has then
+            for _, offer in ipairs(defaults.offers) do
+                if offer.id == offerId then
+                    payload.offers[#payload.offers + 1] = U.Copy(offer)
+                    break
+                end
+            end
+        end
+    end
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" and category.id == "items" then
+            category.entities = type(category.entities) == "table" and category.entities or {}
+            for _, itemId in ipairs({ "raw_meat", "cooked_meat", "microwave", "letter", "billboard" }) do
+                local listed = false
+                for _, existing in ipairs(category.entities) do
+                    if existing == itemId then listed = true break end
+                end
+                if not listed then category.entities[#category.entities + 1] = itemId end
+            end
+        end
+    end
+    return payload
+end
+    return migrateSurvivalPack(migrateUniversalAmmo(migrateMayorPack(migrateProtectionGrace(migrateJobModels(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))))))))
 end
 
 function Schema.GetEntry(key)

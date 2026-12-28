@@ -389,6 +389,57 @@ Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si al
 
 Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
 
+## 6.2 Persistencia de entidades y estado: runtime por defecto
+
+**El fallo que corta esta sección:** crear una entidad, un ítem o un estado y hacerlo persistente «por si acaso» — fila en DB para el suelo, snapshot de clase/modelo/NW, timer que guarda la pose cada pocos segundos, *reconciler* que respawnea al arrancar y tras cada limpieza, claves en `liferp_meta` para timers de sesión. El resultado es un mundo lleno de desechables que reaparecen en cada arranque, limpieza imposible y bugs que nadie atribuye a su origen. La persistencia es la excepción con motivo explícito, nunca el comportamiento por defecto de «guardarlo todo en Storage». Guardar el respaldo de un dato (escrow, *reconcile*, fila de inventario) **no** convierte su representación en el mundo en un punto durable: el dinero en escrow se liquida o se devuelve; no justifica una entidad eterna. Las listas de §6.2.2 y §6.2.3 son decisiones ya tomadas y ejemplos de aplicación, **no** un código exhaustivo: ante cualquier cosa no listada manda el criterio de §6.2.1 y §6, con runtime por defecto. Que algo no aparezca en §6.2.3 no lo hace persistente, y que no aparezca en §6.2.2 no autoriza a inventar una excepción: sin encaje claro en las categorías, es runtime.
+
+### 6.2.1 Pregunta obligatoria antes de crear cualquier entidad, ítem o estado
+
+1. ¿Debe existir tras un reinicio o un cambio de sesión? Si no encaja en las categorías de §6.2.2, es **runtime**: nace en sesión y muere con ella. Sin fila, sin meta, sin respawn. Ante la duda, runtime: la persistencia necesita encaje afirmativo, no ausencia de prohibición.
+2. ¿Es identidad/dinero del personaje, inventario dentro de bolsa/pocket/equipado, o punto de servidor colocado por admin? Si no es ninguna de las tres cosas, no persiste.
+3. ¿La entidad en el mundo es necesaria, o basta el hecho/fila? Una fila de inventario en bolsa no necesita entidad; un drop en el suelo es desechable aunque tenga fila.
+4. ¿Qué pasa al reiniciar, al destruirse, al limpiar el mapa, al morir y al desconectar? El destino tiene que estar decidido y ser el de §6.2.3. «Reaparece en el sitio» para un desechable es un fallo, no un diseño.
+5. ¿Se está guardando estado de sesión (timers, cooldowns, poses vivas, locks, flags de directo) en Storage? Prohibido: eso es runtime aunque «algún día haga falta».
+
+**PROHIBIDO**
+
+- Timers que guardan la pose de props o entidades desechables para recrearlas luego.
+- *Reconcilers* que respawnean entidades del suelo sin TTL ni destino de borrado.
+- Snapshots de clase/modelo/NetworkVars/NW para recrear entidades desechables con su clase original.
+- Claves en `liferp_meta` para estado de sesión: cooldowns, breach/locks, timers electorales, radio en vivo, tasas ya cobradas.
+- Justificar una persistencia con «por si acaso», «backup», «reconcile» o «el dinero está en escrow».
+- Convertir una regla de config o un punto de servidor en estado de partida guardado en meta, ni al revés: la config vive en revisiones publicadas; los puntos de servidor los coloca admin.
+
+Ejemplo correcto: la jarra de donaciones (runtime; el dinero donado queda solo como saldo). Ejemplo del fallo: ítems `world` recreados eternamente por `reconcile()`.
+
+### 6.2.2 Lo que sí persiste (categorías y decisiones ya tomadas)
+
+- **Personaje:** dinero y banco, inventario en bolsa/pocket/equipado/recovery, créditos, propiedad de puertas y su acceso. Cada personaje es una cuenta separada: cambiar de personaje conserva lo de cada uno, sin mezclarse y sin borrado completo.
+- **Puntos de servidor colocados por admin:** terminales de banco y de servicio, compradores, nodos de recolección, estaciones de crafteo, puntos clandestinos, vaults/washers y lockers de heist, puertas, dimensiones y similares (§6), incluidos los permaprops que un superadmin guarda **explícitamente** con la herramienta de PermaProps (carteles, textos y decorado decidido por admin, no props de jugador ni guardado automático). Su stock/estado de sesión sigue §6.2.3.
+- **Config publicada:** revisión activa e historial. Los borradores sin publicar **no** persisten al reiniciar.
+- **Baneos de job con caducidad** (`liferp_job_bans`): única pieza policial persistente.
+
+### 6.2.3 Lo que no persiste, se resetea o se borra (decisiones tomadas y ejemplos)
+
+- **Job:** al desconectar o cambiar de personaje vuelve a `citizen`. El título se borra, la licencia de armas se borra con el reset y la variante de modelo es solo de sesión. Lo demás del personaje (§6.2.2) no se toca.
+- **Policía:** nada persiste. Reconectar libera del arresto y lo confiscado vuelve a la bolsa (grid; desborde a recovery). Wanted y warrants se borran al reconectar el target. Excepción: job-bans con caducidad.
+- **Suelo:** al reiniciar se borra todo lo que está en el suelo — drops, loot de muerte, batches, cash y cheques (el dinero en el suelo se pierde), props colocadas por jugadores, packs colocados — sin pasar a recovery. **Única excepción:** la caja de armas pagada y aún sin retirar pasa a recovery del comprador.
+- **Pocket de entidades del mundo:** no existe como función. Ningún snapshot de entidad dentro de un ítem de bolsa.
+- **Radio:** estación y cámara son runtime del host; ads pendientes y aprobados se pierden al reiniciar.
+- **Al reiniciar, por sistema:** crafteo en curso se cancela devolviendo ingredientes y el producto claimable va a recovery; la tienda de jugador se deshace y su stock va a recovery del dueño; los contratos vencen al arrancar con reembolso al creador; los hitmen son runtime y el escrow vuelve a su dueño; el alquiler de propiedad se cancela sin reembolso y el almacén de la propiedad se pierde; leyes, salarios y tasas del alcalde vuelven a defaults, la lotería devuelve cada entrada y el lockdown se levanta; el vault vuelve a su cash base de config y los nodos a stock lleno. Nada avanza económicamente con el servidor caído: ni recargas, ni refills, ni vencimientos por timestamp.
+
+### 6.2.4 Checklist obligatoria antes de commit y antes de PR
+
+Revisar **el diff completo**. Si alguna respuesta es sí, se corrige antes de commit / PR:
+
+1. ¿Alguna entidad, ítem o estado nuevo persiste sin encajar en las categorías de §6.2.2 ni justificarse con §6.2.1?
+2. ¿Hay un *timer*, *reconciler*, respawn, guardado de pose o snapshot para algo desechable?
+3. ¿Se guardó estado de sesión en Storage o en `liferp_meta`?
+4. ¿El destino al reiniciar, destruirse, morir o desconectar no es el de §6.2.3, o no está definido?
+5. ¿La persistencia se justificó con «por si acaso», backup, escrow o reconcile?
+
+Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
+
 ## 7. Addons de terceros
 
 - Viven en addons normales de Garry's Mod bajo `lua/liferp_addons/<extension>/{shared,server,client}/`. Nunca editar el fuente del gamemode para agregarlos.

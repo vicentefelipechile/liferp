@@ -45,7 +45,6 @@ end
 
 function ENT:OnRemove()
     local inventory = LifeRP.Core.Service("Inventory")
-    inventory.PersistCrate(self)
     if self._lrpRemoving then return end
     if self.LifeRPInstanceId then
         inventory.OnWorldEntityRemoved(self.LifeRPInstanceId)

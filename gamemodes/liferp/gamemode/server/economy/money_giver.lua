@@ -46,18 +46,15 @@ local function worldKey(map)
     return "money_world:" .. tostring(map)
 end
 
+-- Dropped cash and cheques are session-only (AGENTS.md §6.2): records live in
+-- memory and die with the session, escrow included. Nothing is read from DB.
+local liveWorld = { money = {}, cheques = {} }
+
 local function loadWorld(map)
-    local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(worldKey(map)))
-    local data = row and Shared.Storage.JsonDecode(row.value, {}) or {}
-    if type(data) ~= "table" then data = {} end
-    if type(data.money) ~= "table" then data.money = {} end
-    if type(data.cheques) ~= "table" then data.cheques = {} end
-    return data
+    return liveWorld
 end
 
 local function saveWorld(map, data)
-    Shared.Storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
-        .. Shared.Storage.Escape(worldKey(map)) .. ", " .. Shared.Storage.Escape(Shared.Storage.JsonEncode(data)) .. ")")
 end
 
 local function giveRange()
@@ -678,7 +675,7 @@ local function searchPlayer(actor, targetPly)
             if IsValid(weapon) and not isUtilityWeapon(weapon) then
                 local class = weapon:GetClass()
                 if class ~= "liferp_pocket" and class ~= "gmod_tool" and class ~= "weapon_physgun"
-                    and class ~= "weapon_physcannon" and class ~= "weapon_empty_hands" then
+                    and class ~= "weapon_physcannon" and class ~= "weapon_empty_hands" and class ~= "fesi_moneygiver" then
                     weaponsFound[#weaponsFound + 1] = weapon:GetPrintName() ~= "" and weapon:GetPrintName() or class
                 end
             end
@@ -807,6 +804,9 @@ MoneyGiver.Start(function()
         MoneyGiver.TimerSimple(1, refreshWorldEntities)
         MoneyGiver.TimerSimple(1.2, ensureAllTools)
     end)
+
+    Shared.Storage.Query("DELETE FROM liferp_meta WHERE key LIKE " .. Shared.Storage.Escape(worldKey("") .. "%"))
+    Shared.Storage.Query("DELETE FROM liferp_accounts WHERE character_id LIKE " .. Shared.Storage.Escape(WORLD_ACCOUNT_PREFIX .. "%"))
 
     MoneyGiver.Timer(SAVE_INTERVAL, 0, saveLivePositions)
     MoneyGiver.Timer(LOADOUT_TICK, 0, ensureAllTools)

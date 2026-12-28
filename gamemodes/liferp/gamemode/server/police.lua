@@ -98,6 +98,300 @@ local function findPlayer(actor, query)
     return nil, "Player not found."
 end
 
+
+-- =========================================================================================================
+-- Wanted, warrants, demotions and the weapon checker
+-- =========================================================================================================
+
+local function hasMayorPower(actor)
+    if not IsValid(actor) then return false end
+    return Core.Service("Players").HasCapability(actor, "mayor.manage") == true
+end
+
+local function hasChiefPower(actor)
+    if not IsValid(actor) then return false end
+    return Core.Service("Players").HasCapability(actor, "police.chief") == true
+end
+
+local function wantedRow(characterId)
+    if not characterId then return nil end
+    local row = Shared.Storage.Row("SELECT * FROM liferp_wanted WHERE character_id = " .. Shared.Storage.Escape(characterId))
+    if row and tonumber(row.expires_at) <= now() then
+        Shared.Storage.Query("DELETE FROM liferp_wanted WHERE character_id = " .. Shared.Storage.Escape(characterId))
+        return nil
+    end
+    return row
+end
+
+local function setWanted(actor, targetPly, reason, duration, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
+    requestId = requestId or Shared.Storage.GenerateId("wanted")
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = requestResult(requestId, "police.wanted")
+        if existing then return existing end
+        if not LifeRP.Config.Get("police.enabled") then throw("police_disabled", "Police actions are disabled.") end
+        if not hasPolicePower(actor) then throw("not_authorized", "You are not on police duty.") end
+        local players = Core.Service("Players")
+        local targetCharacter = players.GetCharacter(targetPly)
+        if not targetCharacter then throw("target_no_character", "The target has no active character.") end
+        if not targetPly:Alive() then throw("target_dead", "The target is not alive.") end
+        if activeRecord(targetCharacter.id) then throw("already_arrested", "The target is already arrested.") end
+        local safeReason = U.SanitizeChat(reason or "Wanted by police", 120) or "Wanted by police"
+        local seconds = U.ToInt(duration, 10, 3600) or tonumber(LifeRP.Config.Get("police.wanted_duration")) or 120
+        local expiresAt = now() + seconds
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query("INSERT OR REPLACE INTO liferp_wanted(character_id, reason, actor_steamid, started_at, expires_at) VALUES("
+                .. Shared.Storage.Escape(targetCharacter.id) .. ", " .. Shared.Storage.Escape(safeReason) .. ", "
+                .. Shared.Storage.Escape(actorLabel(actor)) .. ", " .. now() .. ", " .. expiresAt .. ")")
+            storeRequest(requestId, "police.wanted", actor, targetCharacter.id, { expiresAt = expiresAt, seconds = seconds })
+        end)
+        Core.Notify(targetPly, string.format("You are wanted: %s (%d seconds).", safeReason, seconds), "warning")
+        Core.Notify(actor, string.format("%s is now wanted for %d seconds.", targetPly:Nick(), seconds), "success")
+        sendState(targetPly)
+        return U.Ok({ characterId = targetCharacter.id, expiresAt = expiresAt, seconds = seconds })
+    end)
+end
+
+local function clearWanted(actor, targetPly, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
+    requestId = requestId or Shared.Storage.GenerateId("unwant")
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = requestResult(requestId, "police.unwant")
+        if existing then return existing end
+        if not hasPolicePower(actor) then throw("not_authorized", "You are not on police duty.") end
+        local targetCharacter = Core.Service("Players").GetCharacter(targetPly)
+        if not targetCharacter then throw("target_no_character", "The target has no active character.") end
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query("DELETE FROM liferp_wanted WHERE character_id = " .. Shared.Storage.Escape(targetCharacter.id))
+            storeRequest(requestId, "police.unwant", actor, targetCharacter.id, {})
+        end)
+        Core.Notify(targetPly, "You are no longer wanted.", "success")
+        Core.Notify(actor, string.format("%s is no longer wanted.", targetPly:Nick()), "success")
+        sendState(targetPly)
+        return U.Ok({ characterId = targetCharacter.id })
+    end)
+end
+
+local function expireWanted()
+    local rows = Shared.Storage.Query("SELECT * FROM liferp_wanted WHERE expires_at <= " .. now() .. " LIMIT " .. EXPIRY_BATCH)
+    if not rows or #rows == 0 then return end
+    local players = Core.Service("Players")
+    for _, row in ipairs(rows) do
+        Shared.Storage.Query("DELETE FROM liferp_wanted WHERE character_id = " .. Shared.Storage.Escape(row.character_id))
+        local ply = players.GetPlayerByCharacterId(row.character_id)
+        if IsValid(ply) then
+            Core.Notify(ply, "Your wanted status expired.", "info")
+            sendState(ply)
+        end
+    end
+end
+
+local function activeWarrantRow(targetCharacterId)
+    if not targetCharacterId then return nil end
+    return Shared.Storage.Row("SELECT * FROM liferp_warrants WHERE target_character_id = "
+        .. Shared.Storage.Escape(targetCharacterId) .. " AND served = 0 AND expires_at > " .. now()
+        .. " ORDER BY expires_at DESC LIMIT 1")
+end
+
+local function issueWarrant(actor, targetPly, reason, duration, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
+    requestId = requestId or Shared.Storage.GenerateId("warrant")
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local existing = requestResult(requestId, "police.warrant")
+        if existing then return existing end
+        if not LifeRP.Config.Get("police.enabled") then throw("police_disabled", "Police actions are disabled.") end
+        if not hasPolicePower(actor) and not hasMayorPower(actor) then throw("not_authorized", "You cannot issue warrants.") end
+        local players = Core.Service("Players")
+        local actorCharacter = players.GetCharacter(actor)
+        local targetCharacter = players.GetCharacter(targetPly)
+        if not targetCharacter then throw("target_no_character", "The target has no active character.") end
+        local safeReason = U.SanitizeChat(reason or "Property search", 120) or "Property search"
+        local seconds = U.ToInt(duration, 30, 3600) or tonumber(LifeRP.Config.Get("police.warrant_duration")) or 300
+        local expiresAt = now() + seconds
+        local warrantId
+        Shared.Storage.Transaction(function()
+            Shared.Storage.Query("INSERT INTO liferp_warrants(target_character_id, reason, issuer_steamid, issuer_character_id, issued_at, expires_at, served) VALUES("
+                .. Shared.Storage.Escape(targetCharacter.id) .. ", " .. Shared.Storage.Escape(safeReason) .. ", "
+                .. Shared.Storage.Escape(actorLabel(actor)) .. ", " .. Shared.Storage.Escape(actorCharacter and actorCharacter.id or "") .. ", "
+                .. now() .. ", " .. expiresAt .. ", 0)")
+            warrantId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
+            storeRequest(requestId, "police.warrant", actor, targetCharacter.id, { warrantId = warrantId, expiresAt = expiresAt })
+        end)
+        Core.Notify(actor, string.format("Warrant issued for %s (%d seconds).", targetPly:Nick(), seconds), "success")
+        Core.Notify(targetPly, "A search warrant was issued for your property.", "warning")
+        return U.Ok({ warrantId = warrantId, characterId = targetCharacter.id, expiresAt = expiresAt })
+    end)
+end
+
+local function hasActiveWarrant(actor, targetCharacterId)
+    if not IsValid(actor) then return nil end
+    if not hasPolicePower(actor) and not hasMayorPower(actor) then return nil end
+    return activeWarrantRow(targetCharacterId)
+end
+
+local function serveWarrant(warrantId)
+    warrantId = tonumber(warrantId)
+    if not warrantId then return end
+    Shared.Storage.Query("UPDATE liferp_warrants SET served = 1 WHERE id = " .. warrantId)
+end
+
+local DEMOTE_GROUPS = {
+    cops = { police = true, police_chief = true, mayor = true },
+    criminals = { criminal = true, hitman = true, gun_dealer = true },
+}
+
+local function demoteGroupForJob(jobId)
+    for groupName, jobs in pairs(DEMOTE_GROUPS) do
+        if jobs[jobId] then return groupName end
+    end
+    return nil
+end
+
+local function demoteInternal(actor, targetPly, reason)
+    local players = Core.Service("Players")
+    local targetCharacter = players.GetCharacter(targetPly)
+    if not targetCharacter then return U.Err("no_character", "The target has no active character.") end
+    local groupName = demoteGroupForJob(targetCharacter.jobId)
+    local banSeconds = tonumber(LifeRP.Config.Get("police.demote_ban_time")) or 120
+    local bansUntil = now() + banSeconds
+    Shared.Storage.Transaction(function()
+        Shared.Storage.Query("UPDATE liferp_characters SET job_id = 'citizen', revision = revision + 1, last_seen = " .. now()
+            .. " WHERE id = " .. Shared.Storage.Escape(targetCharacter.id))
+        if groupName then
+            for jobId in pairs(DEMOTE_GROUPS[groupName]) do
+                Shared.Storage.Query("INSERT OR REPLACE INTO liferp_job_bans(character_id, job_id, until) VALUES("
+                    .. Shared.Storage.Escape(targetCharacter.id) .. ", " .. Shared.Storage.Escape(jobId) .. ", " .. bansUntil .. ")")
+            end
+        end
+    end)
+    players.RefreshJob(targetPly, "citizen")
+    players.RefreshLoadout(targetPly)
+    Core.Notify(targetPly, string.format("You were demoted to Citizen: %s", reason), "warning")
+    return U.Ok({ characterId = targetCharacter.id, group = groupName, bansUntil = groupName and bansUntil or nil })
+end
+
+local function canDemote(actor)
+    if not IsValid(actor) then return false end
+    return hasMayorPower(actor) or hasChiefPower(actor)
+end
+
+local function demotePlayer(actor, targetPly, reason)
+    if not IsValid(actor) or not IsValid(targetPly) then return U.Err("invalid_actor", "Invalid player.") end
+    if not canDemote(actor) then return U.Err("not_authorized", "Only the mayor or police chief can demote.") end
+    if actor == targetPly then return U.Err("self_demote", "You cannot demote yourself.") end
+    return demoteInternal(actor, targetPly, U.SanitizeChat(reason or "Demoted", 120) or "Demoted")
+end
+
+local demoteVote = nil
+
+local function startDemoteVote(actor, targetPly, reason)
+    if not IsValid(actor) or not IsValid(targetPly) then return U.Err("invalid_actor", "Invalid player.") end
+    if actor == targetPly then return U.Err("self_vote", "You cannot start a vote on yourself.") end
+    if not LifeRP.Config.Get("police.demote_vote_open") then return U.Err("vote_disabled", "Demote votes are disabled on this server.") end
+    if not Core.Service("Players").GetCharacter(actor) then return U.Err("no_character", "Select a character first.") end
+    if demoteVote then return U.Err("vote_in_progress", "A demote vote is already in progress.") end
+    local targetCharacter = Core.Service("Players").GetCharacter(targetPly)
+    if not targetCharacter then return U.Err("no_character", "The target has no active character.") end
+    demoteVote = {
+        targetCharacterId = targetCharacter.id,
+        reason = U.SanitizeChat(reason or "Demote vote", 120) or "Demote vote",
+        endsAt = now() + 20,
+        votes = {},
+    }
+    for _, ply in ipairs(player.GetAll()) do
+        if IsValid(ply) then
+            Core.Notify(ply, string.format("Demote vote: %s? Type /vote yes or /vote no (20 seconds).", targetPly:Nick()), "warning")
+        end
+    end
+    return U.Ok({ characterId = targetCharacter.id, endsAt = demoteVote.endsAt })
+end
+
+local function castDemoteVote(ply, choice)
+    if not demoteVote then return U.Err("no_vote", "There is no demote vote in progress.") end
+    local character = Core.Service("Players").GetCharacter(ply)
+    if not character then return U.Err("no_character", "Select a character first.") end
+    if character.id == demoteVote.targetCharacterId then return U.Err("self_vote", "You cannot vote on your own demotion.") end
+    demoteVote.votes[character.id] = choice == "yes"
+    Core.Notify(ply, "Vote recorded.", "success")
+    return U.Ok({ vote = choice })
+end
+
+local function checkDemoteVote()
+    if not demoteVote or now() < demoteVote.endsAt then return end
+    local vote = demoteVote
+    demoteVote = nil
+    local yes, no = 0, 0
+    for _, value in pairs(vote.votes) do
+        if value then yes = yes + 1 else no = no + 1 end
+    end
+    local targetPly = Core.Service("Players").GetPlayerByCharacterId(vote.targetCharacterId)
+    if yes > no and yes > 0 and IsValid(targetPly) then
+        demoteInternal(Core.Console, targetPly, vote.reason)
+        for _, ply in ipairs(player.GetAll()) do
+            if IsValid(ply) then Core.Notify(ply, "The demote vote passed.", "warning") end
+        end
+    else
+        for _, ply in ipairs(player.GetAll()) do
+            if IsValid(ply) then Core.Notify(ply, "The demote vote failed.", "info") end
+        end
+    end
+end
+
+local CHECKER_LEGAL_WEAPONS = {
+    gmod_tool = true, weapon_physgun = true, weapon_physcannon = true,
+    gmod_camera = true, liferp_pocket = true, weapon_empty_hands = true, fesi_moneygiver = true,
+}
+
+local function jobWeaponSet(jobId)
+    local set = {}
+    for _, job in ipairs(LifeRP.Config.Get("jobs") or {}) do
+        if type(job) == "table" and job.id == jobId and type(job.weapons) == "table" then
+            for _, class in ipairs(job.weapons) do set[class] = true end
+        end
+    end
+    return set
+end
+
+local function checkWeapons(actor, targetPly)
+    if not IsValid(actor) or not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
+    if not hasPolicePower(actor) then return U.Err("not_authorized", "You are not on police duty.") end
+    if actor:GetPos():Distance(targetPly:GetPos()) > 300 then return U.Err("too_far", "The target is too far away.") end
+    local players = Core.Service("Players")
+    local targetCharacter = players.GetCharacter(targetPly)
+    if not targetCharacter then return U.Err("no_character", "The target has no active character.") end
+    local licensed = players.GetGunLicense and players.GetGunLicense(targetCharacter.id) == "active"
+    local legal = jobWeaponSet(targetCharacter.jobId)
+    local stripped = {}
+    if not licensed then
+        local inventory = Core.Service("Inventory")
+        for _, wep in ipairs(targetPly:GetWeapons()) do
+            local class = wep:GetClass()
+            if not CHECKER_LEGAL_WEAPONS[class] and not legal[class] then
+                stripped[#stripped + 1] = class
+                if wep.LifeRPInstanceId then
+                    inventory.SeizeEquipmentItem(targetPly, wep.LifeRPInstanceId)
+                else
+                    targetPly:StripWeapon(class)
+                end
+            end
+        end
+    end
+    Core.Notify(actor, licensed
+        and string.format("%s has an active gun license; nothing was seized.", targetPly:Nick())
+        or string.format("Checked %s: seized %d weapon(s)%s.", targetPly:Nick(), #stripped,
+            #stripped > 0 and " (" .. table.concat(stripped, ", ") .. ")" or ""), "info")
+    if #stripped > 0 then
+        Core.Notify(targetPly, string.format("Police seized your unlicensed weapons: %s.", table.concat(stripped, ", ")), "warning")
+    end
+    return U.Ok({ licensed = licensed == true, stripped = stripped })
+end
+
 local function sendState(ply)
     if not IsValid(ply) then return false end
     local players = Core.Service("Players")
@@ -107,7 +401,11 @@ local function sendState(ply)
         return true
     end
     local record = activeRecord(character.id)
+    local wanted = wantedRow(character.id)
     Core.Push(ply, "police.state", {
+        wanted = wanted ~= nil,
+        wantedReason = wanted and wanted.reason or nil,
+        wantedExpiresAt = wanted and tonumber(wanted.expires_at) or nil,
         arrested = record ~= nil,
         reason = record and record.reason or nil,
         expiresAt = record and tonumber(record.expires_at) or nil,
@@ -119,9 +417,6 @@ end
 local function stripArrestedTools(ply)
     if not IsValid(ply) then return end
     ply:StripWeapons()
-    local inventory = Core.Service("Inventory")
-    local ok, err, captured = Core.Diagnostics.Capture(inventory.SyncEquipment, ply)
-    if not ok then Core.Diagnostics.ReportCaptured("Police", "sync_equipment_failed", captured, "SyncEquipment for " .. tostring(ply) .. " raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "inventory.SyncEquipment(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
 end
 
 local function releasePosition(ply)
@@ -182,7 +477,7 @@ local function releaseRecord(record, actor, requestId, status, reason)
         sendState(ply)
         Core.Notify(ply, status == Enums.PoliceStatus.EXPIRED and "Your sentence expired." or "You were released.", "success")
         if restored and restored.data and restored.data.remaining and restored.data.remaining > 0 then
-            Core.Notify(ply, "Some items remain confiscated because your bag is full.", "warning")
+            Core.Notify(ply, "Some confiscated items did not fit in your bag and were moved to recovery.", "warning")
         end
     end
     sendState(ply)
@@ -214,6 +509,9 @@ local function arrest(actor, targetPly, reason, requestId)
         if actorCharacter.id == targetCharacter.id then throw("self_arrest", "You cannot arrest yourself.") end
         if not targetPly:Alive() then throw("target_dead", "The target is not alive.") end
         if activeRecord(targetCharacter.id) then throw("already_arrested", "The target is already arrested.") end
+        if LifeRP.Config.Get("police.need_wanted_for_arrest") and not wantedRow(targetCharacter.id) then
+            throw("not_wanted", "The target is not wanted.")
+        end
 
         local range = LifeRP.Config.Get("police.arrest_range")
         if actor:GetPos():Distance(targetPly:GetPos()) > range then
@@ -239,6 +537,7 @@ local function arrest(actor, targetPly, reason, requestId)
                     now(), expiresAt, Shared.Storage.Escape(Enums.PoliceStatus.ACTIVE)
                 ))
                 recordId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
+                Shared.Storage.Query("DELETE FROM liferp_wanted WHERE character_id = " .. Shared.Storage.Escape(targetCharacter.id))
 
                 if LifeRP.Config.Get("general.arrest_confiscate") then
                     local inventory = Core.Service("Inventory")
@@ -323,14 +622,15 @@ local function getActiveRecord(characterId)
 end
 
 local function prepareCharacter(characterId)
+    Shared.Storage.Query("DELETE FROM liferp_warrants WHERE target_character_id = " .. Shared.Storage.Escape(characterId) .. " AND served = 0")
     local record = activeRecord(characterId)
     if not record then return nil end
-    if tonumber(record.expires_at) <= now() then
-        local result = releaseRecord(record, Core.Console, "expire_" .. record.id, Enums.PoliceStatus.EXPIRED, "Sentence expired")
-        if result.ok then return nil end
-        Core.Diagnostics.Report("Police", "prepare_release_failed", result.error and result.error.message or "unknown")
-        return getActiveRecord(characterId)
-    end
+    local expired = tonumber(record.expires_at) <= now()
+    local result = releaseRecord(record, Core.Console, (expired and "expire_" or "leave_") .. record.id,
+        expired and Enums.PoliceStatus.EXPIRED or Enums.PoliceStatus.RELEASED,
+        expired and "Sentence expired" or "Released on reconnect")
+    if result.ok then return nil end
+    Core.Diagnostics.Report("Police", "prepare_release_failed", result.error and result.error.message or "unknown")
     return getActiveRecord(characterId)
 end
 
@@ -355,6 +655,14 @@ Shared.GetActiveRecord = getActiveRecord
 Shared.SendState = sendState
 Shared.PrepareCharacter = prepareCharacter
 Shared.ExpireAll = expireAll
+Shared.SetWanted = setWanted
+Shared.ClearWanted = clearWanted
+Shared.WantedRow = wantedRow
+Shared.IssueWarrant = issueWarrant
+Shared.HasActiveWarrant = hasActiveWarrant
+Shared.ServeWarrant = serveWarrant
+Shared.CheckWeapons = checkWeapons
+Shared.CastDemoteVote = castDemoteVote
 
 -- =========================================================================================================
 -- Registration
@@ -363,6 +671,14 @@ Shared.ExpireAll = expireAll
 Police.Api("Arrest", arrest)
 Police.Api("Release", release)
 Police.Api("ReleaseCharacter", releaseCharacter)
+Police.Api("SetWanted", setWanted)
+Police.Api("ClearWanted", clearWanted)
+Police.Api("IssueWarrant", issueWarrant)
+Police.RawApi("HasActiveWarrant")
+Police.Api("HasActiveWarrant", hasActiveWarrant)
+Police.Api("ServeWarrant", serveWarrant)
+Police.Api("CheckWeapons", checkWeapons)
+Police.Api("CastDemoteVote", castDemoteVote)
 Police.RawApi("GetActiveRecord")
 Police.Api("GetActiveRecord", getActiveRecord)
 Police.RawApi("SendState")
@@ -383,6 +699,8 @@ end)
 Police.Start(function()
     Police.Timer(EXPIRY_TICK, 0, function()
         expireAll()
+        expireWanted()
+        checkDemoteVote()
 
         local players = Core.Service("Players")
         for _, ply in ipairs(player.GetAll()) do
@@ -431,6 +749,78 @@ Police.Start(function()
                 math.max(0, tonumber(record.expires_at) - now())), "warning")
         else
             Core.Notify(ply, "You are not arrested.", "info")
+        end
+    end)
+
+    Police.Command("wanted", "Mark a player wanted (police only). Usage: /wanted <name> [seconds] <reason>", function(ply, args)
+        local seconds = U.ToInt(args[2], 10, 3600)
+        local reason = seconds and table.concat(args or {}, " ", 3) or table.concat(args or {}, " ", 2)
+        local target, message = findPlayer(ply, args[1])
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local result = setWanted(ply, target, reason ~= "" and reason or nil, seconds, Shared.Storage.GenerateId("wanted"))
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Police.Command("unwant", "Clear a player's wanted status (police only).", function(ply, args)
+        local target, message = findPlayer(ply, table.concat(args or {}, " "))
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local result = clearWanted(ply, target, Shared.Storage.GenerateId("unwant"))
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Police.Command("warrant", "Issue a search warrant (police/mayor only). Usage: /warrant <name> <reason>", function(ply, args)
+        local target, message = findPlayer(ply, args[1])
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local reason = table.concat(args or {}, " ", 2)
+        local result = issueWarrant(ply, target, reason ~= "" and reason or nil, nil, Shared.Storage.GenerateId("warrant"))
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Police.Command("demote", "Demote a player to Citizen (mayor/police chief: direct; anyone else: starts a vote). Usage: /demote <name> <reason>", function(ply, args)
+        local target, message = findPlayer(ply, args[1])
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local reason = table.concat(args or {}, " ", 2)
+        local result = canDemote(ply)
+            and demotePlayer(ply, target, reason ~= "" and reason or nil)
+            or startDemoteVote(ply, target, reason ~= "" and reason or nil)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Police.Command("demotevote", "Start a demote vote. Usage: /demotevote <name> <reason>", function(ply, args)
+        local target, message = findPlayer(ply, args[1])
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local reason = table.concat(args or {}, " ", 2)
+        local result = startDemoteVote(ply, target, reason ~= "" and reason or nil)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Police.Command("vote", "Vote yes/no in the current demote vote.", function(ply, args)
+        local choice = string.lower(args[1] or "")
+        if choice ~= "yes" and choice ~= "no" then
+            Core.Notify(ply, "Usage: /vote yes|no", "warning")
+            return
+        end
+        local result = castDemoteVote(ply, choice)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    Police.Command("checkweapons", "Check a player's weapons and license (police only).", function(ply, args)
+        local target, message = findPlayer(ply, table.concat(args or {}, " "))
+        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
+        local result = checkWeapons(ply, target)
+        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    end)
+
+    hook.Add("CanPlayerSuicide", "LifeRP_PoliceWantedSuicide", function(ply)
+        local character = Core.Service("Players").GetCharacter(ply)
+        if character and wantedRow(character.id) then return false end
+    end)
+
+    hook.Add("PlayerSpawn", "LifeRP_PoliceWantedClear", function(ply)
+        local character = Core.Service("Players").GetCharacter(ply)
+        if character and wantedRow(character.id) then
+            Shared.Storage.Query("DELETE FROM liferp_wanted WHERE character_id = " .. Shared.Storage.Escape(character.id))
+            sendState(ply)
         end
     end)
 

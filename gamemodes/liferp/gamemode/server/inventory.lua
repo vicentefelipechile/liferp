@@ -33,13 +33,20 @@ local FALLBACK_MODEL = "models/props_junk/cardboard_box004a.mdl"
 local RECONCILE_INTERVAL = 60
 local WEAPON_BATCH_MAX_STACK = 10
 local SHIPMENT_CLASS = "liferp_shipment"
+-- Free loadout and locker weapons have no inventory row: they must never be
+-- dropped or picked up as transferable world weapons (AGENTS.md §6.2).
+local UNLINKED_WEAPON_CLASSES = {
+    gmod_tool = true, weapon_physgun = true, weapon_physcannon = true,
+    weapon_empty_hands = true, fesi_moneygiver = true, gmod_camera = true,
+    liferp_stunstick = true, liferp_arreststick = true, liferp_unarreststick = true,
+    liferp_medkit = true, liferp_keypadcracker = true,
+}
 
 -- State lives on the stable category holder so reloads keep table identity.
 -- Tables are only ever mutated in place, never replaced.
 Shared.definitions = Shared.definitions or {}
 Shared.adapters = Shared.adapters or {}
 Shared.worldEntities = Shared.worldEntities or {}
-Shared.respawnQueue = Shared.respawnQueue or {}
 Shared.reconciling = Shared.reconciling or false
 Shared.shuttingDown = Shared.shuttingDown or false
 
@@ -711,8 +718,11 @@ Inventory.Start(function(ctx)
     Inventory.Hook("PlayerDroppedWeapon", function(ply, weapon)
         if IsValid(weapon) and weapon.LifeRPInstanceId then return true end
     end)
+    Inventory.Hook("canDropWeapon", function(ply, weapon)
+        if IsValid(weapon) and (weapon.LifeRPLockerWeapon or UNLINKED_WEAPON_CLASSES[weapon:GetClass()]) then return false end
+    end)
     Inventory.Hook("PlayerCanPickupWeapon", function(ply, weapon)
-        if IsValid(weapon) and weapon.LifeRPInstanceId then return false end
+        if IsValid(weapon) and (weapon.LifeRPInstanceId or weapon.LifeRPLockerWeapon or UNLINKED_WEAPON_CLASSES[weapon:GetClass()]) then return false end
     end)
     Inventory.Hook("AllowPlayerPickup", function(ply, ent)
         if IsValid(ent) and (ent:GetClass() == "liferp_item" or ent:GetClass() == SHIPMENT_CLASS) then return false end

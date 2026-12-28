@@ -119,16 +119,31 @@ local function processCraftSessions()
 end
 
 local function normalizeCraftSessionsOnStart()
+    -- Sessions do not survive a restart (AGENTS.md §6.2): in-progress crafts are
+    -- cancelled with their ingredients returned to recovery, finished products
+    -- go to recovery as claimable items, and every session row is cleared.
     local sessions = Crafting.LoadCraftSessions()
-    local changed = false
-    for _, session in pairs(sessions) do
-        if type(session) == "table" and session.status == Enums.CraftStatus.CRAFTING then
-            session.paused = true
-            session.lastTick = Shared.now()
-            changed = true
+    local hasAny = false
+    for _ in pairs(sessions) do hasAny = true break end
+    if not hasAny then return end
+    local inventory = Core.Service("Inventory")
+    Shared.Storage.Transaction(function()
+        local fresh = Crafting.LoadCraftSessions()
+        for characterId, session in pairs(fresh) do
+            if type(session) == "table" then
+                if session.status == Enums.CraftStatus.CLAIMABLE then
+                    for _, result in ipairs(session.results or {}) do
+                        inventory.DeliverToRecovery(characterId, result.itemId, result.quantity)
+                    end
+                elseif session.status == Enums.CraftStatus.CRAFTING then
+                    for _, ingredient in ipairs(session.ingredients or {}) do
+                        inventory.DeliverToRecovery(characterId, ingredient.itemId, ingredient.quantity)
+                    end
+                end
+            end
         end
-    end
-    if changed then Crafting.SaveCraftSessions(sessions) end
+        Crafting.SaveCraftSessions({})
+    end)
 end
 
 -- =========================================================================================================

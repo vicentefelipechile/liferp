@@ -260,6 +260,9 @@ local function validateItems(items, errors, options)
             if item.use_health ~= nil and (not U.IsInteger(item.use_health) or item.use_health < 0 or item.use_health > 1000) then
                 Internal.failure(errors, prefix .. ".use_health", "Healing amount must be 0-1000.")
             end
+            if item.use_hunger ~= nil and (not U.IsInteger(item.use_hunger) or item.use_hunger < 0 or item.use_hunger > 1000) then
+                Internal.failure(errors, prefix .. ".use_hunger", "Hunger amount must be 0-1000.")
+            end
             if item.use_sound ~= nil and (type(item.use_sound) ~= "string" or #item.use_sound > 160) then
                 Internal.failure(errors, prefix .. ".use_sound", "Use sound must be text up to 160 characters.")
             end

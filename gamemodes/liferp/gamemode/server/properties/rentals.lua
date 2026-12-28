@@ -389,6 +389,33 @@ Shared.StorageList = storageList
 Shared.StorageDeposit = storageDeposit
 Shared.StorageWithdraw = storageWithdraw
 
+local function cancelRentalsOnStart()
+    -- Rentals do not survive a restart (AGENTS.md §6.2): every rental is
+    -- cancelled without refund, its property rows are removed and any
+    -- stored items are lost with the storage snapshot.
+    local rentals = loadRentals()
+    local hasAny = false
+    for _ in pairs(rentals) do hasAny = true break end
+    if not hasAny then
+        saveStorage({})
+        return
+    end
+    Shared.Storage.Transaction(function()
+        for _, rental in pairs(rentals) do
+            if type(rental) == "table" then
+                for _, key in ipairs(rental.keys or {}) do
+                    Shared.Storage.Query("DELETE FROM liferp_properties WHERE map = " .. Shared.Storage.Escape(rental.map)
+                        .. " AND entity_key = " .. Shared.Storage.Escape(key)
+                        .. " AND owner_steamid = " .. Shared.Storage.Escape(tostring(rental.ownerSteamid or "")))
+                    Shared.invalidateProperty(rental.map, key)
+                end
+            end
+        end
+        saveRentals({})
+        saveStorage({})
+    end)
+end
+
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================
@@ -414,6 +441,8 @@ Rentals.Start(function()
     Rentals.Action("properties.storageWithdraw", function(ply, data)
         return storageWithdraw(ply, data and data.itemId, data and data.requestId)
     end, { rate = { max = 6, window = 10 } })
+
+    cancelRentalsOnStart()
 
     Rentals.Timer(1, 0, function()
         processExpiredRentals()

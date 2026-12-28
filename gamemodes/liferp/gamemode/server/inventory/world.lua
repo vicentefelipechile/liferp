@@ -23,7 +23,7 @@ local Shared = World.Category().Shared
 
 local LOCATION = Enums.InventoryLocation
 local POCKET_DEFINITION = "pocket"
-local RESPAWN_DELAY = 3
+local groundPurged = false
 local WORLD_ITEM_CLASS = "liferp_item"
 local SHIPMENT_CLASS = "liferp_shipment"
 local ENTITY_META_KEY = "entity"
@@ -252,16 +252,6 @@ local function countWorldEntities()
         end
     end
     return count
-end
-
-local function persistEntitySnapshot(itemId, snapshot)
-    if type(itemId) ~= "string" or type(snapshot) ~= "table" then return end
-    local item = Shared.toItem(Shared.itemRow(itemId))
-    if not item then return end
-    local metadata = type(item.metadata) == "table" and item.metadata or {}
-    metadata[ENTITY_META_KEY] = snapshot
-    Shared.Storage.Query("UPDATE liferp_items SET metadata = " .. Shared.Storage.Escape(Shared.Storage.JsonEncode(metadata))
-        .. ", updated_at = " .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(itemId))
 end
 
 local function spawnWorldEntity(item)
@@ -549,9 +539,6 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     end)
 
     if IsValid(entity) then
-        if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
-            persistEntitySnapshot(item.id, captureEntityState(entity))
-        end
         entity._lrpRemoving = true
         Shared.worldEntities[item.id] = nil
         entity:Remove()
@@ -572,16 +559,17 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
             end
             if liveRow and rect then
                 Shared.Storage.Query(string.format(
-                    "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                    "UPDATE liferp_items SET location = %s, character_id = %s, container_id = %s, grid_x = %d, grid_y = %d, "
                         .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, world_x = NULL, world_y = NULL, "
                         .. "world_z = NULL, world_ang = NULL, world_map = NULL, world_entity = NULL, op_id = NULL, "
                         .. "revision = revision + 1, updated_at = %d WHERE id = %s",
-                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(liveRow.id), rect.x, rect.y,
+                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(characterId), Shared.Storage.Escape(liveRow.id), rect.x, rect.y,
                     rotated and current.h or current.w, rotated and current.w or current.h, rotated and 1 or 0,
                     Shared.now(), Shared.Storage.Escape(current.id)
                 ))
             else
                 Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                    .. ", character_id = " .. Shared.Storage.Escape(characterId)
                     .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, world_x = NULL, world_y = NULL, "
                     .. "world_z = NULL, world_ang = NULL, world_map = NULL, world_entity = NULL, op_id = NULL, revision = revision + 1, updated_at = " .. Shared.now()
                     .. " WHERE id = " .. Shared.Storage.Escape(current.id))
@@ -619,49 +607,6 @@ local function pocketRowFor(ply)
     return characterId, Shared.containerRow(characterId, Shared.POCKET_KIND)
 end
 
--- External entities are never pocketed implicitly. The server owner may opt
--- classes in via inventory.pocketable_entities; each listed class converts
--- into the item definition with the same id and the entity is consumed.
-local function pocketExternal(ply, characterId, pocket, entity)
-    local class = entity:GetClass()
-    local allowed = false
-    for _, allowedClass in ipairs(LifeRP.Config.Get("inventory.pocketable_entities")) do
-        if allowedClass == class then allowed = true break end
-    end
-    local def = allowed and Shared.definition(class)
-    if not def or def.enabled == false then
-        return U.Err("entity_not_pocketable", "That cannot be pocketed.")
-    end
-    local result = U.Try(function()
-        local rows = Shared.rowsToItems(Shared.gridItems(pocket.id))
-        local rect, rotated = Shared.freeRect(pocket, rows, def.width, def.height)
-        if not rect then Shared.throw("inventory_full", "Your pocket is full.") end
-        local instanceId
-        local metadata = Shared.metadataForDefinition(def)
-        metadata[ENTITY_META_KEY] = captureEntityState(entity)
-        Shared.Storage.Transaction(function()
-            instanceId = Shared.insertItemTx(characterId, def, 1, LOCATION.GRID, {
-                containerId = pocket.id,
-                x = rect.x, y = rect.y,
-                w = rotated and def.height or def.width,
-                h = rotated and def.width or def.height,
-                rotated = rotated,
-                metadata = metadata,
-            })
-            Shared.bumpContainer(pocket.id)
-        end)
-        entity._lrpRemoving = true
-        entity:Remove()
-        Shared.notifyCharacter(characterId)
-        Core.Notify(ply, (def.name or "Item") .. " pocketed.", "success")
-        return U.Ok({ itemId = instanceId, entityClass = class })
-    end)
-    if not result.ok then
-        Core.Notify(ply, result.error.message or "Could not pocket that item.", "error")
-    end
-    return result
-end
-
 local function pocketStore(ply)
     if not IsValid(ply) or not ply:Alive() then return U.Err("invalid_actor", "Invalid player.") end
     local characterId, pocket = pocketRowFor(ply)
@@ -696,9 +641,6 @@ local function pocketStore(ply)
             Core.Notify(ply, result.error.message or "Could not pocket that item.", "error")
         end
         return result
-    end
-    if IsValid(entity) and entity:GetClass() ~= WORLD_ITEM_CLASS then
-        return pocketExternal(ply, characterId, pocket, entity)
     end
     return U.Err("no_target", "Look at an item on the ground to pocket it.")
 end
@@ -784,9 +726,6 @@ local function reconcileOperation(operation)
         local entity = Shared.worldEntities[item.id]
         if not IsValid(entity) then entity = findWorldEntity(item) end
         if IsValid(entity) then
-            if entity:GetClass() ~= WORLD_ITEM_CLASS or entitySnapshotOf(item) then
-                persistEntitySnapshot(item.id, captureEntityState(entity))
-            end
             entity._lrpRemoving = true
             Shared.worldEntities[item.id] = nil
             entity:Remove()
@@ -803,16 +742,17 @@ local function reconcileOperation(operation)
         Shared.Storage.Transaction(function()
             if liveRow and rect then
                 Shared.Storage.Query(string.format(
-                    "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                    "UPDATE liferp_items SET location = %s, character_id = %s, container_id = %s, grid_x = %d, grid_y = %d, "
                         .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, world_x = NULL, world_y = NULL, "
                         .. "world_z = NULL, world_ang = NULL, world_map = NULL, world_entity = NULL, op_id = NULL, "
                         .. "revision = revision + 1, updated_at = %d WHERE id = %s",
-                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(liveRow.id), rect.x, rect.y,
+                    Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(characterId), Shared.Storage.Escape(liveRow.id), rect.x, rect.y,
                     rotated and item.h or item.w, rotated and item.w or item.h, rotated and 1 or 0,
                     Shared.now(), Shared.Storage.Escape(item.id)
                 ))
             else
                 Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                    .. ", character_id = " .. Shared.Storage.Escape(characterId)
                     .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, world_x = NULL, world_y = NULL, "
                     .. "world_z = NULL, world_ang = NULL, world_map = NULL, world_entity = NULL, op_id = NULL, revision = revision + 1, updated_at = " .. Shared.now()
                     .. " WHERE id = " .. Shared.Storage.Escape(item.id))
@@ -861,10 +801,35 @@ local function reconcile()
         end
 
         local map = game.GetMap()
-        local worldItems = Shared.Storage.Query("SELECT * FROM liferp_items WHERE location = " .. Shared.Storage.Escape(LOCATION.WORLD))
-        for _, row in ipairs(worldItems) do
-            local item = Shared.toItem(row)
-            if item.worldMap and item.worldMap ~= map then
+        -- Ground items are session-only (AGENTS.md §6.2): the first reconcile after
+        -- boot deletes every world row; a paid, unclaimed shipment is the only
+        -- exception and goes to its buyer's recovery instead of being deleted.
+        if not groundPurged then
+            groundPurged = true
+            local worldItems = Shared.Storage.Query("SELECT * FROM liferp_items WHERE location = " .. Shared.Storage.Escape(LOCATION.WORLD))
+            for _, row in ipairs(worldItems) do
+                local item = Shared.toItem(row)
+                local entity = Shared.worldEntities[item.id]
+                if IsValid(entity) then
+                    entity._lrpRemoving = true
+                    Shared.worldEntities[item.id] = nil
+                    entity:Remove()
+                end
+                if Shared.isShipment(item) then
+                    Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                        .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, world_x = NULL, world_y = NULL, world_z = NULL, "
+                        .. "world_ang = NULL, world_map = NULL, world_entity = NULL, op_id = NULL, revision = revision + 1, "
+                        .. "updated_at = " .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+                else
+                    Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+                end
+                Shared.notifyCharacter(item.characterId)
+            end
+        else
+            local worldItems = Shared.Storage.Query("SELECT * FROM liferp_items WHERE location = " .. Shared.Storage.Escape(LOCATION.WORLD)
+                .. " AND world_map <> " .. Shared.Storage.Escape(map))
+            for _, row in ipairs(worldItems) do
+                local item = Shared.toItem(row)
                 local entity = Shared.worldEntities[item.id]
                 if IsValid(entity) then
                     entity._lrpRemoving = true
@@ -876,9 +841,6 @@ local function reconcile()
                     .. "world_ang = NULL, world_map = NULL, world_entity = NULL, revision = revision + 1, "
                     .. "updated_at = " .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.id))
                 Shared.notifyCharacter(item.characterId)
-            else
-                local entity = Shared.worldEntities[item.id]
-                if not IsValid(entity) then spawnWorldEntity(item) end
             end
         end
 
@@ -953,18 +915,8 @@ local function dropAll(ply, reason)
 end
 
 local function onWorldEntityRemoved(instanceId)
+    -- Ground entities are session-only: a removed entity is not recreated.
     Shared.worldEntities[instanceId] = nil
-    if Shared.shuttingDown then return end
-    if Shared.respawnQueue[instanceId] then return end
-    Shared.respawnQueue[instanceId] = true
-    World.TimerSimple(RESPAWN_DELAY, function()
-        Shared.respawnQueue[instanceId] = nil
-        if Shared.shuttingDown then return end
-        local item = Shared.toItem(Shared.itemRow(instanceId))
-        if item and item.location == LOCATION.WORLD and item.worldMap == game.GetMap() then
-            spawnWorldEntity(item)
-        end
-    end)
 end
 
 local function pickupWorld(ply, instanceId)

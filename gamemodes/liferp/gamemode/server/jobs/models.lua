@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / server/jobs/models.lua
--- Chosen playermodel variant per character and job, persisted in liferp_meta.
+-- Chosen playermodel variant per character and job, session-only (AGENTS.md §6.2).
 -- =========================================================================================================
 -- =========================================================================================================
 -- Imports
@@ -17,26 +17,17 @@ local Shared = Models.Category().Shared
 Models.Requires("Storage")
 
 local VARIANT_KEY_PREFIX = "job_variant:"
+local sessionVariants = {}
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
-local function variantKey(characterId)
-    return VARIANT_KEY_PREFIX .. tostring(characterId)
-end
-
 local function loadVariants(characterId)
-    local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = "
-        .. Shared.Storage.Escape(variantKey(characterId)))
-    local data = row and Shared.Storage.JsonDecode(row.value, {}) or {}
-    if type(data) ~= "table" then data = {} end
-    return data
+    return sessionVariants[characterId] or {}
 end
 
 local function saveVariants(characterId, variants)
-    Shared.Storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
-        .. Shared.Storage.Escape(variantKey(characterId)) .. ", "
-        .. Shared.Storage.Escape(Shared.Storage.JsonEncode(variants)) .. ")")
+    sessionVariants[characterId] = variants
 end
 
 local function isVariantOf(job, model)
@@ -64,18 +55,21 @@ local function setVariant(characterId, jobId, model)
     if not job or not isVariantOf(job, model) or not util.IsValidModel(model) then
         return U.Err("invalid_variant", "That playermodel is not a variant of this job.")
     end
-    Shared.Storage.Transaction(function()
-        local variants = loadVariants(characterId)
-        variants[jobId] = model
-        saveVariants(characterId, variants)
-    end)
+    local variants = loadVariants(characterId)
+    variants[jobId] = model
+    saveVariants(characterId, variants)
     return U.Ok({ jobId = jobId, model = model })
+end
+
+local function clearSessionVariants(characterId)
+    sessionVariants[characterId] = nil
 end
 
 Shared.GetVariant = getVariant
 Shared.SetVariant = setVariant
 Shared.VariantModel = getVariant
 Shared.IsVariantOf = isVariantOf
+Shared.ClearSessionVariants = clearSessionVariants
 
 -- =========================================================================================================
 -- Registration

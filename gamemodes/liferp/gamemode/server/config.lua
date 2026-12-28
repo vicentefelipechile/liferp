@@ -493,6 +493,13 @@ Config.Health(function()
 end)
 
 Config.Start(function()
+    -- Unpublished drafts do not survive a restart (AGENTS.md §6.2); published
+    -- revision history is permanent.
+    local draftCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_config_drafts")) or 0
+    if draftCount > 0 then
+        Shared.Storage.Query("DELETE FROM liferp_config_drafts")
+        Core.Log("Config", "Discarded %d unpublished draft(s) on boot.", draftCount)
+    end
     bootstrap()
     Core.Log("Config", "bootstrap revision=%s credit_shop.entries=%s jobs=%s credit_shop=%s",
         tostring(Shared.state.activeRevision),

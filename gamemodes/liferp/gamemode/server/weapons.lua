@@ -44,6 +44,7 @@ local function probeWeapon(class)
             clip = false, reload = false, automatic = false,
             secondaryDamage = false, force = false, pellets = false,
             range = false, special = false, csoDamage = false,
+            blastDamage = false, blastRadius = false, csoSecondary = false, specialCost = false,
             ammo = false, secondaryAmmo = false,
         },
     }
@@ -57,6 +58,10 @@ local function probeWeapon(class)
 
     local inventoryItem = Shared.CSO_INVENTORY and Shared.CSO_INVENTORY[class]
     probe.capabilities.csoDamage = inventoryItem ~= nil and #inventoryItem.csoStats > 0
+    probe.capabilities.blastDamage = inventoryItem ~= nil and #inventoryItem.blastStats > 0
+    probe.capabilities.blastRadius = inventoryItem ~= nil and (#inventoryItem.projEntities > 0 or #inventoryItem.blastStats > 0)
+    probe.capabilities.csoSecondary = inventoryItem ~= nil and #inventoryItem.secStats > 0
+    probe.capabilities.specialCost = type(template.MaxSpecialAmmo) == "number" and template.MaxSpecialAmmo > 0
 
     local primary = template.Primary
     if type(primary) ~= "table" then return probe end
@@ -169,21 +174,40 @@ local function applyToInstance(weapon, base, tweak)
     return true
 end
 
--- Escalas para el wrapper de CSODS.GetStats (addon de contenido): clave de stat -> multiplicador.
+-- Escalas para los wrappers del addon de contenido: stats CSO, radio de explosion y coste especial.
 local function refreshCSOScales()
     local scales = {}
+    local radiusScales = {}
+    local costScales = {}
     if Shared.enabled then
         for class, row in pairs(Shared.tweaks) do
             local inventoryItem = Shared.CSO_INVENTORY and Shared.CSO_INVENTORY[class]
-            local mult = row.tweak and row.tweak.cso_damage_mult
-            if inventoryItem and mult and mult ~= 1 then
+            local tweak = row.tweak or {}
+            if inventoryItem then
+                local baseMult = tweak.cso_damage_mult or 1
+                local blastMult = tweak.blast_damage_mult or 1
+                local secMult = tweak.cso_secondary_mult or 1
                 for _, key in ipairs(inventoryItem.csoStats) do
-                    scales[key] = mult
+                    local mult = baseMult
+                    if blastMult ~= 1 and table.HasValue(inventoryItem.blastStats, key) then mult = mult * blastMult end
+                    if secMult ~= 1 and string.find(key, "Secondary", 1, true) then mult = mult * secMult end
+                    if mult ~= 1 then scales[key] = mult end
+                end
+                local radiusMult = tweak.blast_radius_mult or 1
+                if radiusMult ~= 1 then
+                    radiusScales[class] = radiusMult
+                    for _, entClass in ipairs(inventoryItem.projEntities) do
+                        radiusScales[entClass] = radiusMult
+                    end
                 end
             end
+            local costMult = tweak.special_cost_mult or 1
+            if costMult ~= 1 then costScales[class] = costMult end
         end
     end
     LifeRP_CSOStatScale = scales
+    LifeRP_CSOBlastRadiusScale = radiusScales
+    LifeRP_CSOSpecialCostScale = costScales
 end
 
 local function applyToClass(class)
@@ -290,7 +314,8 @@ local function loadTweaks()
     Shared.tweaks = {}
     local rows = Shared.Storage.Query("SELECT weapon_class, damage_mult, fire_rate_mult, spread_mult, recoil_mult, "
         .. "clip_mult, reload_mult, secondary_damage_mult, force_mult, pellets_mult, range_mult, special_mult, "
-        .. "cso_damage_mult, automatic, ammo, secondary_ammo, base_json FROM liferp_weapon_tweaks")
+        .. "cso_damage_mult, blast_damage_mult, blast_radius_mult, cso_secondary_mult, special_cost_mult, "
+        .. "automatic, ammo, secondary_ammo, base_json FROM liferp_weapon_tweaks")
     for _, row in ipairs(rows) do
         local decoded = Shared.Storage.JsonDecode(row.base_json, {})
         local base = {}
@@ -309,6 +334,10 @@ local function loadTweaks()
                 range_mult = tonumber(row.range_mult) or 1,
                 special_mult = tonumber(row.special_mult) or 1,
                 cso_damage_mult = tonumber(row.cso_damage_mult) or 1,
+                blast_damage_mult = tonumber(row.blast_damage_mult) or 1,
+                blast_radius_mult = tonumber(row.blast_radius_mult) or 1,
+                cso_secondary_mult = tonumber(row.cso_secondary_mult) or 1,
+                special_cost_mult = tonumber(row.special_cost_mult) or 1,
                 automatic = tonumber(row.automatic) or Shared.AUTOMATIC_UNSET,
                 ammo = row.ammo,
                 secondary_ammo = row.secondary_ammo,

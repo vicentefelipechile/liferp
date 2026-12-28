@@ -40,6 +40,7 @@ local STATION_CLASS = "liferp_radio_station"
 local RADIO_CLASS = "liferp_radio"
 local CAMERA_CLASS = "liferp_radio_camera"
 local SCREEN_CLASS = "liferp_radio_screen"
+local SCREEN_SCALES = { [1] = 0.6, [2] = 1, [3] = 1.8 }
 local KIOSK_CLASS = "liferp_radio_kiosk"
 local STATION_MODEL = "models/props_lab/reciever01b.mdl"
 local RADIO_MODEL = "models/props_lab/citizenradio.mdl"
@@ -114,47 +115,45 @@ local function emptyWorld()
     return { station = nil, camera = nil, radios = {}, screens = {}, kiosks = {} }
 end
 
+-- Only staff screens are durable server points. Station, camera, player
+-- radios and kiosks are session-only records kept in memory (AGENTS.md §6.2).
+local liveWorld = nil
+
 local function loadWorld(map)
+    if liveWorld then return liveWorld end
     local world = loadJson(worldKey(map), emptyWorld())
-    world.radios = type(world.radios) == "table" and world.radios or {}
+    world.station = nil
+    world.camera = nil
+    world.radios = {}
+    world.kiosks = {}
     world.screens = type(world.screens) == "table" and world.screens or {}
-    world.kiosks = type(world.kiosks) == "table" and world.kiosks or {}
+    liveWorld = world
     return world
 end
 
 local function saveWorld(map, world)
-    saveJson(worldKey(map), world)
+    saveJson(worldKey(map), { screens = world.screens })
 end
 
+-- Broadcast state and ads are session-only (AGENTS.md §6.2): defaults at boot,
+-- nothing is written to or read from Storage.
 local function loadState()
-    local state = loadJson(STATE_KEY, {})
-    Shared.micOn = state.micOn == true
-    Shared.live = state.live == true
-    Shared.radioPrice = U.ToInt(state.radioPrice, 0, 1000000) or DEFAULT_RADIO_PRICE
-    Shared.adFee = U.ToInt(state.adFee, 0, 1000000) or DEFAULT_AD_FEE
-    Shared.contest = type(state.contest) == "table" and state.contest or nil
+    Shared.micOn = false
+    Shared.live = false
+    Shared.radioPrice = DEFAULT_RADIO_PRICE
+    Shared.adFee = DEFAULT_AD_FEE
+    Shared.contest = nil
 end
 
 local function saveState()
-    saveJson(STATE_KEY, {
-        micOn = Shared.micOn == true,
-        live = Shared.live == true,
-        radioPrice = Shared.radioPrice,
-        adFee = Shared.adFee,
-        contest = Shared.contest,
-    })
 end
 
 local function loadAds()
-    local ads = loadJson(ADS_KEY, { pending = {}, approved = {} })
-    ads.pending = type(ads.pending) == "table" and ads.pending or {}
-    ads.approved = type(ads.approved) == "table" and ads.approved or {}
-    Shared.ads = ads
-    return ads
+    Shared.ads = { pending = {}, approved = {} }
+    return Shared.ads
 end
 
 local function saveAds()
-    saveJson(ADS_KEY, Shared.ads)
 end
 
 local function currentCharacter(actor)
@@ -170,7 +169,10 @@ end
 
 local function isHost(ply)
     if not IsValid(ply) or not ply:IsPlayer() then return false end
-    return Core.Service("Players").HasCapability(ply, HOST_CAPABILITY)
+    local players = Core.Service("Players")
+    return players.HasCapability(ply, HOST_CAPABILITY) == true
+        or players.HasCapability(ply, "mayor.manage") == true
+        or players.HasCapability(ply, "police.chief") == true
 end
 
 local function requireHost(ply)
@@ -260,6 +262,9 @@ local function spawnRecord(record, ply)
     ent:SetRadioId(record.id)
     ent:SetOwnerName(record.ownerName or "")
     ent:SetPowered(record.powered ~= false)
+    if record.className == SCREEN_CLASS and record.size then
+        ent:SetModelScale(SCREEN_SCALES[record.size] or 1, 0)
+    end
     if IsValid(ply) then
         local dimensions = Core.Service("Dimensions")
         dimensions.SetEntity(ent, dimensions.GetPlayer(ply))
@@ -584,6 +589,8 @@ Radio.Health(function()
 end)
 
 Radio.Start(function()
+    Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(STATE_KEY))
+    Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(ADS_KEY))
     loadState()
     loadAds()
     Radio.Hook("InitPostEntity", function()

@@ -27,6 +27,9 @@ if (-not (Test-Path (Join-Path $source "liferp.txt"))) {
 
 New-Item -ItemType Directory -Path $gamemode -Force | Out-Null
 Copy-Item (Join-Path $source "liferp.txt") $gamemode
+if (Test-Path (Join-Path $source "icon24.png")) {
+    Copy-Item (Join-Path $source "icon24.png") $gamemode
+}
 
 foreach ($folder in @("gamemode", "entities")) {
     $from = Join-Path $source $folder

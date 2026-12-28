@@ -22,6 +22,8 @@ local Shared = Characters.Category().Shared
 local TITLE_MAX_LENGTH = 24
 local TITLE_META_PREFIX = "job_title:"
 local LICENSE_META_PREFIX = "gun_license:"
+local VARIANT_META_PREFIX = "job_variant:"
+local CITIZEN_JOB_ID = "citizen"
 
 -- =========================================================================================================
 -- Helpers
@@ -34,6 +36,18 @@ local function sendDomainStates(ply)
         local ok, err, captured = Core.Diagnostics.Capture(service.SendState, ply)
         if not ok then Core.Diagnostics.ReportCaptured(moduleId, "send_state_failed", captured, "SendState raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "service.SendState(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
     end
+end
+
+local function resetCharacterOnLeave(characterId)
+    if not characterId then return end
+    Shared.Storage.Transaction(function()
+        Shared.Storage.Query("UPDATE liferp_characters SET job_id = " .. Shared.Storage.Escape(CITIZEN_JOB_ID)
+            .. ", revision = revision + 1 WHERE id = " .. Shared.Storage.Escape(characterId))
+        Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(TITLE_META_PREFIX .. characterId))
+        Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(LICENSE_META_PREFIX .. characterId))
+        Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(VARIANT_META_PREFIX .. characterId))
+    end)
+    Core.Service("Jobs").ClearSessionVariants(characterId)
 end
 
 -- =========================================================================================================
@@ -71,6 +85,9 @@ local function selectCharacter(ply, characterId)
     if session.characterId and session.lastSwitch > 0 and Shared.now() - session.lastSwitch < cooldown then
         return U.Err("cooldown", "Wait before switching characters again.")
     end
+
+    local previousCharacterId = session.characterId
+    if previousCharacterId then resetCharacterOnLeave(previousCharacterId) end
 
     local inventory = Core.Service("Inventory")
     inventory.SessionCleanup(ply)
@@ -308,6 +325,7 @@ end
 Shared.GetJobTitle = getJobTitle
 Shared.GetGunLicense = getGunLicense
 Shared.SetGunLicense = setGunLicense
+Shared.ResetCharacterOnLeave = resetCharacterOnLeave
 
 -- =========================================================================================================
 -- Registration
@@ -316,6 +334,11 @@ Shared.SetGunLicense = setGunLicense
 Characters.Api("ListCharacters", listCharacters)
 Characters.Api("CreateCharacter", createCharacterApi)
 Characters.Api("SelectCharacter", selectCharacterApi)
+Characters.Api("GetGunLicense", function(characterId)
+    if type(characterId) ~= "string" or characterId == "" then return nil end
+    return getGunLicense(characterId)
+end)
+Characters.RawApi("GetGunLicense")
 
 Characters.Start(function()
     Characters.Action("players.characters", function(ply)

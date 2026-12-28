@@ -61,7 +61,7 @@ local function toggleLive(actor, requestId)
     end)
 end
 
-local function placeScreen(actor, requestId)
+local function placeScreen(actor, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
     return U.Try(function()
@@ -75,7 +75,8 @@ local function placeScreen(actor, requestId)
         if countMap(world.screens) >= Shared.MAX_SCREENS then
             Shared.throw("screen_limit", "The city already has too many screens.")
         end
-        local record = Shared.newRecord(Shared.SCREEN_CLASS, actor, character)
+        local size = math.Clamp(math.floor(tonumber(data and data.size) or 1), 1, 3)
+        local record = Shared.newRecord(Shared.SCREEN_CLASS, actor, character, { size = size })
         world.screens[record.id] = record
         Shared.saveWorld(game.GetMap(), world)
         Shared.spawnRecord(record, actor)
@@ -128,7 +129,7 @@ Broadcast.Start(function()
                     done(U.Err("not_authorized", "Only staff can place city screens."))
                     return
                 end
-                done(placeScreen(ply, data and data.requestId))
+                done(placeScreen(ply, data and data.requestId, data))
             end)
         end
     end, { rate = { max = 4, window = 10 } })

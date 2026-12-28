@@ -44,6 +44,10 @@ local CAPABILITY_FOR_FIELD = {
     range_mult = "range",
     special_mult = "special",
     cso_damage_mult = "csoDamage",
+    blast_damage_mult = "blastDamage",
+    blast_radius_mult = "blastRadius",
+    cso_secondary_mult = "csoSecondary",
+    special_cost_mult = "specialCost",
     ammo = "ammo",
     secondary_ammo = "secondaryAmmo",
 }

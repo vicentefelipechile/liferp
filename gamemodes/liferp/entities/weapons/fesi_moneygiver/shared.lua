@@ -7,7 +7,7 @@
 
 SWEP.Base = "weapon_base"
 SWEP.PrintName = "Money Giver"
-SWEP.Category = "LifeRP"
+SWEP.Category = "LifeRP Weapons"
 SWEP.Spawnable = false
 SWEP.AdminOnly = false
 SWEP.LifeRPUtility = true

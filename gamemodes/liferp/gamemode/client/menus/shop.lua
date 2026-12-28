@@ -93,7 +93,11 @@ local function itemSize(itemId)
 end
 
 local function cash()
-    return tonumber(UI.State.cash or UI.State.balance) or 0
+    -- Unknown balance (state not synced yet) must not block buying client-side;
+    -- the server validates funds on every purchase.
+    local value = tonumber(UI.State.cash or UI.State.balance)
+    if value == nil then return math.huge end
+    return value
 end
 
 local function containersOf(snapshot)
@@ -176,7 +180,7 @@ local function buyOffer(item, buy)
             UI.State.cash = purchase.data.balance
             UI.State.balance = purchase.data.balance
         end
-        if IsValid(buy) then buy:SetEnabled(cash() >= (tonumber(item.price) or 0)) end
+        if IsValid(buy) then buy:SetEnabled(true) end
         if not purchase.ok then
             UI.Notify(purchase.error.message or "Could not buy that item.", "error")
             return
@@ -233,6 +237,8 @@ local function buildShop(page)
     subtabHost.Paint = function() end
 
     local subtabButtons = {}
+    local rebuildSections
+    local applyFilters
     local function subtabButton(text, kind)
         local button = UI.Button(subtabHost, text)
         button:Dock(LEFT)
@@ -279,9 +285,6 @@ local function buildShop(page)
         end
         return list
     end
-
-    local rebuildSections
-    local applyFilters
 
     local function createShopCard(parent, item, accent)
         local card = vgui.Create("DPanel", parent)
@@ -349,10 +352,6 @@ local function buildShop(page)
         local price = tonumber(item.price) or 0
         local buy
         buy = UI.Button(card, "Buy", function()
-            if cash() < price then
-                UI.Notify("You do not have enough money.", "error")
-                return
-            end
             Core.Request("inventory.snapshot", {}, function(result)
                 local function proceed()
                     buyOffer(item, buy)
@@ -381,7 +380,7 @@ local function buildShop(page)
 
         local normalPaint = buy.Paint
         local function setAffordable(cashNow)
-            buy:SetEnabled(cashNow >= price)
+            -- Affordability only dims the button; the server stays the authority and answers with the exact error.
             if cashNow >= price then
                 buy.Paint = normalPaint
             else

@@ -48,7 +48,8 @@ local function runSalaryCycle()
                 local skip = character.arrested and not payArrested
                 if not skip then
                     local job = Shared.jobById(character.jobId)
-                    local salary = job and tonumber(job.salary) or 0
+                    local override = Shared.GetSalaryOverride and Shared.GetSalaryOverride(job.id)
+                    local salary = override ~= nil and override or (job and tonumber(job.salary) or 0)
                     if salary > 0 then
                         local requestId = salaryRequestId(character.id, interval, cycle)
                         local ok, result, captured = Core.Diagnostics.Capture(economy.PaySalary, character.id, salary, requestId, job.id, interval)

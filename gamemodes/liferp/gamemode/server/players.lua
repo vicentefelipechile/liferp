@@ -163,8 +163,33 @@ local function sendState(ply)
     })
 end
 
+local function setMapPosition(key, pos, ang)
+    if type(key) ~= "string" or not string.match(key, "^[a-z0-9_]+$") or #key > 32 then return false end
+    if not Shared.Storage or not IsValid(pos) then return false end
+    local data = {
+        pos = { x = pos.x, y = pos.y, z = pos.z },
+        ang = ang and { p = ang.p, y = ang.y, r = ang.r } or nil,
+    }
+    Shared.Storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
+        .. Shared.Storage.Escape("mappos." .. game.GetMap() .. "." .. key) .. ", "
+        .. Shared.Storage.Escape(Shared.Storage.JsonEncode(data)) .. ")")
+    return true
+end
+
 local function mapPosition(key)
     local map = game.GetMap()
+    if Shared.Storage then
+        local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = "
+            .. Shared.Storage.Escape("mappos." .. map .. "." .. key))
+        if row then
+            local decoded = Shared.Storage.JsonDecode(row.value, nil)
+            if type(decoded) == "table" and type(decoded.pos) == "table" then
+                local metaPos = Vector(decoded.pos.x, decoded.pos.y, decoded.pos.z)
+                local metaAng = type(decoded.ang) == "table" and Angle(decoded.ang.p, decoded.ang.y, decoded.ang.r) or nil
+                return metaPos, metaAng
+            end
+        end
+    end
     local positions = LifeRP.Config.Get("positions.maps")
     local mapData = positions and positions[map]
     local entry = mapData and mapData[key]
@@ -232,6 +257,29 @@ local function giveLoadout(ply)
     -- Money Giver obligatorio para todo personaje, sea cual sea su job (independiente de sus tools).
     if canGiveWeapon("fesi_moneygiver") and not ply:HasWeapon("fesi_moneygiver") then ply:Give("fesi_moneygiver") end
 
+    local policeTools = {
+        liferp_stunstick = LifeRP.Config.Get("police.stun_enabled"),
+        liferp_arreststick = LifeRP.Config.Get("police.baton_enabled"),
+        liferp_unarreststick = LifeRP.Config.Get("police.baton_enabled"),
+    }
+    for class, enabled in pairs(policeTools) do
+        if enabled and hasCapability(ply, "police.arrest") then
+            if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
+        else
+            ply:StripWeapon(class)
+        end
+    end
+    if LifeRP.Config.Get("players.medkit_enabled") and hasCapability(ply, "players.heal") then
+        if canGiveWeapon("liferp_medkit") and not ply:HasWeapon("liferp_medkit") then ply:Give("liferp_medkit") end
+    else
+        ply:StripWeapon("liferp_medkit")
+    end
+    if LifeRP.Config.Get("police.keypad_cracker_enabled") and hasCapability(ply, "heists.rob") then
+        if canGiveWeapon("liferp_keypadcracker") and not ply:HasWeapon("liferp_keypadcracker") then ply:Give("liferp_keypadcracker") end
+    else
+        ply:StripWeapon("liferp_keypadcracker")
+    end
+
     if canBuild(ply) then
         for _, class in ipairs(LOADOUT_CLASSES) do
             if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
@@ -276,7 +324,9 @@ local function applyCharacter(ply)
     if session.arrested then
         applyPosition(ply, "jail")
     else
-        applyPosition(ply, Enums.PositionKind.SPAWN)
+        local placed = false
+        if session.jobId then placed = applyPosition(ply, "spawn_" .. session.jobId) end
+        if not placed then applyPosition(ply, Enums.PositionKind.SPAWN) end
     end
 
     Players.TimerSimple(0.2, function()
@@ -385,6 +435,7 @@ Shared.GetCharacterById = getCharacterById
 Shared.GetPlayerByCharacterId = getPlayerByCharacterId
 Shared.HasCapability = hasCapability
 Shared.GetMapPosition = mapPosition
+Shared.SetMapPosition = setMapPosition
 Shared.TeleportTo = teleportTo
 Shared.ApplyPosition = applyPosition
 Shared.RefreshJob = refreshJob

@@ -450,6 +450,24 @@ Collection.Start(function()
     end)
 
     Shared.removeMarkerEntities("LifeRPCollectionNodeId")
+    -- Node stock resets to full at boot; nothing refills while the server is
+    -- down (AGENTS.md §6.2).
+    do
+        local map = game.GetMap()
+        local nodes = loadCollectionNodes(map)
+        local changed = false
+        for _, node in pairs(nodes) do
+            if type(node) == "table" then
+                node.quantity = tonumber(node.quantity) or 1
+                if node.remaining ~= node.quantity or (tonumber(node.readyAt) or 0) ~= 0 then
+                    node.remaining = node.quantity
+                    node.readyAt = 0
+                    changed = true
+                end
+            end
+        end
+        if changed then saveCollectionNodes(map, nodes) end
+    end
     timer.Simple(0.5, function() refreshCollectionNodeEntities() end)
     notifyCollectionState()
 end)

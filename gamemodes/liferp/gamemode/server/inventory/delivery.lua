@@ -389,6 +389,12 @@ local function consumeItem(characterId, definitionId, quantity)
     return true
 end
 
+local function deliverToRecovery(characterId, definitionId, quantity)
+    local def = Shared.definition(definitionId)
+    if not def or def.enabled == false then Shared.throw("item_unavailable", "Item is unavailable.") end
+    return Shared.insertItemTx(characterId, def, math.max(1, tonumber(quantity) or 1), LOCATION.RECOVERY, {})
+end
+
 local function deliverCrafted(characterId, results)
     local ids = {}
     for _, result in ipairs(results or {}) do
@@ -475,6 +481,35 @@ local function confiscateAll(actor, characterId)
     return U.Ok({ moved = moved, recovered = recovered })
 end
 
+local function seizeEquipmentItem(ply, instanceId)
+    local item = Shared.toItem(Shared.itemRow(instanceId))
+    if not item or item.location ~= LOCATION.EQUIPMENT then return U.Err("item_not_found", "That item is not equipped.") end
+    local characterId = item.characterId
+    Shared.stripItemWeapon(ply, item)
+    Shared.Storage.Transaction(function()
+        local confiscated = Shared.confiscatedContainer(characterId)
+        local rect, rotated = nil, false
+        if confiscated then
+            rect, rotated = Shared.freeRect(confiscated, Shared.rowsToItems(Shared.gridItems(confiscated.id)), item.w, item.h, nil)
+        end
+        if confiscated and rect then
+            Shared.Storage.Query(string.format(
+                "UPDATE liferp_items SET location = %s, container_id = %s, grid_x = %d, grid_y = %d, "
+                    .. "grid_w = %d, grid_h = %d, rotated = %d, slot = NULL, revision = revision + 1, updated_at = %d WHERE id = %s",
+                Shared.Storage.Escape(LOCATION.GRID), Shared.Storage.Escape(confiscated.id), rect.x, rect.y,
+                rotated and item.h or item.w, rotated and 1 or 0, Shared.now(), Shared.Storage.Escape(item.id)
+            ))
+            Shared.bumpContainer(confiscated.id)
+        else
+            Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, revision = revision + 1, updated_at = "
+                .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+        end
+    end)
+    Shared.notifyCharacter(characterId)
+    return U.Ok({ itemId = item.id })
+end
+
 local function restoreConfiscated(characterId)
     local confiscated = Shared.confiscatedContainer(characterId)
     local bag = Shared.bagContainer(characterId)
@@ -497,6 +532,9 @@ local function restoreConfiscated(characterId)
                 rows[#rows + 1] = { id = item.id, w = rect.w, h = rect.h }
                 moved = moved + 1
             else
+                Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                    .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, slot = NULL, revision = revision + 1, updated_at = "
+                    .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.id))
                 remaining = remaining + 1
             end
         end
@@ -660,6 +698,8 @@ end
 Shared.DeliverCrafted = deliverCrafted
 Shared.ConfiscateAll = confiscateAll
 Shared.RestoreConfiscated = restoreConfiscated
+Shared.SeizeEquipmentItem = seizeEquipmentItem
+Shared.DeliverToRecovery = deliverToRecovery
 Shared.ClaimRecovery = claimRecovery
 
 -- =========================================================================================================

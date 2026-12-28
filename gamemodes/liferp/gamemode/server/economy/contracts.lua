@@ -114,13 +114,13 @@ local function settleContract(contract, actor)
     return contract.settlement
 end
 
-local function processExpiredContracts()
+local function processExpiredContracts(expireAllActive)
     local snapshot = loadContracts()
     local timestamp = Shared.now()
     local expiredIds = {}
     for id, contract in pairs(snapshot) do
         if type(contract) == "table" and (contract.status == Enums.ContractStatus.OPEN or contract.status == Enums.ContractStatus.ACCEPTED)
-            and (tonumber(contract.expiresAt) or 0) <= timestamp then
+            and (expireAllActive or (tonumber(contract.expiresAt) or 0) <= timestamp) then
             expiredIds[#expiredIds + 1] = id
         end
     end
@@ -133,7 +133,7 @@ local function processExpiredContracts()
                 local contracts = loadContracts()
                 local contract = contracts[id]
                 if type(contract) ~= "table" or (contract.status ~= Enums.ContractStatus.OPEN and contract.status ~= Enums.ContractStatus.ACCEPTED)
-                    or (tonumber(contract.expiresAt) or 0) > timestamp then return end
+                    or (not expireAllActive and (tonumber(contract.expiresAt) or 0) > timestamp) then return end
                 contract.status = Enums.ContractStatus.EXPIRED
                 contract.closedAt = timestamp
                 contract.expiredAt = timestamp
@@ -555,7 +555,9 @@ Contracts.Start(function()
     end, { rate = { max = 6, window = 10 } })
 
     Contracts.Timer(1, 0, function() processExpiredContracts() end)
-    processExpiredContracts()
+    -- Contracts do not survive a restart (AGENTS.md §6.2): every active
+    -- contract expires at boot with its escrow refunded to the creator.
+    processExpiredContracts(true)
 
     Contracts.Command("contracts", "Open the contracts service terminal you are near.", function(ply)
         local terminals = Core.Service("economy.terminals")

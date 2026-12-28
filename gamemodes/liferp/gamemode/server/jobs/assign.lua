@@ -89,6 +89,11 @@ local function assign(actor, targetPly, jobId, model)
     local job = Shared.jobById(jobId)
     if not job then return U.Err("job_not_found", "That job does not exist.") end
     if job.enabled == false then return U.Err("job_disabled", "That job is not currently offered.") end
+    local banRow = Shared.Storage.Row("SELECT until FROM liferp_job_bans WHERE character_id = "
+        .. Shared.Storage.Escape(character.id) .. " AND job_id = " .. Shared.Storage.Escape(job.id))
+    if banRow and tonumber(banRow["until"]) > Shared.now() then
+        return U.Err("job_banned", string.format("You are banned from %s for %d more seconds.", job.name, tonumber(banRow["until"]) - Shared.now()))
+    end
     if model ~= nil and not Shared.IsVariantOf(job, model) then
         return U.Err("invalid_variant", "That playermodel is not a variant of this job.")
     end
@@ -106,6 +111,11 @@ local function assign(actor, targetPly, jobId, model)
             return U.Ok({ jobId = job.id, name = job.name, unchanged = true, model = model })
         end
         return U.Ok({ jobId = job.id, name = job.name, unchanged = true })
+    end
+
+    if job.id == "mayor" and Shared.MayorTryElectionCandidate then
+        local electionResult = Shared.MayorTryElectionCandidate(targetPly, character)
+        if electionResult then return electionResult end
     end
 
     local required = job.requirements
@@ -153,6 +163,13 @@ local function assign(actor, targetPly, jobId, model)
     players.RefreshJob(targetPly, job.id)
     players.RefreshLoadout(targetPly)
     applyJobTools(targetPly, job)
+    if IsValid(targetPly) and targetPly:Alive()
+        and (players.GetMapPosition("spawn_" .. job.id) or players.GetMapPosition("spawn")) then
+        targetPly:Spawn()
+        if not players.TeleportTo(targetPly, "spawn_" .. job.id) then
+            players.TeleportTo(targetPly, "spawn")
+        end
+    end
     Shared.sendState(targetPly)
     if actor ~= targetPly then
         Core.Notify(actor, "Assigned " .. targetPly:Nick() .. " to " .. job.name .. ".", "success")

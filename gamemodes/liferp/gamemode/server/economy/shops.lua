@@ -84,18 +84,26 @@ local function notifyShopChanged(shop)
 end
 
 local function normalizeShopsOnStart()
+    -- Shops do not survive a restart (AGENTS.md §6.2): every shop is dissolved
+    -- and its held stock returns to the owner's recovery.
     local map = game.GetMap()
     local shops = loadShops(map)
-    local changed = false
-    for id, shop in pairs(shops) do
-        if type(shop) == "table" and shop.status == Enums.ShopStatus.OPEN then
-            shop.status = Enums.ShopStatus.CLOSED
-            shop.updatedAt = Shared.now()
-            shops[id] = shop
-            changed = true
+    local hasAny = false
+    for _ in pairs(shops) do hasAny = true break end
+    if not hasAny then return end
+    local inventory = Core.Service("Inventory")
+    Shared.Storage.Transaction(function()
+        for _, shop in pairs(shops) do
+            if type(shop) == "table" then
+                for _, entry in pairs(shop.items or {}) do
+                    if type(entry) == "table" and type(entry.snapshot) == "table" then
+                        inventory.ReturnToRecovery(shop.ownerCharacterId, entry.snapshot)
+                    end
+                end
+            end
         end
-    end
-    if changed then saveShops(map, shops) end
+        saveShops(map, {})
+    end)
 end
 
 local function closeShopsForPlayer(ply, reason)
