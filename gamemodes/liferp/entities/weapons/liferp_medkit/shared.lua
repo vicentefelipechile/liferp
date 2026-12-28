@@ -30,7 +30,6 @@ end
 function SWEP:HealTarget(target)
     local owner = self.Owner
     if not IsValid(owner) or not owner:Alive() then return false end
-    if not LifeRP.Config.Get("players.medkit_enabled") then return false end
     if not LifeRP.Core.Service("Players").HasCapability(owner, "players.heal") then
         LifeRP.Core.Notify(owner, "Only medical jobs can use the medkit.", "error")
         return false

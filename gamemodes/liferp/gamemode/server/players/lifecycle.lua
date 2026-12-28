@@ -169,8 +169,18 @@ Lifecycle.Start(function()
         local ok, err, captured = Core.Diagnostics.Capture(inventory.SessionCleanup, ply)
         if not ok then Core.Diagnostics.ReportCaptured("Players", "session_cleanup_failed", captured, "SessionCleanup raised: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "inventory.SessionCleanup(ply) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
         local resetOk, _, resetCaptured = Core.Diagnostics.Capture(Shared.ResetCharacterOnLeave, session.characterId)
-        if not resetOk then Core.Diagnostics.ReportCaptured("Players", "character_leave_reset_failed", resetCaptured, "ResetCharacterOnLeave raised: " .. Core.Diagnostics.ErrorText(resetCaptured.error), { expected = "Shared.ResetCharacterOnLeave(characterId) completes without raising", found = Core.Diagnostics.ErrorText(resetCaptured.error), error = resetCaptured.error }) end
+        if not resetOk then Core.Diagnostics.ReportCaptured("Players", "character_leave_reset_failed", resetCaptured, "ResetCharacterOnLeave raised: " .. Core.Diagnostics.ErrorText(resetCaptured.error), { expected = "Shared.ResetCharacterOnLeave(characterId) completes without raising", found = Core.Diagnostics.ErrorText(resetCaptured.error), error = captured.error }) end
         Shared.sessions[ply] = nil
+    end)
+
+    -- Shutdowns (kill/restart) may not run PlayerDisconnected; reset jobs here too.
+    Lifecycle.Hook("ShutDown", function()
+        for _, session in pairs(Shared.sessions) do
+            if session.characterId then
+                local ok, _, captured = Core.Diagnostics.Capture(Shared.ResetCharacterOnLeave, session.characterId)
+                if not ok then Core.Diagnostics.ReportCaptured("Players", "character_leave_reset_failed", captured, "ResetCharacterOnLeave raised on shutdown: " .. Core.Diagnostics.ErrorText(captured.error), { expected = "Shared.ResetCharacterOnLeave(characterId) completes without raising", found = Core.Diagnostics.ErrorText(captured.error), error = captured.error }) end
+            end
+        end
     end)
 
     Lifecycle.Command("heal", "Heal a nearby player (medical jobs).", function(ply, args)

@@ -17,19 +17,27 @@ local UI = LifeRP.UI
 local Jobs = LifeRP.Core.Extend("menus").To("jobs")
 local Shared = Jobs.Category().Shared
 
-local CARD_HEIGHT = 68
+local CARD_HEIGHT = 76
 local CARD_GAP = 8
-local ICON_SIZE = 44
+local CARD_MIN_W = 252
+local CARD_PAD = 8
+local ICON_H = 56
+local ICON_SIZE = 48
+local STAR_SIZE = 28
+local SLOTS_W = 44
 local SEARCH_TALL = 32
-local DETAIL_WIDTH = 470
-local DETAIL_MODEL_H = 280
+local DETAIL_WIDTH = 340
+local DETAIL_MODEL_H = 232
 local VARIANT_LABEL_H = 18
 local VARIANT_COMBO_H = 28
 local VARIANT_HOST_H = 50
 local MODEL_FOV = 28
+local MODEL_DISTANCE = 2.3
 local FAVOURITES_COOKIE = "liferp.favourites.jobs"
 local RECENTS_COOKIE = "liferp.recent.jobs"
+local COLLAPSED_COOKIE = "liferp.collapsed.jobs"
 local RECENTS_MAX = 6
+local SECTION_GAP = 8
 local JOB_MODELS = {
     citizen = "models/player/Group01/male_07.mdl",
     police = "models/player/police.mdl",
@@ -68,6 +76,10 @@ for _, jobId in ipairs(favouriteIds) do favouriteSet[jobId] = true end
 
 local recentIds = loadIdList(RECENTS_COOKIE)
 
+local collapsedIds = loadIdList(COLLAPSED_COOKIE)
+local collapsedSet = {}
+for _, sectionKey in ipairs(collapsedIds) do collapsedSet[sectionKey] = true end
+
 local function saveFavourites()
     favouriteIds = {}
     for _, jobId in ipairs(loadIdList(FAVOURITES_COOKIE)) do favouriteIds[#favouriteIds + 1] = jobId end
@@ -82,6 +94,20 @@ local function saveFavourites()
     end
     favouriteIds = ordered
     saveIdList(FAVOURITES_COOKIE, favouriteIds)
+end
+
+local function saveCollapsed()
+    local ordered = {}
+    for _, sectionKey in ipairs(collapsedIds) do
+        if collapsedSet[sectionKey] then ordered[#ordered + 1] = sectionKey end
+    end
+    for sectionKey in pairs(collapsedSet) do
+        local present = false
+        for _, existing in ipairs(ordered) do if existing == sectionKey then present = true end end
+        if not present then ordered[#ordered + 1] = sectionKey end
+    end
+    collapsedIds = ordered
+    saveIdList(COLLAPSED_COOKIE, collapsedIds)
 end
 
 local function addRecent(jobId)
@@ -118,8 +144,8 @@ local function frameModel(panel)
     local mins, maxs = ent:GetRenderBounds()
     local center = (mins + maxs) * 0.5
     local height = math.max(36, maxs.z - mins.z)
-    panel:SetLookAt(center + Vector(0, 0, height * 0.05))
-    panel:SetCamPos(center + Vector(height * 1.35, height * 0.28, height * 0.08))
+    panel:SetLookAt(center + Vector(0, 0, height * 0.02))
+    panel:SetCamPos(center + Vector(height * MODEL_DISTANCE, height * 0.3, height * 0.1))
     panel:SetFOV(MODEL_FOV)
     return true
 end
@@ -150,14 +176,19 @@ local function buildJobs(page)
     page:Clear()
     local currentJobId = UI.State.character and UI.State.character.jobId or (UI.State.job and UI.State.job.id)
     local catalog = {}
+    local jobsById = {}
     local cardEntries = {}
     local sectionPanels = {}
+    local sectionOrder = {}
+    local contentPanel = nil
+    local emptyPanel = nil
     local sortMode = "order"
     local showRecent = true
     local showFavourites = true
     local selectedJob = nil
     local selectedVariant = nil
-    local rebuildSections, applyFilters
+    local detailOpen = false
+    local buildSections, applyFilters, toggleFavourite, syncRecentCard
 
     local search = UI.TextEntry(page)
     search:Dock(TOP)
@@ -203,13 +234,15 @@ local function buildJobs(page)
         applyFilters()
     end
 
-    local scroll = UI.Scroll(page)
-    scroll:Dock(FILL)
+    -- Body layout is manual: opening the detail narrows the scroll in the same frame and
+    -- closing it (or hiding the detail panel) hands the full width back to the scroll.
+    local body = vgui.Create("DPanel", page)
+    body:Dock(FILL)
+    body.Paint = function() end
 
-    local detailHost = vgui.Create("DPanel", page)
-    detailHost:Dock(RIGHT)
-    detailHost:SetWide(DETAIL_WIDTH)
-    detailHost:DockMargin(UI.Spacing.sm, 0, 0, 0)
+    local scroll = UI.Scroll(body)
+
+    local detailHost = vgui.Create("DPanel", body)
     detailHost.Paint = function(_, w, h)
         surface.SetDrawColor(UI.Theme.panel)
         surface.DrawRect(0, 0, w, h)
@@ -218,10 +251,26 @@ local function buildJobs(page)
     end
     detailHost:SetVisible(false)
 
-    local detailBack = UI.Button(detailHost, "<  Jobs", function()
+    body.PerformLayout = function(self, w, h)
+        if detailOpen then
+            detailHost:SetSize(DETAIL_WIDTH, h)
+            detailHost:SetPos(w - DETAIL_WIDTH, 0)
+            scroll:SetPos(0, 0)
+            scroll:SetSize(math.max(0, w - DETAIL_WIDTH - UI.Spacing.sm), h)
+        else
+            scroll:SetPos(0, 0)
+            scroll:SetSize(w, h)
+        end
+    end
+
+    local function closeDetail()
+        detailOpen = false
         detailHost:SetVisible(false)
         selectedJob = nil
-    end)
+        body:InvalidateLayout(true)
+    end
+
+    local detailBack = UI.Button(detailHost, "<  Jobs", closeDetail)
     detailBack:Dock(TOP)
     detailBack:SetTall(32)
     detailBack:DockMargin(UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm)
@@ -269,7 +318,6 @@ local function buildJobs(page)
             Core.Request("jobs.assign", { jobId = selectedJob.id, model = model }, function(result)
                 if not result.ok then
                     UI.Notify(result.error and result.error.message or "Could not change your appearance.", "error")
-                    Shared.buildJobs(page)
                     return
                 end
                 selectedJob.variant = model
@@ -297,13 +345,37 @@ local function buildJobs(page)
     local detailDescContent = UI.FillScroll(detailDescScroll)
     local detailDesc = UI.Label(detailDescContent, "", "LifeRP.Body", UI.Theme.muted)
     detailDesc:Dock(TOP)
-    detailDesc:SetTall(120)
     detailDesc:SetWrap(true)
+    detailDesc:SetAutoStretchVertical(true)
     detailDesc:DockMargin(UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm, 0)
+
+    local function jobAccent(job, fallback)
+        if type(job.color) == "table" then return Shared.categoryColor(job.color) end
+        return fallback
+    end
+
+    local function refreshCardJobState()
+        for _, entry in ipairs(cardEntries) do
+            if IsValid(entry.slots) then entry.slots:SetText(slotsText(entry.job)) end
+            if IsValid(entry.currentLabel) then entry.currentLabel:SetVisible(entry.jobId == currentJobId) end
+        end
+    end
+
+    local function removeSectionEntry(sectionKey, jobId)
+        for index, entry in ipairs(cardEntries) do
+            if entry.sectionKey == sectionKey and entry.jobId == jobId then
+                if IsValid(entry.card) then entry.card:Remove() end
+                table.remove(cardEntries, index)
+                return
+            end
+        end
+    end
 
     local function showDetail(job)
         selectedJob = job
+        detailOpen = true
         detailHost:SetVisible(true)
+        body:InvalidateLayout(true)
         detailName:SetText(job.name or "")
         detailMeta:SetText(string.format("Salary %s · Slots %s", UI.Money(job.salary or 0), slotsText(job)))
         detailDesc:SetText(job.description or "")
@@ -349,26 +421,21 @@ local function buildJobs(page)
                     return
                 end
                 UI.Notify("You joined " .. job.name .. ".", "success")
+                local previousJobId = currentJobId
                 currentJobId = job.id
+                if selectedVariant ~= nil then job.variant = selectedVariant end
+                if previousJobId and previousJobId ~= job.id and jobsById[previousJobId] then
+                    local previous = jobsById[previousJobId]
+                    previous.occupants = math.max(0, (tonumber(previous.occupants) or 0) - 1)
+                end
+                job.occupants = (tonumber(job.occupants) or 0) + 1
                 addRecent(job.id)
-                detailHost:SetVisible(false)
-                selectedJob = nil
-                rebuildSections()
+                refreshCardJobState()
+                syncRecentCard(job)
+                applyFilters()
+                closeDetail()
             end)
         end
-    end
-
-    local function sortedJobs(jobs)
-        local list = {}
-        for _, job in ipairs(jobs) do list[#list + 1] = job end
-        if sortMode == "salary_asc" then
-            table.sort(list, function(a, b) return (a.salary or 0) < (b.salary or 0) end)
-        elseif sortMode == "salary_desc" then
-            table.sort(list, function(a, b) return (a.salary or 0) > (b.salary or 0) end)
-        elseif sortMode == "name" then
-            table.sort(list, function(a, b) return (a.name or "") < (b.name or "") end)
-        end
-        return list
     end
 
     local function createJobCard(parent, job, accent)
@@ -388,9 +455,6 @@ local function buildJobs(page)
         end
 
         local iconHost = vgui.Create("DPanel", card)
-        iconHost:Dock(LEFT)
-        iconHost:SetWide(ICON_SIZE + UI.Spacing.sm)
-        iconHost:DockMargin(UI.Spacing.xs, UI.Spacing.xs, UI.Spacing.xs, UI.Spacing.xs)
         iconHost.Paint = function(_, w, h)
             surface.SetDrawColor(UI.Theme.background)
             surface.DrawRect(0, 0, w, h)
@@ -403,178 +467,266 @@ local function buildJobs(page)
         end
 
         local star = vgui.Create("DPanel", card)
-        star:Dock(TOP)
-        star:SetSize(28, 28)
-        star:DockMargin(0, UI.Spacing.xs, UI.Spacing.xs, 0)
         star:SetCursor("hand")
         star.Paint = function(self, w, h) drawStar(w, h, favouriteSet[job.id] == true) end
         star.OnMousePressed = function(_, code)
             if code ~= MOUSE_LEFT then return end
-            if favouriteSet[job.id] then
-                favouriteSet[job.id] = nil
-            else
-                favouriteSet[job.id] = true
-            end
-            saveFavourites()
-            rebuildSections()
+            toggleFavourite(job)
         end
 
+        local nameLabel = UI.Label(card, job.name or "", "LifeRP.Subtitle")
+        nameLabel:SetMouseInputEnabled(false)
+
+        local salary = UI.Label(card, "Salary: " .. UI.Money(job.salary or 0), "LifeRP.Small", UI.Theme.muted)
+        salary:SetMouseInputEnabled(false)
+
+        local current = UI.Label(card, "Current job", "LifeRP.Small", UI.Theme.good)
+        current:SetMouseInputEnabled(false)
+        current:SetVisible(currentJobId == job.id)
+
         local slots = UI.Label(card, slotsText(job), "LifeRP.Small", UI.Theme.muted)
-        slots:Dock(RIGHT)
-        slots:SetWide(44)
         slots:SetContentAlignment(6)
         slots:SetMouseInputEnabled(false)
 
-        local name = UI.Label(card, job.name or "", "LifeRP.Subtitle")
-        name:Dock(TOP)
-        name:SetTall(22)
-        name:DockMargin(UI.Spacing.xs, UI.Spacing.xs, 0, 0)
-        name:SetMouseInputEnabled(false)
-
-        local salary = UI.Label(card, "Salary: " .. UI.Money(job.salary or 0), "LifeRP.Small", UI.Theme.muted)
-        salary:Dock(TOP)
-        salary:SetTall(18)
-        salary:DockMargin(UI.Spacing.xs, 0, 0, 0)
-        salary:SetMouseInputEnabled(false)
-
-        if currentJobId == job.id then
-            local current = UI.Label(card, "Current", "LifeRP.Small", UI.Theme.good)
-            current:Dock(TOP)
-            current:DockMargin(UI.Spacing.xs, 0, 0, 0)
-            current:SetMouseInputEnabled(false)
+        card.starPanel = star
+        card.slotsLabel = slots
+        card.currentLabel = current
+        card.PerformLayout = function(self, w, h)
+            local textX = CARD_PAD + ICON_H + UI.Spacing.sm
+            local textW = math.max(40, w - textX - STAR_SIZE - CARD_PAD * 2)
+            iconHost:SetPos(CARD_PAD, math.floor((h - ICON_H) / 2))
+            iconHost:SetSize(ICON_H, ICON_H)
+            star:SetPos(w - STAR_SIZE - CARD_PAD, CARD_PAD)
+            star:SetSize(STAR_SIZE, STAR_SIZE)
+            nameLabel:SetPos(textX, CARD_PAD + 2)
+            nameLabel:SetSize(textW, 20)
+            nameLabel:SetText(UI.FitText(job.name or "", "LifeRP.Subtitle", textW))
+            salary:SetPos(textX, CARD_PAD + 24)
+            salary:SetSize(textW, 18)
+            current:SetPos(textX, CARD_PAD + 44)
+            current:SetSize(textW, 16)
+            slots:SetPos(w - SLOTS_W - CARD_PAD, CARD_PAD + STAR_SIZE + 2)
+            slots:SetSize(SLOTS_W, 18)
         end
 
         return card
     end
 
-    rebuildSections = function()
-        local scrollPos = 0
-        if IsValid(scroll) then
-            local bar = scroll:GetVBar()
-            if IsValid(bar) then scrollPos = bar:GetScroll() or 0 end
-        end
-        scroll:Clear()
-        cardEntries = {}
-        sectionPanels = {}
-        local content = Shared.makeScrollContent(scroll)
+    local function addJobCard(sectionKey, job, accent)
+        local panels = sectionPanels[sectionKey]
+        local card = createJobCard(panels.grid, job, accent)
+        local entry = {
+            jobId = job.id,
+            job = job,
+            sectionKey = sectionKey,
+            card = card,
+            star = card.starPanel,
+            slots = card.slotsLabel,
+            currentLabel = card.currentLabel,
+            order = #cardEntries + 1,
+            searchText = string.lower((job.name or "") .. " " .. (job.description or "") .. " " .. panels.baseTitle),
+        }
+        cardEntries[#cardEntries + 1] = entry
+        return entry
+    end
 
-        local jobsById = {}
-        for _, group in ipairs(catalog) do
-            for _, job in ipairs(group.jobs or {}) do jobsById[job.id] = job end
+    local function resortCards()
+        local grouped = {}
+        for _, entry in ipairs(cardEntries) do
+            grouped[entry.sectionKey] = grouped[entry.sectionKey] or {}
+            local rows = grouped[entry.sectionKey]
+            rows[#rows + 1] = entry
         end
+        local function comesBefore(left, right)
+            if sortMode == "salary_asc" then return (left.job.salary or 0) < (right.job.salary or 0) end
+            if sortMode == "salary_desc" then return (left.job.salary or 0) > (right.job.salary or 0) end
+            if sortMode == "name" then return (left.job.name or "") < (right.job.name or "") end
+            return left.order < right.order
+        end
+        local reordered = {}
+        for _, sectionKey in ipairs(sectionOrder) do
+            local rows = grouped[sectionKey]
+            if rows then
+                table.sort(rows, comesBefore)
+                for _, entry in ipairs(rows) do reordered[#reordered + 1] = entry end
+            end
+        end
+        cardEntries = reordered
+    end
 
-        local sections = {}
-        if showFavourites then
-            local favJobs = {}
-            for _, jobId in ipairs(favouriteIds) do
-                if favouriteSet[jobId] and jobsById[jobId] then favJobs[#favJobs + 1] = jobsById[jobId] end
-            end
-            if #favJobs > 0 then
-                sections[#sections + 1] = { key = "favourites", title = "Favourite jobs", color = UI.Theme.accent, jobs = favJobs }
-            end
+    local function createSection(sectionKey, title, color)
+        local header = vgui.Create("DPanel", contentPanel)
+        header:Dock(TOP)
+        header:SetTall(30)
+        header:DockMargin(0, SECTION_GAP, 0, UI.Spacing.xs)
+        header:SetCursor("hand")
+        header.Paint = function(_, w, h)
+            surface.SetDrawColor(UI.Theme.panelAlt)
+            surface.DrawRect(0, 0, w, h)
+            surface.SetDrawColor(color)
+            surface.DrawRect(0, 0, 3, h)
         end
-        if showRecent then
-            local recentJobs = {}
-            for _, jobId in ipairs(recentIds) do
-                if jobsById[jobId] then recentJobs[#recentJobs + 1] = jobsById[jobId] end
-            end
-            if #recentJobs > 0 then
-                sections[#sections + 1] = { key = "recent", title = "Recent jobs", color = UI.Theme.muted, jobs = recentJobs }
-            end
-        end
-        for _, group in ipairs(catalog) do
-            if group.jobs and #group.jobs > 0 then
-                sections[#sections + 1] = {
-                    key = "group:" .. tostring(group.id), title = group.name or "Jobs",
-                    color = Shared.categoryColor(group.color), jobs = group.jobs,
-                }
-            end
-        end
-
-        for _, section in ipairs(sections) do
-            local header = vgui.Create("DPanel", content)
-            header:Dock(TOP)
-            header:SetTall(30)
-            header:DockMargin(0, UI.Spacing.sm, 0, UI.Spacing.xs)
-            header.Paint = function(_, w, h)
-                surface.SetDrawColor(UI.Theme.panelAlt)
-                surface.DrawRect(0, 0, w, h)
-                surface.SetDrawColor(section.color)
-                surface.DrawRect(0, 0, 3, h)
-            end
-            local title = UI.Label(header, section.title, "LifeRP.Subtitle")
-            title:Dock(FILL)
-            title:DockMargin(UI.Spacing.sm, 4, 0, 0)
-            title:SetMouseInputEnabled(false)
-
-            local grid = vgui.Create("DPanel", content)
-            grid:Dock(TOP)
-            grid:SetTall(0)
-            grid.Paint = function() end
-            grid.PerformLayout = function(self)
-                local width = self:GetWide()
-                if width < 10 then width = 400 end
-                local cols = math.max(1, math.floor((width + CARD_GAP) / (260 + CARD_GAP)))
-                local cardW = math.floor((width - (cols - 1) * CARD_GAP) / cols)
-                local visibleIndex = 0
-                for _, entry in ipairs(cardEntries) do
-                    if entry.sectionKey == section.key and IsValid(entry.card) and entry.card:IsVisible() then
-                        local col = visibleIndex % cols
-                        local row = math.floor(visibleIndex / cols)
-                        entry.card:SetWide(cardW)
-                        entry.card:SetPos(col * (cardW + CARD_GAP), row * (CARD_HEIGHT + CARD_GAP))
-                        visibleIndex = visibleIndex + 1
-                    end
+        local titleLabel = UI.Label(header, title, "LifeRP.Subtitle")
+        titleLabel:Dock(FILL)
+        titleLabel:DockMargin(UI.Spacing.sm, 4, 0, 0)
+        titleLabel:SetMouseInputEnabled(false)
+        header.OnMousePressed = function(_, code)
+            if code ~= MOUSE_LEFT then return end
+            if collapsedSet[sectionKey] then
+                collapsedSet[sectionKey] = nil
+                for index, existing in ipairs(collapsedIds) do
+                    if existing == sectionKey then table.remove(collapsedIds, index) break end
                 end
-                local rows = math.ceil(visibleIndex / cols)
-                self:SetTall(rows > 0 and (rows * CARD_HEIGHT + (rows - 1) * CARD_GAP) or 0)
+            else
+                collapsedSet[sectionKey] = true
+                collapsedIds[#collapsedIds + 1] = sectionKey
             end
-
-            sectionPanels[section.key] = { header = header, grid = grid }
-            for _, job in ipairs(sortedJobs(section.jobs)) do
-                local card = createJobCard(grid, job, Shared.categoryColor(job.color or section.color))
-                cardEntries[#cardEntries + 1] = {
-                    jobId = job.id,
-                    sectionKey = section.key,
-                    card = card,
-                    searchText = string.lower((job.name or "") .. " " .. (job.description or "") .. " " .. section.title),
-                }
-            end
+            saveCollapsed()
+            applyFilters()
         end
 
-        if #sections == 0 then
-            UI.Empty(content, "No professions", "")
+        local grid = vgui.Create("DPanel", contentPanel)
+        grid:Dock(TOP)
+        grid:SetTall(0)
+        grid.Paint = function() end
+        grid.PerformLayout = function(self)
+            local width = self:GetWide()
+            if width < 10 then width = 400 end
+            local cols = math.max(1, math.floor((width + CARD_GAP) / (CARD_MIN_W + CARD_GAP)))
+            local cardW = math.floor((width - (cols - 1) * CARD_GAP) / cols)
+            local visibleIndex = 0
+            for _, entry in ipairs(cardEntries) do
+                if entry.sectionKey == sectionKey and IsValid(entry.card) and entry.card:IsVisible() then
+                    local col = visibleIndex % cols
+                    local row = math.floor(visibleIndex / cols)
+                    entry.card:SetWide(cardW)
+                    entry.card:SetPos(col * (cardW + CARD_GAP), row * (CARD_HEIGHT + CARD_GAP))
+                    visibleIndex = visibleIndex + 1
+                end
+            end
+            local rows = math.ceil(visibleIndex / cols)
+            self:SetTall(rows > 0 and (rows * CARD_HEIGHT + (rows - 1) * CARD_GAP) or 0)
         end
 
-        content:InvalidateLayout(true)
-        if IsValid(scroll) then
-            local bar = scroll:GetVBar()
-            if IsValid(bar) and scrollPos > 0 then bar:SetScroll(scrollPos) end
+        sectionPanels[sectionKey] = { header = header, grid = grid, title = titleLabel, baseTitle = title }
+        sectionOrder[#sectionOrder + 1] = sectionKey
+        return sectionPanels[sectionKey]
+    end
+
+    -- The recent section is prebuilt like every other section, so joining a job only
+    -- adds or moves one card there instead of recreating the whole list.
+    syncRecentCard = function(job)
+        local recentEntry = nil
+        local minRecentOrder = nil
+        for _, entry in ipairs(cardEntries) do
+            if entry.sectionKey == "recent" then
+                if minRecentOrder == nil or entry.order < minRecentOrder then minRecentOrder = entry.order end
+                if entry.jobId == job.id then recentEntry = entry end
+            end
+        end
+        if not recentEntry then
+            recentEntry = addJobCard("recent", job, UI.Theme.muted)
+        end
+        if minRecentOrder ~= nil then
+            recentEntry.order = minRecentOrder - 1
+        end
+        resortCards()
+    end
+
+    toggleFavourite = function(job)
+        if favouriteSet[job.id] then
+            favouriteSet[job.id] = nil
+        else
+            favouriteSet[job.id] = true
+        end
+        saveFavourites()
+        if favouriteSet[job.id] then
+            addJobCard("favourites", job, jobAccent(job, UI.Theme.accent))
+            resortCards()
+        else
+            removeSectionEntry("favourites", job.id)
         end
         applyFilters()
     end
 
     applyFilters = function()
         local query = string.lower(search:GetValue() or "")
-        local sectionVisible = {}
+        local sectionHasCards = {}
         for _, entry in ipairs(cardEntries) do
             local visible = query == "" or string.find(entry.searchText, query, 1, true) ~= nil
             if IsValid(entry.card) then entry.card:SetVisible(visible) end
-            if visible then sectionVisible[entry.sectionKey] = true end
+            if visible then sectionHasCards[entry.sectionKey] = true end
         end
-        for key, panels in pairs(sectionPanels) do
-            local visible = sectionVisible[key] == true
-            if IsValid(panels.header) then panels.header:SetVisible(visible) end
+        local anySection = false
+        for _, sectionKey in ipairs(sectionOrder) do
+            local panels = sectionPanels[sectionKey]
+            local sectionOn = sectionHasCards[sectionKey] == true
+            if sectionKey == "favourites" and not showFavourites then sectionOn = false end
+            if sectionKey == "recent" and not showRecent then sectionOn = false end
+            local collapsed = sectionOn and collapsedSet[sectionKey] == true and query == ""
+            if IsValid(panels.header) then panels.header:SetVisible(sectionOn) end
             if IsValid(panels.grid) then
-                panels.grid:SetVisible(visible)
-                panels.grid:InvalidateLayout(true)
+                panels.grid:SetVisible(sectionOn and not collapsed)
+                if sectionOn and not collapsed then panels.grid:InvalidateLayout(true) end
+            end
+            if IsValid(panels.title) then
+                panels.title:SetText((collapsed and "▸  " or "▾  ") .. panels.baseTitle)
+            end
+            if sectionOn then anySection = true end
+        end
+        if IsValid(emptyPanel) then emptyPanel:SetVisible(not anySection) end
+        if IsValid(contentPanel) then contentPanel:InvalidateLayout(true) end
+    end
+
+    buildSections = function()
+        scroll:Clear()
+        sectionPanels = {}
+        cardEntries = {}
+        sectionOrder = {}
+        jobsById = {}
+        contentPanel = Shared.makeScrollContent(scroll)
+        emptyPanel = UI.Empty(contentPanel, "No professions", "")
+        emptyPanel:SetVisible(false)
+
+        for _, group in ipairs(catalog) do
+            for _, job in ipairs(group.jobs or {}) do jobsById[job.id] = job end
+        end
+
+        createSection("favourites", "Favourite jobs", UI.Theme.accent)
+        createSection("recent", "Recent jobs", UI.Theme.muted)
+        for _, group in ipairs(catalog) do
+            if group.jobs and #group.jobs > 0 then
+                createSection("group:" .. tostring(group.id), group.name or "Jobs", Shared.categoryColor(group.color))
             end
         end
+
+        for _, jobId in ipairs(favouriteIds) do
+            if favouriteSet[jobId] and jobsById[jobId] then
+                addJobCard("favourites", jobsById[jobId], jobAccent(jobsById[jobId], UI.Theme.accent))
+            end
+        end
+        for _, jobId in ipairs(recentIds) do
+            if jobsById[jobId] then
+                addJobCard("recent", jobsById[jobId], UI.Theme.muted)
+            end
+        end
+        for _, group in ipairs(catalog) do
+            local sectionKey = "group:" .. tostring(group.id)
+            if sectionPanels[sectionKey] then
+                for _, job in ipairs(group.jobs or {}) do
+                    addJobCard(sectionKey, job, jobAccent(job, Shared.categoryColor(group.color)))
+                end
+            end
+        end
+
+        resortCards()
+        applyFilters()
     end
 
     sortCombo.OnSelect = function(_, _, _, value)
         sortMode = value or "order"
-        rebuildSections()
+        resortCards()
+        applyFilters()
     end
 
     Core.Request("categories.jobs", {}, function(result)
@@ -584,7 +736,7 @@ local function buildJobs(page)
             return
         end
         catalog = result.data.groups or {}
-        rebuildSections()
+        buildSections()
     end)
 
     Shared.bindSearch(search, function() applyFilters() end)

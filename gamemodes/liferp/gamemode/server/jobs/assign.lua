@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / server/jobs/assign.lua
--- Job assignment: slot limits, requirements, loadout tools and the /job command.
+-- Job assignment: slot limits, requirements and the /job command.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -19,8 +19,6 @@ local A = LifeRP.Internal.Admin
 local Assign = LifeRP.Core.Extend("jobs").To("assign")
 local Shared = Assign.Category().Shared
 
-local TOOL_CLASSES = { "gmod_tool", "weapon_physgun", "weapon_physcannon" }
-
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
@@ -30,38 +28,8 @@ local function canAssignOther(actor)
 end
 
 local function characterRow(characterId)
-    return Shared.Storage.Row("SELECT id, steamid, name, job_id FROM liferp_characters WHERE id = "
+    return Shared.Storage.Row("SELECT id, steamid, name FROM liferp_characters WHERE id = "
         .. Shared.Storage.Escape(characterId))
-end
-
-local function applyJobTools(ply, job)
-    if not IsValid(ply) or not ply:Alive() then return end
-    local players = Core.Service("Players")
-    local character = players.GetCharacter(ply)
-    if character and character.arrested then
-        for _, class in ipairs(TOOL_CLASSES) do
-            ply:StripWeapon(class)
-        end
-        return
-    end
-    local listed = {}
-    for _, tool in ipairs(type(job.tools) == "table" and job.tools or {}) do listed[tool] = true end
-    local build = false
-    for _, capability in ipairs(type(job.capabilities) == "table" and job.capabilities or {}) do
-        if capability == "sandbox.build" then build = true end
-    end
-    if A.Can(ply, Enums.Privilege.SANDBOX_BUILD) then build = true end
-    local wantTool, wantPhysgun = false, false
-    for tool in pairs(listed) do
-        if tool == "physgun" then wantPhysgun = true else wantTool = true end
-    end
-    if build then wantTool, wantPhysgun = true, true end
-    for _, class in ipairs(TOOL_CLASSES) do
-        ply:StripWeapon(class)
-    end
-    if wantTool and U.HasWeaponClass("gmod_tool") and not ply:HasWeapon("gmod_tool") then ply:Give("gmod_tool") end
-    if wantPhysgun and U.HasWeaponClass("weapon_physgun") and not ply:HasWeapon("weapon_physgun") then ply:Give("weapon_physgun") end
-    if build and U.HasWeaponClass("weapon_physcannon") and not ply:HasWeapon("weapon_physcannon") then ply:Give("weapon_physcannon") end
 end
 
 -- =========================================================================================================
@@ -137,23 +105,14 @@ local function assign(actor, targetPly, jobId, model)
     local row = characterRow(character.id)
     if not row then return U.Err("character_not_found", "The character no longer exists.") end
 
-    local failure
-    Shared.Storage.Transaction(function()
-        local maxSlots = tonumber(job.max) or 0
-        if maxSlots > 0 and Shared.countInJob(job.id) >= maxSlots then
-            failure = U.Err("job_full", "That job has no free slots.")
-            return
-        end
-        local current = characterRow(character.id)
-        if not current then
-            failure = U.Err("character_not_found", "The character no longer exists.")
-            return
-        end
-        Shared.Storage.Query("UPDATE liferp_characters SET job_id = " .. Shared.Storage.Escape(job.id)
-            .. ", revision = revision + 1, last_seen = " .. Shared.now()
-            .. " WHERE id = " .. Shared.Storage.Escape(character.id))
-    end)
-    if failure then return failure end
+    -- The job lives only in the session (set by RefreshJob below); occupation is
+    -- counted from connected characters, checked here without yielding.
+    local maxSlots = tonumber(job.max) or 0
+    if maxSlots > 0 and Shared.countInJob(job.id) >= maxSlots then
+        return U.Err("job_full", "That job has no free slots.")
+    end
+    Shared.Storage.Query("UPDATE liferp_characters SET revision = revision + 1, last_seen = " .. Shared.now()
+        .. " WHERE id = " .. Shared.Storage.Escape(character.id))
 
     local effectiveModel = model or (job.models and job.models[1] or nil)
     if effectiveModel ~= nil and util.IsValidModel(effectiveModel) then
@@ -162,7 +121,6 @@ local function assign(actor, targetPly, jobId, model)
 
     players.RefreshJob(targetPly, job.id)
     players.RefreshLoadout(targetPly)
-    applyJobTools(targetPly, job)
     if IsValid(targetPly) and targetPly:Alive()
         and (players.GetMapPosition("spawn_" .. job.id) or players.GetMapPosition("spawn")) then
         targetPly:Spawn()

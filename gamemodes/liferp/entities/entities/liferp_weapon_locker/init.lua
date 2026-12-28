@@ -72,8 +72,6 @@ local function getPackages()
         local stored = storage().JsonDecode(storedRow.value, nil)
         if type(stored) == "table" and #stored > 0 then return stored end
     end
-    local packages = LifeRP.Config.Get("locker.packages")
-    if type(packages) == "table" and #packages > 0 then return packages end
     return DEFAULT_PACKAGES
 end
 

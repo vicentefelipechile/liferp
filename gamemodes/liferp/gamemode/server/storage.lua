@@ -519,6 +519,26 @@ migrations[6] = function()
     execStatement("ALTER TABLE liferp_properties ADD COLUMN door_group TEXT NOT NULL DEFAULT ''")
 end
 
+-- Job is session-only state (AGENTS.md §6.2.3): characters carry no stored job.
+migrations[8] = function()
+    execStatement([[
+        CREATE TABLE liferp_characters_new (
+            id TEXT PRIMARY KEY,
+            steamid TEXT NOT NULL,
+            name TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            last_seen INTEGER NOT NULL DEFAULT 0,
+            revision INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(steamid, name)
+        )
+    ]])
+    execStatement("INSERT INTO liferp_characters_new(id, steamid, name, created_at, last_seen, revision) "
+        .. "SELECT id, steamid, name, created_at, last_seen, revision FROM liferp_characters")
+    execStatement("DROP TABLE liferp_characters")
+    execStatement("ALTER TABLE liferp_characters_new RENAME TO liferp_characters")
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_characters_steamid ON liferp_characters(steamid)")
+end
+
 local function ensureSchemaTable()
     rawQuery([[
         CREATE TABLE IF NOT EXISTS liferp_schema (

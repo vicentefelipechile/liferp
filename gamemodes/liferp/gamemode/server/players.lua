@@ -24,7 +24,6 @@ Players.Requires("Storage", "Config")
 
 local IDLE_SCAN_INTERVAL = 20
 local POSITION_CHANGE_DISTANCE = 48
-local LOADOUT_CLASSES = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_empty_hands", "fesi_moneygiver" }
 
 Shared.sessions = Shared.sessions or {}
 
@@ -86,7 +85,7 @@ local function jobName(jobId)
 end
 
 local function currentCharacterRow(characterId)
-    return Shared.Storage.Row("SELECT id, steamid, name, job_id, created_at, last_seen FROM liferp_characters WHERE id = "
+    return Shared.Storage.Row("SELECT id, steamid, name, created_at, last_seen FROM liferp_characters WHERE id = "
         .. Shared.Storage.Escape(characterId))
 end
 
@@ -101,16 +100,17 @@ end
 local function characterList(ply)
     local session = getSession(ply)
     if not session then return {} end
-    local rows = Shared.Storage.Query("SELECT c.id, c.name, c.job_id, c.created_at, c.last_seen, a.balance "
+    local rows = Shared.Storage.Query("SELECT c.id, c.name, c.created_at, c.last_seen, a.balance "
         .. "FROM liferp_characters c LEFT JOIN liferp_accounts a ON a.character_id = c.id "
         .. "WHERE c.steamid = " .. Shared.Storage.Escape(session.steamid) .. " ORDER BY c.created_at ASC")
     local list = {}
     for _, row in ipairs(rows) do
+        local jobId = (row.id == session.characterId and session.jobId) or "citizen"
         list[#list + 1] = {
             id = row.id,
             name = row.name,
-            jobId = row.job_id,
-            jobName = jobName(row.job_id),
+            jobId = jobId,
+            jobName = jobName(jobId),
             balance = tonumber(row.balance) or 0,
             createdAt = tonumber(row.created_at) or 0,
             lastSeen = tonumber(row.last_seen) or 0,
@@ -254,8 +254,23 @@ local function giveLoadout(ply)
         return
     end
 
-    -- Money Giver obligatorio para todo personaje, sea cual sea su job (independiente de sus tools).
-    if canGiveWeapon("fesi_moneygiver") and not ply:HasWeapon("fesi_moneygiver") then ply:Give("fesi_moneygiver") end
+    -- Job weapons are defined on the job itself; changing jobs swaps them here.
+    local jobs = LifeRP.Config.Get("jobs")
+    local job = jobById(jobs, session.jobId)
+    local ownWeapons = {}
+    if job then
+        for _, class in ipairs(job.weapons) do ownWeapons[class] = true end
+    end
+    for _, anyJob in ipairs(jobs) do
+        for _, class in ipairs(anyJob.weapons) do
+            if not ownWeapons[class] then ply:StripWeapon(class) end
+        end
+    end
+    if job then
+        for _, class in ipairs(job.weapons) do
+            if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
+        end
+    end
 
     local policeTools = {
         liferp_stunstick = LifeRP.Config.Get("police.stun_enabled"),
@@ -269,31 +284,17 @@ local function giveLoadout(ply)
             ply:StripWeapon(class)
         end
     end
-    if LifeRP.Config.Get("players.medkit_enabled") and hasCapability(ply, "players.heal") then
-        if canGiveWeapon("liferp_medkit") and not ply:HasWeapon("liferp_medkit") then ply:Give("liferp_medkit") end
-    else
-        ply:StripWeapon("liferp_medkit")
-    end
     if LifeRP.Config.Get("police.keypad_cracker_enabled") and hasCapability(ply, "heists.rob") then
         if canGiveWeapon("liferp_keypadcracker") and not ply:HasWeapon("liferp_keypadcracker") then ply:Give("liferp_keypadcracker") end
     else
         ply:StripWeapon("liferp_keypadcracker")
     end
 
+    -- Default weapons come from server configuration and do not depend on the job;
+    -- protection still gates tool usage per job.
     if canBuild(ply) then
-        for _, class in ipairs(LOADOUT_CLASSES) do
+        for _, class in ipairs(LifeRP.Config.Get("players.default_weapons")) do
             if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
-        end
-    else
-        local jobs = LifeRP.Config.Get("jobs")
-        local job = jobById(jobs, session.jobId)
-        if job and type(job.tools) == "table" then
-            local wantTool, wantPhysgun = false, false
-            for _, tool in ipairs(job.tools) do
-                if tool == "physgun" then wantPhysgun = true else wantTool = true end
-            end
-            if wantTool and canGiveWeapon("gmod_tool") and not ply:HasWeapon("gmod_tool") then ply:Give("gmod_tool") end
-            if wantPhysgun and canGiveWeapon("weapon_physgun") and not ply:HasWeapon("weapon_physgun") then ply:Give("weapon_physgun") end
         end
     end
 
@@ -357,11 +358,15 @@ end
 local function getCharacterById(characterId)
     local row = currentCharacterRow(characterId)
     if not row then return nil end
+    local jobId = "citizen"
+    for _, session in pairs(Shared.sessions or {}) do
+        if session.characterId == characterId then jobId = session.jobId or "citizen" end
+    end
     return {
         id = row.id,
         steamid = row.steamid,
         name = row.name,
-        jobId = row.job_id,
+        jobId = jobId,
     }
 end
 
@@ -398,7 +403,7 @@ end
 
 local function refreshLoadout(ply)
     if not IsValid(ply) then return end
-    for _, class in ipairs(LOADOUT_CLASSES) do
+    for _, class in ipairs(LifeRP.Config.Get("players.default_weapons")) do
         ply:StripWeapon(class)
     end
     giveLoadout(ply)

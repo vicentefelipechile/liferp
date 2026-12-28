@@ -37,7 +37,7 @@ local defaults = {
     players = {
         death_respawn_delay = 5,
         idle_seconds = 900,
-        medkit_enabled = true,
+        default_weapons = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver" },
     },
     features = {
         billboard_enabled = true,
@@ -532,13 +532,28 @@ local defaults = {
         },
         {
             id = "weapons", name = "Weapons", color = { 120, 120, 140 }, enabled = true, sort = 50,
-            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = { "pistol", "crowbar", "pocket", "locker_lockpick" }, member_jobs = {}, entities = {},
+            jobs = { "gun_dealer", "police", "police_chief", "mayor", "criminal", "hitman" }, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = { "pistol", "locker_lockpick" }, member_jobs = {}, entities = {},
         },
         {
             id = "items", name = "Items", color = { 180, 160, 80 }, enabled = true, sort = 60,
             jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
-            weapons = {}, member_jobs = {}, entities = { "bread", "water", "raw_meat", "cooked_meat", "medkit", "backpack", "donation_jar", "microwave", "letter", "billboard", "portable_radio", "money_printer", "drug_lab", "gun_lab", "drugs", "kevlar_light", "kevlar_medium", "kevlar_heavy", "universal_ammo", "universal_ammo_crate", "ammo_pack" },
+            weapons = {}, member_jobs = {}, entities = { "bread", "water", "raw_meat", "medkit", "backpack", "donation_jar", "microwave", "letter", "billboard", "portable_radio", "universal_ammo", "universal_ammo_crate", "ammo_pack" },
+        },
+        {
+            id = "armor", name = "Armor", color = { 150, 130, 90 }, enabled = true, sort = 70,
+            jobs = { "police", "police_chief", "mayor", "criminal", "hitman", "gun_dealer" }, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = {}, member_jobs = {}, entities = { "kevlar_light", "kevlar_medium", "kevlar_heavy" },
+        },
+        {
+            id = "devices", name = "Devices", color = { 110, 140, 110 }, enabled = true, sort = 80,
+            jobs = { "criminal", "hitman", "gun_dealer", "trader" }, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = {}, member_jobs = {}, entities = { "money_printer", "drug_lab", "gun_lab" },
+        },
+        {
+            id = "tools", name = "Tools", color = { 140, 140, 140 }, enabled = true, sort = 90,
+            jobs = {}, ranks = {}, min_playtime_minutes = 0, price_percent = 100,
+            weapons = { "crowbar" }, member_jobs = {}, entities = {},
         },
     },
     credits = {
@@ -857,9 +872,9 @@ local function migrateMayorPack(payload)
         criminal = { "liferp_lockpick" },
     }
     for _, job in ipairs(payload.jobs) do
+        if type(job) == "table" then job.weapons = type(job.weapons) == "table" and job.weapons or {} end
         local weapons = type(job) == "table" and jobWeapons[job.id] or nil
         if weapons then
-            job.weapons = type(job.weapons) == "table" and job.weapons or {}
             for _, weaponId in ipairs(weapons) do
                 local listed = false
                 for _, existing in ipairs(job.weapons) do
@@ -1040,7 +1055,58 @@ local function migrateSurvivalPack(payload)
     end
     return payload
 end
-    return migrateSurvivalPack(migrateUniversalAmmo(migrateMayorPack(migrateProtectionGrace(migrateJobModels(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))))))))
+-- Existing servers listed every offer in one unrestricted shop category. Move restricted
+-- merchandise into job-restricted categories once; afterwards the admin catalog owns it.
+local function migrateShopRestrictions(payload)
+    payload.categories = type(payload.categories) == "table" and payload.categories or {}
+    local present = {}
+    for _, category in ipairs(payload.categories) do
+        if type(category) == "table" and type(category.id) == "string" then present[category.id] = category end
+    end
+    if present.armor and present.devices and present.tools then return payload end
+    local function removeIds(list, removed)
+        local kept = {}
+        for _, memberId in ipairs(list or {}) do
+            if not removed[memberId] then kept[#kept + 1] = memberId end
+        end
+        return kept
+    end
+    local function defaultCategory(categoryId)
+        for _, category in ipairs(defaults.categories) do
+            if category.id == categoryId then return U.Copy(category) end
+        end
+        return nil
+    end
+    local items = present.items
+    if items then
+        items.entities = removeIds(items.entities, {
+            money_printer = true, drug_lab = true, gun_lab = true, drugs = true,
+            cooked_meat = true, kevlar_light = true, kevlar_medium = true, kevlar_heavy = true,
+        })
+    end
+    local weapons = present.weapons
+    if weapons then
+        weapons.weapons = removeIds(weapons.weapons, { pocket = true, crowbar = true })
+        if type(weapons.jobs) ~= "table" or #weapons.jobs == 0 then
+            weapons.jobs = U.Copy(defaultCategory("weapons").jobs)
+        end
+    end
+    for _, categoryId in ipairs({ "armor", "devices", "tools" }) do
+        if not present[categoryId] then
+            payload.categories[#payload.categories + 1] = defaultCategory(categoryId)
+        end
+    end
+    return payload
+end
+-- Legacy catalogs stored an empty usable action, which is not an ItemUse value.
+local function migrateEmptyItemUse(payload)
+    payload.items = type(payload.items) == "table" and payload.items or {}
+    for _, item in ipairs(payload.items) do
+        if type(item) == "table" and item.usable == "" then item.usable = "none" end
+    end
+    return payload
+end
+    return migrateEmptyItemUse(migrateShopRestrictions(migrateSurvivalPack(migrateUniversalAmmo(migrateMayorPack(migrateProtectionGrace(migrateJobModels(migrateRadioHost(migrateDonationJar(migrateWeaponBatchFlags(migrateItemShopFlags(migrateItemUseSounds(migrateCategoryMembers(migrateEnabledChannels(merge(defaults, payload)))))))))))))))
 end
 
 function Schema.GetEntry(key)

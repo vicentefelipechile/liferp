@@ -22,12 +22,8 @@ MoneyGiver.Requires("Players", "Dimensions")
 local TOOL_CLASS = "fesi_moneygiver"
 local MONEY_CLASS = "liferp_money"
 local CHEQUE_CLASS = "liferp_cheque"
-local MONEY_MODEL = "models/props/cs_assault/Money.mdl"
-local MONEY_FALLBACK_MODEL = "models/props_lab/box01a.mdl"
-local CHEQUE_MODEL = "models/props_c17/paper01.mdl"
-local CHEQUE_FALLBACK_MODEL = "models/props_lab/clipboard.mdl"
-local DROP_DISTANCE = 40
-local DROP_HEIGHT = 12
+local DROP_DISTANCE = 48
+local DROP_HEIGHT = 8
 local USE_RANGE = 120
 local GIVE_RANGE_FALLBACK = 160
 local MAX_WORLD_DROPS = 64
@@ -61,13 +57,42 @@ local function giveRange()
     return math.max(32, tonumber(LifeRP.Config.Get("economy.direct_pay_range")))
 end
 
-local function validModel(preferred, fallback)
-    if util.IsValidModel(preferred) then return preferred end
-    return fallback
-end
-
 local function dropPosition(ply)
-    return ply:GetPos() + ply:GetAimVector() * DROP_DISTANCE + Vector(0, 0, DROP_HEIGHT)
+    local aim = ply:GetAimVector()
+    local forward = Vector(aim.x, aim.y, 0)
+    if forward:LengthSqr() < 0.001 then
+        forward = ply:GetForward()
+        forward.z = 0
+    end
+    if forward:LengthSqr() < 0.001 then
+        return ply:GetPos() + Vector(0, 0, DROP_HEIGHT)
+    end
+    forward:Normalize()
+
+    local origin = ply:GetPos() + Vector(0, 0, 24)
+    local target = origin + forward * DROP_DISTANCE
+    local wallTrace = util.TraceHull({
+        start = origin,
+        endpos = target,
+        mins = Vector(-6, -6, -6),
+        maxs = Vector(6, 6, 6),
+        filter = ply,
+        mask = MASK_SOLID,
+    })
+    if wallTrace.Hit then
+        target = wallTrace.HitPos - wallTrace.Normal * 8
+    end
+
+    local floorTrace = util.TraceLine({
+        start = target,
+        endpos = target - Vector(0, 0, 200),
+        filter = ply,
+        mask = MASK_SOLID,
+    })
+    if not floorTrace.Hit then
+        target = ply:GetPos() + forward * 16 + Vector(0, 0, DROP_HEIGHT)
+    end
+    return target
 end
 
 local function sameDimension(a, b)
@@ -162,7 +187,6 @@ local function spawnMoneyEntity(drop)
     ent:Activate()
     ent.LifeRPMoneyId = drop.id
     ent:SetAmount(tonumber(drop.amount) or 0)
-    ent:SetModel(validModel(MONEY_MODEL, MONEY_FALLBACK_MODEL))
     return ent
 end
 
@@ -181,7 +205,6 @@ local function spawnChequeEntity(cheque)
     ent:SetAmount(tonumber(cheque.amount) or 0)
     ent:SetRecipientName(cheque.recipientName or "Unknown")
     ent:SetWriterName(cheque.writerName or "Unknown")
-    ent:SetModel(validModel(CHEQUE_MODEL, CHEQUE_FALLBACK_MODEL))
     return ent
 end
 
@@ -782,8 +805,11 @@ MoneyGiver.Start(function()
         end)
     end)
 
-    MoneyGiver.Hook("PlayerCanPickupWeapon", function(_, weapon)
-        if IsValid(weapon) and weapon:GetClass() == TOOL_CLASS then return false end
+    MoneyGiver.Hook("PlayerCanPickupWeapon", function(ply, weapon)
+        if IsValid(weapon) and weapon:GetClass() == TOOL_CLASS then
+            local owner = weapon:GetOwner()
+            if IsValid(owner) and owner ~= ply then return false end
+        end
     end)
 
     MoneyGiver.Hook("canDropWeapon", function(_, weapon)

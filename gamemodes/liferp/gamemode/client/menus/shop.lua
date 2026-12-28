@@ -17,13 +17,20 @@ local UI = LifeRP.UI
 local Shop = LifeRP.Core.Extend("menus").To("shop")
 local Shared = Shop.Category().Shared
 
-local CARD_HEIGHT = 72
+local CARD_HEIGHT = 92
 local CARD_GAP = 8
-local ICON_SIZE = 44
-local BUY_WIDTH = 124
+local CARD_MIN_W = 252
+local CARD_PAD = 8
+local ICON_H = 56
+local ICON_SIZE = 48
+local STAR_SIZE = 28
+local BUY_WIDTH = 110
+local BUY_HEIGHT = 32
 local SEARCH_TALL = 32
 local SUBTAB_HEIGHT = 30
+local SECTION_GAP = 8
 local FAVOURITES_COOKIE = "liferp.favourites.shop"
+local COLLAPSED_COOKIE = "liferp.collapsed.shop"
 
 local livePage = nil
 local buyButtons = {}
@@ -32,8 +39,8 @@ local buyButtons = {}
 -- Helpers
 -- =========================================================================================================
 
-local function loadFavouriteIds()
-    local raw = cookie.GetString(FAVOURITES_COOKIE, "")
+local function loadIdList(key)
+    local raw = cookie.GetString(key, "")
     if raw == "" then return {} end
     local data = util.JSONToTable(raw)
     if type(data) ~= "table" then return {} end
@@ -47,9 +54,17 @@ local function loadFavouriteIds()
     return list
 end
 
-local favouriteIds = loadFavouriteIds()
+local function saveIdList(key, list)
+    cookie.Set(key, util.TableToJSON(list))
+end
+
+local favouriteIds = loadIdList(FAVOURITES_COOKIE)
 local favouriteSet = {}
 for _, offerKey in ipairs(favouriteIds) do favouriteSet[offerKey] = true end
+
+local collapsedIds = loadIdList(COLLAPSED_COOKIE)
+local collapsedSet = {}
+for _, sectionKey in ipairs(collapsedIds) do collapsedSet[sectionKey] = true end
 
 local function saveFavourites()
     local ordered = {}
@@ -62,7 +77,21 @@ local function saveFavourites()
         if not present then ordered[#ordered + 1] = offerKey end
     end
     favouriteIds = ordered
-    cookie.Set(FAVOURITES_COOKIE, util.TableToJSON(favouriteIds))
+    saveIdList(FAVOURITES_COOKIE, favouriteIds)
+end
+
+local function saveCollapsed()
+    local ordered = {}
+    for _, sectionKey in ipairs(collapsedIds) do
+        if collapsedSet[sectionKey] then ordered[#ordered + 1] = sectionKey end
+    end
+    for sectionKey in pairs(collapsedSet) do
+        local present = false
+        for _, existing in ipairs(ordered) do if existing == sectionKey then present = true end end
+        if not present then ordered[#ordered + 1] = sectionKey end
+    end
+    collapsedIds = ordered
+    saveIdList(COLLAPSED_COOKIE, collapsedIds)
 end
 
 local function drawStar(w, h, filled)
@@ -190,6 +219,19 @@ local function buyOffer(item, buy)
     end)
 end
 
+local function offerTitle(item)
+    local titleText = item.name or "Item"
+    if (tonumber(item.quantity) or 1) > 1 then
+        titleText = string.format("%s  x%s", titleText, tostring(item.quantity))
+    end
+    return titleText
+end
+
+local function offerDetail(item)
+    local width, height = itemSize(item.itemId)
+    return string.format("%s · %dx%d", UI.Money(item.price or 0), width, height)
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -200,9 +242,13 @@ local function buildShop(page)
     local catalog = {}
     local cardEntries = {}
     local sectionPanels = {}
+    local sectionOrder = {}
+    local contentPanel = nil
+    local emptyPanel = nil
     local sortMode = "order"
     local showFavourites = true
     local subTab = "weapons"
+    local buildSections, applyFilters, toggleFavourite
 
     local search = UI.TextEntry(page)
     search:Dock(TOP)
@@ -237,8 +283,6 @@ local function buildShop(page)
     subtabHost.Paint = function() end
 
     local subtabButtons = {}
-    local rebuildSections
-    local applyFilters
     local function subtabButton(text, kind)
         local button = UI.Button(subtabHost, text)
         button:Dock(LEFT)
@@ -273,19 +317,6 @@ local function buildShop(page)
     local scroll = UI.Scroll(page)
     scroll:Dock(FILL)
 
-    local function sortedItems(items)
-        local list = {}
-        for _, item in ipairs(items) do list[#list + 1] = item end
-        if sortMode == "price_asc" then
-            table.sort(list, function(a, b) return (a.price or 0) < (b.price or 0) end)
-        elseif sortMode == "price_desc" then
-            table.sort(list, function(a, b) return (a.price or 0) > (b.price or 0) end)
-        elseif sortMode == "name" then
-            table.sort(list, function(a, b) return (a.name or "") < (b.name or "") end)
-        end
-        return list
-    end
-
     local function createShopCard(parent, item, accent)
         local card = vgui.Create("DPanel", parent)
         card:SetSize(200, CARD_HEIGHT)
@@ -299,9 +330,6 @@ local function buildShop(page)
         end
 
         local iconHost = vgui.Create("DPanel", card)
-        iconHost:Dock(LEFT)
-        iconHost:SetWide(ICON_SIZE + UI.Spacing.sm)
-        iconHost:DockMargin(UI.Spacing.xs, UI.Spacing.xs, UI.Spacing.xs, UI.Spacing.xs)
         iconHost.Paint = function(_, w, h)
             surface.SetDrawColor(UI.Theme.background)
             surface.DrawRect(0, 0, w, h)
@@ -315,41 +343,19 @@ local function buildShop(page)
 
         local offerKey = item.itemId .. "@" .. item.categoryId
         local star = vgui.Create("DPanel", card)
-        star:Dock(TOP)
-        star:SetSize(28, 28)
-        star:DockMargin(0, UI.Spacing.xs, UI.Spacing.xs, 0)
         star:SetCursor("hand")
         star.Paint = function(self, w, h) drawStar(w, h, favouriteSet[offerKey] == true) end
         star.OnMousePressed = function(_, code)
             if code ~= MOUSE_LEFT then return end
-            if favouriteSet[offerKey] then
-                favouriteSet[offerKey] = nil
-            else
-                favouriteSet[offerKey] = true
-            end
-            saveFavourites()
-            rebuildSections()
+            toggleFavourite(item, offerKey)
         end
 
-        local titleText = item.name or "Item"
-        if (tonumber(item.quantity) or 1) > 1 then
-            titleText = string.format("%s  x%s", titleText, tostring(item.quantity))
-        end
-        local name = UI.Label(card, titleText, "LifeRP.Subtitle")
-        name:Dock(TOP)
-        name:SetTall(22)
-        name:DockMargin(UI.Spacing.xs, UI.Spacing.xs, 0, 0)
-        name:SetMouseInputEnabled(false)
+        local nameLabel = UI.Label(card, offerTitle(item), "LifeRP.Subtitle")
+        nameLabel:SetMouseInputEnabled(false)
 
-        local width, height = itemSize(item.itemId)
-        local detail = UI.Label(card, string.format("%s · %dx%d", UI.Money(item.price or 0), width, height),
-            "LifeRP.Small", UI.Theme.muted)
-        detail:Dock(TOP)
-        detail:SetTall(18)
-        detail:DockMargin(UI.Spacing.xs, 0, 0, 0)
+        local detail = UI.Label(card, offerDetail(item), "LifeRP.Small", UI.Theme.muted)
         detail:SetMouseInputEnabled(false)
 
-        local price = tonumber(item.price) or 0
         local buy
         buy = UI.Button(card, "Buy", function()
             Core.Request("inventory.snapshot", {}, function(result)
@@ -372,16 +378,11 @@ local function buildShop(page)
                 proceed()
             end)
         end, "primary")
-        buy:Dock(BOTTOM)
-        buy:SetWide(BUY_WIDTH)
-        buy:DockMargin(0, 0, UI.Spacing.xs, UI.Spacing.xs)
-        buy:Dock(RIGHT)
-        buy:DockMargin(0, 0, UI.Spacing.xs, UI.Spacing.xs)
 
         local normalPaint = buy.Paint
         local function setAffordable(cashNow)
             -- Affordability only dims the button; the server stays the authority and answers with the exact error.
-            if cashNow >= price then
+            if cashNow >= (tonumber(item.price) or 0) then
                 buy.Paint = normalPaint
             else
                 buy.Paint = function(self, w, h)
@@ -397,20 +398,197 @@ local function buildShop(page)
         buyButtons[#buyButtons + 1] = { button = buy, setAffordable = setAffordable }
         setAffordable(cash())
 
+        card.detailLabel = detail
+        card.nameLabel = nameLabel
+        card.buyButton = buy
+        card.PerformLayout = function(self, w, h)
+            local textX = CARD_PAD + ICON_H + UI.Spacing.sm
+            iconHost:SetPos(CARD_PAD, math.floor((h - ICON_H) / 2))
+            iconHost:SetSize(ICON_H, ICON_H)
+            star:SetPos(w - STAR_SIZE - CARD_PAD, CARD_PAD)
+            star:SetSize(STAR_SIZE, STAR_SIZE)
+            nameLabel:SetPos(textX, CARD_PAD + 2)
+            local nameW = math.max(40, w - textX - STAR_SIZE - CARD_PAD * 2)
+            nameLabel:SetSize(nameW, 20)
+            nameLabel:SetText(UI.FitText(offerTitle(item), "LifeRP.Subtitle", nameW))
+            detail:SetPos(textX, CARD_PAD + 26)
+            detail:SetSize(math.max(40, w - textX - BUY_WIDTH - CARD_PAD * 2), 18)
+            buy:SetPos(w - BUY_WIDTH - CARD_PAD, h - BUY_HEIGHT - CARD_PAD)
+            buy:SetSize(BUY_WIDTH, BUY_HEIGHT)
+        end
+
         return card
     end
 
-    rebuildSections = function()
-        local scrollPos = 0
-        if IsValid(scroll) then
-            local bar = scroll:GetVBar()
-            if IsValid(bar) then scrollPos = bar:GetScroll() or 0 end
+    local function addShopCard(sectionKey, item, accent)
+        local panels = sectionPanels[sectionKey]
+        local card = createShopCard(panels.grid, item, accent)
+        local offerKey = item.itemId .. "@" .. item.categoryId
+        local entry = {
+            offerKey = offerKey,
+            item = item,
+            sectionKey = sectionKey,
+            card = card,
+            detailLabel = card.detailLabel,
+            nameLabel = card.nameLabel,
+            buyButton = card.buyButton,
+            order = #cardEntries + 1,
+            kind = isWeaponItem(item.itemId) and "weapons" or "entities",
+            searchText = string.lower((item.name or "") .. " " .. (item.description or "")),
+        }
+        cardEntries[#cardEntries + 1] = entry
+        return entry
+    end
+
+    local function resortCards()
+        local grouped = {}
+        for _, entry in ipairs(cardEntries) do
+            grouped[entry.sectionKey] = grouped[entry.sectionKey] or {}
+            local rows = grouped[entry.sectionKey]
+            rows[#rows + 1] = entry
         end
+        local function comesBefore(left, right)
+            if sortMode == "price_asc" then return (left.item.price or 0) < (right.item.price or 0) end
+            if sortMode == "price_desc" then return (left.item.price or 0) > (right.item.price or 0) end
+            if sortMode == "name" then return (left.item.name or "") < (right.item.name or "") end
+            return left.order < right.order
+        end
+        local reordered = {}
+        for _, sectionKey in ipairs(sectionOrder) do
+            local rows = grouped[sectionKey]
+            if rows then
+                table.sort(rows, comesBefore)
+                for _, entry in ipairs(rows) do reordered[#reordered + 1] = entry end
+            end
+        end
+        cardEntries = reordered
+    end
+
+    local function createSection(sectionKey, title, color)
+        local header = vgui.Create("DPanel", contentPanel)
+        header:Dock(TOP)
+        header:SetTall(30)
+        header:DockMargin(0, SECTION_GAP, 0, UI.Spacing.xs)
+        header:SetCursor("hand")
+        header.Paint = function(_, w, h)
+            surface.SetDrawColor(UI.Theme.panelAlt)
+            surface.DrawRect(0, 0, w, h)
+            surface.SetDrawColor(color)
+            surface.DrawRect(0, 0, 3, h)
+        end
+        local titleLabel = UI.Label(header, title, "LifeRP.Subtitle")
+        titleLabel:Dock(FILL)
+        titleLabel:DockMargin(UI.Spacing.sm, 4, 0, 0)
+        titleLabel:SetMouseInputEnabled(false)
+        header.OnMousePressed = function(_, code)
+            if code ~= MOUSE_LEFT then return end
+            if collapsedSet[sectionKey] then
+                collapsedSet[sectionKey] = nil
+                for index, existing in ipairs(collapsedIds) do
+                    if existing == sectionKey then table.remove(collapsedIds, index) break end
+                end
+            else
+                collapsedSet[sectionKey] = true
+                collapsedIds[#collapsedIds + 1] = sectionKey
+            end
+            saveCollapsed()
+            applyFilters()
+        end
+
+        local grid = vgui.Create("DPanel", contentPanel)
+        grid:Dock(TOP)
+        grid:SetTall(0)
+        grid.Paint = function() end
+        grid.PerformLayout = function(self)
+            local width = self:GetWide()
+            if width < 10 then width = 400 end
+            local cols = math.max(1, math.floor((width + CARD_GAP) / (CARD_MIN_W + CARD_GAP)))
+            local cardW = math.floor((width - (cols - 1) * CARD_GAP) / cols)
+            local visibleIndex = 0
+            for _, entry in ipairs(cardEntries) do
+                if entry.sectionKey == sectionKey and IsValid(entry.card) and entry.card:IsVisible() then
+                    local col = visibleIndex % cols
+                    local row = math.floor(visibleIndex / cols)
+                    entry.card:SetWide(cardW)
+                    entry.card:SetPos(col * (cardW + CARD_GAP), row * (CARD_HEIGHT + CARD_GAP))
+                    visibleIndex = visibleIndex + 1
+                end
+            end
+            local rows = math.ceil(visibleIndex / cols)
+            self:SetTall(rows > 0 and (rows * CARD_HEIGHT + (rows - 1) * CARD_GAP) or 0)
+        end
+
+        sectionPanels[sectionKey] = { header = header, grid = grid, title = titleLabel, baseTitle = title }
+        sectionOrder[#sectionOrder + 1] = sectionKey
+        return sectionPanels[sectionKey]
+    end
+
+    toggleFavourite = function(item, offerKey)
+        if favouriteSet[offerKey] then
+            favouriteSet[offerKey] = nil
+        else
+            favouriteSet[offerKey] = true
+        end
+        saveFavourites()
+        if favouriteSet[offerKey] then
+            addShopCard("favourites", item, UI.Theme.accent)
+            resortCards()
+        else
+            for index, entry in ipairs(cardEntries) do
+                if entry.sectionKey == "favourites" and entry.offerKey == offerKey then
+                    if IsValid(entry.card) then entry.card:Remove() end
+                    for buyIndex, buyEntry in ipairs(buyButtons) do
+                        if buyEntry.button == entry.buyButton then
+                            table.remove(buyButtons, buyIndex)
+                            break
+                        end
+                    end
+                    table.remove(cardEntries, index)
+                    break
+                end
+            end
+        end
+        applyFilters()
+    end
+
+    applyFilters = function()
+        local query = string.lower(search:GetValue() or "")
+        local sectionHasCards = {}
+        for _, entry in ipairs(cardEntries) do
+            local visible = entry.kind == subTab
+                and (query == "" or string.find(entry.searchText, query, 1, true) ~= nil)
+            if IsValid(entry.card) then entry.card:SetVisible(visible) end
+            if visible then sectionHasCards[entry.sectionKey] = true end
+        end
+        local anySection = false
+        for _, sectionKey in ipairs(sectionOrder) do
+            local panels = sectionPanels[sectionKey]
+            local sectionOn = sectionHasCards[sectionKey] == true
+            if sectionKey == "favourites" and not showFavourites then sectionOn = false end
+            local collapsed = sectionOn and collapsedSet[sectionKey] == true and query == ""
+            if IsValid(panels.header) then panels.header:SetVisible(sectionOn) end
+            if IsValid(panels.grid) then
+                panels.grid:SetVisible(sectionOn and not collapsed)
+                if sectionOn and not collapsed then panels.grid:InvalidateLayout(true) end
+            end
+            if IsValid(panels.title) then
+                panels.title:SetText((collapsed and "▸  " or "▾  ") .. panels.baseTitle)
+            end
+            if sectionOn then anySection = true end
+        end
+        if IsValid(emptyPanel) then emptyPanel:SetVisible(not anySection) end
+        if IsValid(contentPanel) then contentPanel:InvalidateLayout(true) end
+    end
+
+    buildSections = function()
         scroll:Clear()
         buyButtons = {}
-        cardEntries = {}
         sectionPanels = {}
-        local content = Shared.makeScrollContent(scroll)
+        cardEntries = {}
+        sectionOrder = {}
+        contentPanel = Shared.makeScrollContent(scroll)
+        emptyPanel = UI.Empty(contentPanel, "No offers", "")
+        emptyPanel:SetVisible(false)
 
         local offerByKey = {}
         for _, group in ipairs(catalog) do
@@ -419,119 +597,83 @@ local function buildShop(page)
             end
         end
 
-        local sections = {}
-        if showFavourites then
-            local favItems = {}
-            for _, offerKey in ipairs(favouriteIds) do
-                if favouriteSet[offerKey] and offerByKey[offerKey] then
-                    favItems[#favItems + 1] = offerByKey[offerKey]
-                end
+        createSection("favourites", "Favourites", UI.Theme.accent)
+        for _, group in ipairs(catalog) do
+            if group.items and #group.items > 0 then
+                createSection("group:" .. tostring(group.id), group.name or "Shop", Shared.categoryColor(group.color))
             end
-            if #favItems > 0 then
-                sections[#sections + 1] = { key = "favourites", title = "Favourites", color = UI.Theme.accent, items = favItems }
+        end
+
+        for _, offerKey in ipairs(favouriteIds) do
+            if favouriteSet[offerKey] and offerByKey[offerKey] then
+                addShopCard("favourites", offerByKey[offerKey], UI.Theme.accent)
             end
         end
         for _, group in ipairs(catalog) do
-            if group.items and #group.items > 0 then
-                sections[#sections + 1] = {
-                    key = "group:" .. tostring(group.id), title = group.name or "Shop",
-                    color = Shared.categoryColor(group.color), items = group.items,
-                }
-            end
-        end
-
-        for _, section in ipairs(sections) do
-            local header = vgui.Create("DPanel", content)
-            header:Dock(TOP)
-            header:SetTall(30)
-            header:DockMargin(0, UI.Spacing.sm, 0, UI.Spacing.xs)
-            header.Paint = function(_, w, h)
-                surface.SetDrawColor(UI.Theme.panelAlt)
-                surface.DrawRect(0, 0, w, h)
-                surface.SetDrawColor(section.color)
-                surface.DrawRect(0, 0, 3, h)
-            end
-            local title = UI.Label(header, section.title, "LifeRP.Subtitle")
-            title:Dock(FILL)
-            title:DockMargin(UI.Spacing.sm, 4, 0, 0)
-            title:SetMouseInputEnabled(false)
-
-            local grid = vgui.Create("DPanel", content)
-            grid:Dock(TOP)
-            grid:SetTall(0)
-            grid.Paint = function() end
-            grid.PerformLayout = function(self)
-                local width = self:GetWide()
-                if width < 10 then width = 400 end
-                local cols = math.max(1, math.floor((width + CARD_GAP) / (260 + CARD_GAP)))
-                local cardW = math.floor((width - (cols - 1) * CARD_GAP) / cols)
-                local visibleIndex = 0
-                for _, entry in ipairs(cardEntries) do
-                    if entry.sectionKey == section.key and IsValid(entry.card) and entry.card:IsVisible() then
-                        local col = visibleIndex % cols
-                        local row = math.floor(visibleIndex / cols)
-                        entry.card:SetWide(cardW)
-                        entry.card:SetPos(col * (cardW + CARD_GAP), row * (CARD_HEIGHT + CARD_GAP))
-                        visibleIndex = visibleIndex + 1
-                    end
+            local sectionKey = "group:" .. tostring(group.id)
+            if sectionPanels[sectionKey] then
+                for _, item in ipairs(group.items or {}) do
+                    addShopCard(sectionKey, item, Shared.categoryColor(group.color))
                 end
-                local rows = math.ceil(visibleIndex / cols)
-                self:SetTall(rows > 0 and (rows * CARD_HEIGHT + (rows - 1) * CARD_GAP) or 0)
-            end
-
-            sectionPanels[section.key] = { header = header, grid = grid }
-            for _, item in ipairs(sortedItems(section.items)) do
-                local card = createShopCard(grid, item, Shared.categoryColor(item.color or section.color))
-                cardEntries[#cardEntries + 1] = {
-                    sectionKey = section.key,
-                    card = card,
-                    kind = isWeaponItem(item.itemId) and "weapons" or "entities",
-                    searchText = string.lower((item.name or "") .. " " .. (item.description or "")),
-                }
             end
         end
 
-        if #sections == 0 then
-            UI.Empty(content, "No offers", "")
-        end
-
-        content:InvalidateLayout(true)
-        if IsValid(scroll) then
-            local bar = scroll:GetVBar()
-            if IsValid(bar) and scrollPos > 0 then bar:SetScroll(scrollPos) end
-        end
+        resortCards()
         applyFilters()
     end
 
-    applyFilters = function()
-        local query = string.lower(search:GetValue() or "")
-        local sectionVisible = {}
-        for _, entry in ipairs(cardEntries) do
-            local visible = entry.kind == subTab
-                and (query == "" or string.find(entry.searchText, query, 1, true) ~= nil)
-            if IsValid(entry.card) then entry.card:SetVisible(visible) end
-            if visible then sectionVisible[entry.sectionKey] = true end
-        end
-        for key, panels in pairs(sectionPanels) do
-            local visible = sectionVisible[key] == true
-            if IsValid(panels.header) then panels.header:SetVisible(visible) end
-            if IsValid(panels.grid) then
-                panels.grid:SetVisible(visible)
-                panels.grid:InvalidateLayout(true)
+    -- A published price change updates the visible cards in place. Only a catalog whose
+    -- offer set changed falls back to a structural rebuild.
+    local function refreshCatalogPrices(newCatalog)
+        if not IsValid(contentPanel) then return false end
+        local freshByKey = {}
+        for _, group in ipairs(newCatalog) do
+            for _, item in ipairs(group.items or {}) do
+                freshByKey[item.itemId .. "@" .. item.categoryId] = item
             end
         end
+        local groupKeys = {}
+        for _, entry in ipairs(cardEntries) do
+            if entry.sectionKey ~= "favourites" then groupKeys[entry.offerKey] = true end
+        end
+        local freshCount = 0
+        for _ in pairs(freshByKey) do freshCount = freshCount + 1 end
+        local groupCount = 0
+        for _ in pairs(groupKeys) do groupCount = groupCount + 1 end
+        if freshCount ~= groupCount then return false end
+        for _, entry in ipairs(cardEntries) do
+            local fresh = freshByKey[entry.offerKey]
+            if not fresh or fresh.model ~= entry.item.model then return false end
+        end
+        for _, entry in ipairs(cardEntries) do
+            local fresh = freshByKey[entry.offerKey]
+            entry.item.price = fresh.price
+            entry.item.name = fresh.name
+            entry.item.description = fresh.description
+            entry.item.quantity = fresh.quantity
+            entry.searchText = string.lower((fresh.name or "") .. " " .. (fresh.description or ""))
+            if IsValid(entry.detailLabel) then entry.detailLabel:SetText(offerDetail(entry.item)) end
+            if IsValid(entry.card) then entry.card:InvalidateLayout(true) end
+        end
+        for _, entry in ipairs(buyButtons) do
+            if IsValid(entry.button) then entry.setAffordable(cash()) end
+        end
+        resortCards()
+        applyFilters()
+        return true
     end
 
     sortCombo.OnSelect = function(_, _, _, value)
         sortMode = value or "order"
-        rebuildSections()
+        resortCards()
+        applyFilters()
     end
 
     favouriteToggle.DoClick = function()
         showFavourites = not showFavourites
         favouriteToggle.LifeRPActive = showFavourites
         favouriteToggle:SetText((showFavourites and "✓ " or "") .. "Show favourite")
-        rebuildSections()
+        applyFilters()
     end
 
     local function loadCatalog()
@@ -542,7 +684,9 @@ local function buildShop(page)
                 return
             end
             catalog = result.data.groups or {}
-            rebuildSections()
+            if not refreshCatalogPrices(catalog) then
+                buildSections()
+            end
         end)
     end
 
@@ -570,7 +714,7 @@ Shop.Start(function(ctx)
         end
     end)
 
-    -- A published price change refetches the catalog into the still-open shop.
+    -- A published price change refreshes the still-open shop in place.
     -- livePage and refreshShop are only set together, by buildShop.
     LifeRP.Config.OnChange("menus.shop", function()
         if IsValid(livePage) then Shared.refreshShop() end

@@ -261,8 +261,6 @@ local function demoteInternal(actor, targetPly, reason)
     local banSeconds = tonumber(LifeRP.Config.Get("police.demote_ban_time")) or 120
     local bansUntil = now() + banSeconds
     Shared.Storage.Transaction(function()
-        Shared.Storage.Query("UPDATE liferp_characters SET job_id = 'citizen', revision = revision + 1, last_seen = " .. now()
-            .. " WHERE id = " .. Shared.Storage.Escape(targetCharacter.id))
         if groupName then
             for jobId in pairs(DEMOTE_GROUPS[groupName]) do
                 Shared.Storage.Query("INSERT OR REPLACE INTO liferp_job_bans(character_id, job_id, until) VALUES("

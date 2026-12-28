@@ -72,8 +72,12 @@ local function hasMayorPower(actor)
 end
 
 local function mayorCharacterId()
-    local row = Shared.Storage.Row("SELECT id FROM liferp_characters WHERE job_id = 'mayor' ORDER BY id ASC LIMIT 1")
-    return row and row.id or nil
+    local players = Core.Service("Players")
+    for _, ply in ipairs(player.GetAll()) do
+        local character = players.GetCharacter(ply)
+        if character and character.jobId == "mayor" then return character.id end
+    end
+    return nil
 end
 
 local function getLaws()
@@ -142,10 +146,6 @@ local function finishElectionIfDue()
         return
     end
 
-    Shared.Storage.Transaction(function()
-        Shared.Storage.Query("UPDATE liferp_characters SET job_id = 'mayor', revision = revision + 1, last_seen = " .. Shared.now()
-            .. " WHERE id = " .. Shared.Storage.Escape(winnerId))
-    end)
     local players = Core.Service("Players")
     local winnerPly = players.GetPlayerByCharacterId(winnerId)
     local winnerName = state.candidateNames and state.candidateNames[winnerId] or winnerId
@@ -247,12 +247,17 @@ local function runTaxes()
     local lastProperty = tonumber(metaGet("mayor.last_property_tax", 0)) or 0
     if propertyPct > 0 and Shared.now() - lastProperty >= TAX_INTERVAL then
         metaSet("mayor.last_property_tax", Shared.now())
-        local rows = Shared.Storage.Query("SELECT p.price AS price, p.owner_character_id AS character_id, c.job_id AS job_id"
-            .. " FROM liferp_properties p LEFT JOIN liferp_characters c ON c.id = p.owner_character_id"
-            .. " WHERE p.owner_character_id IS NOT NULL AND p.owner_character_id <> ''")
+        local onlineJobs = {}
+        for _, ply in ipairs(player.GetAll()) do
+            local character = players.GetCharacter(ply)
+            if character then onlineJobs[character.id] = character.jobId end
+        end
+        local rows = Shared.Storage.Query("SELECT price AS price, owner_character_id AS character_id"
+            .. " FROM liferp_properties"
+            .. " WHERE owner_character_id IS NOT NULL AND owner_character_id <> ''")
         if rows then
             for _, row in ipairs(rows) do
-                if row.job_id == "citizen" then
+                if (onlineJobs[row.character_id] or "citizen") == "citizen" then
                     local amount = math.floor((tonumber(row.price) or 0) * propertyPct / 100)
                     if amount > 0 then
                         local ok = pcall(economy.Debit, row.character_id, amount, "Property tax", Shared.Storage.GenerateId("ptax"), Core.Console)

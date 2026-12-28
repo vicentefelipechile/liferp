@@ -391,7 +391,7 @@ Ui.Start(function(ctx)
                 if IsValid(UI.MainFrame) then
                     UI.Close(UI.MainFrame)
                 else
-                    UI.OpenMain(UI.CurrentMainTab or "jobs")
+                    UI.OpenMain(UI.CurrentMainTab)
                 end
                 return true
             elseif bind == "gm_showteam" then
@@ -409,7 +409,7 @@ Ui.Start(function(ctx)
         end)
 
         concommand.Add("liferp_menu", function(_, _, args)
-            UI.OpenMain(args[1] or "jobs")
+            UI.OpenMain(args[1])
         end)
         concommand.Add("liferp_inventory", function()
             UI.ToggleInventory()

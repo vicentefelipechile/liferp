@@ -21,9 +21,13 @@ LifeRP.Internal.SchemaInternal = Internal
 
 local knownCapabilities = {
     ["police.arrest"] = true,
+    ["police.chief"] = true,
     ["players.heal"] = true,
     ["heists.rob"] = true,
     ["radio.host"] = true,
+    ["mayor.manage"] = true,
+    ["hitman.contracts"] = true,
+    ["agenda.edit"] = true,
 }
 
 local knownJobTools = {
@@ -187,6 +191,25 @@ local function validateJobs(jobs, errors, payload)
                 job.enabled = true
             elseif type(job.enabled) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
+            end
+            if job.weapons ~= nil then
+                if type(job.weapons) ~= "table" then
+                    Internal.failure(errors, prefix .. ".weapons", "Job weapons must be a list of weapon classes.")
+                elseif #job.weapons > 32 then
+                    Internal.failure(errors, prefix .. ".weapons", "A job may carry at most 32 weapons.")
+                else
+                    local seenWeapons = {}
+                    for weaponIndex, weaponClass in ipairs(job.weapons) do
+                        local weaponPrefix = prefix .. ".weapons[" .. weaponIndex .. "]"
+                        if type(weaponClass) ~= "string" or weaponClass == "" or #weaponClass > 64 or not weaponClass:match("^[a-z0-9_]+$") then
+                            Internal.failure(errors, weaponPrefix, "Weapon class must be lowercase letters, digits or underscore.")
+                        elseif seenWeapons[weaponClass] then
+                            Internal.failure(errors, weaponPrefix, "Duplicate weapon class.")
+                        else
+                            seenWeapons[weaponClass] = true
+                        end
+                    end
+                end
             end
             validateJobReferenceList(job.requirements, "requirements", itemSet, "required item", errors, prefix)
             validateJobReferenceList(job.reward_items, "reward_items", itemSet, "reward item", errors, prefix)

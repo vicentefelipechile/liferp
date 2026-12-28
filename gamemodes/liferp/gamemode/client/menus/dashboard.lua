@@ -14,9 +14,11 @@ local UI = LifeRP.UI
 local Dashboard = LifeRP.Core.Extend("menus").To("dashboard")
 local Shared = Dashboard.Category().Shared
 
-local DONUT_W = 190
-local DONUT_H = 190
-local RICHEST_ICON = 104
+local DONUT_W = 168
+local DONUT_H = 168
+local DONUT_ROW_H = 168
+local RICHEST_ICON = 96
+local RICHEST_LABELS_Y = 106
 local FAV_CARD_H = 56
 local STAFF_ROW_H = 48
 local GRID_GAP = 8
@@ -37,30 +39,31 @@ local function compactMoney(amount)
     return UI.Money(value)
 end
 
-local function drawSegment(cx, cy, outerR, innerR, startFrac, endFrac, color)
-    local steps = math.max(2, math.ceil((endFrac - startFrac) * 40))
-    local vertices = {}
-    for i = 0, steps do
-        local angle = math.rad(-90 + (startFrac + (endFrac - startFrac) * i / steps) * 360)
-        vertices[#vertices + 1] = { x = cx + math.cos(angle) * outerR, y = cy + math.sin(angle) * outerR }
-    end
-    for i = steps, 0, -1 do
-        local angle = math.rad(-90 + (startFrac + (endFrac - startFrac) * i / steps) * 360)
-        vertices[#vertices + 1] = { x = cx + math.cos(angle) * innerR, y = cy + math.sin(angle) * innerR }
-    end
+local function drawRing(cx, cy, outerR, innerR, startFrac, endFrac, color)
+    if endFrac <= startFrac then return end
+    local steps = math.max(1, math.ceil((endFrac - startFrac) * 48))
     draw.NoTexture()
     surface.SetDrawColor(color)
-    surface.DrawPoly(vertices)
+    for i = 0, steps - 1 do
+        local first = -90 + (startFrac + (endFrac - startFrac) * i / steps) * 360
+        local second = -90 + (startFrac + (endFrac - startFrac) * (i + 1) / steps) * 360
+        surface.DrawPoly({
+            { x = cx + math.cos(math.rad(first)) * outerR, y = cy + math.sin(math.rad(first)) * outerR },
+            { x = cx + math.cos(math.rad(second)) * outerR, y = cy + math.sin(math.rad(second)) * outerR },
+            { x = cx + math.cos(math.rad(second)) * innerR, y = cy + math.sin(math.rad(second)) * innerR },
+            { x = cx + math.cos(math.rad(first)) * innerR, y = cy + math.sin(math.rad(first)) * innerR },
+        })
+    end
 end
 
 local function drawDonut(panel, w, h)
     local cx, cy = w / 2, h / 2
-    local outerR = math.min(w, h) / 2 - 6
-    local innerR = outerR - 16
-    drawSegment(cx, cy, outerR, innerR, 0, 1, UI.Theme.border)
+    local outerR = math.min(w, h) / 2 - 4
+    local innerR = outerR - 15
+    drawRing(cx, cy, outerR, innerR, 0, 1, UI.Theme.border)
     local cursor = 0
     for _, segment in ipairs(panel._segments or {}) do
-        drawSegment(cx, cy, outerR, innerR, cursor, cursor + segment.frac, segment.color)
+        drawRing(cx, cy, outerR, innerR, cursor, cursor + segment.frac, segment.color)
         cursor = cursor + segment.frac
     end
     if panel._centerTop and panel._centerTop ~= "" then
@@ -73,10 +76,7 @@ end
 
 local function donutPanel(parent)
     local panel = vgui.Create("DPanel", parent)
-    panel:Dock(LEFT)
-    panel:SetWide(DONUT_W)
-    panel:SetTall(DONUT_H)
-    panel:DockMargin(0, 0, UI.Spacing.sm, 0)
+    panel:SetSize(DONUT_W, DONUT_H)
     panel._segments = {}
     panel.Paint = function(self, w, h) drawDonut(self, w, h) end
     return panel
@@ -277,7 +277,7 @@ local function buildDashboard(page)
 
     local donuts = vgui.Create("DPanel", page)
     donuts:Dock(TOP)
-    donuts:SetTall(DONUT_H)
+    donuts:SetTall(DONUT_ROW_H)
     donuts:DockMargin(0, 0, 0, UI.Spacing.lg)
     donuts.Paint = function() end
 
@@ -286,29 +286,36 @@ local function buildDashboard(page)
     jobsDonut = donutPanel(donuts)
 
     richestPanel = vgui.Create("DPanel", donuts)
-    richestPanel:Dock(LEFT)
-    richestPanel:SetWide(DONUT_W)
-    richestPanel:SetTall(DONUT_H)
+    richestPanel:SetSize(DONUT_W, DONUT_ROW_H)
     richestPanel.Paint = function() end
     richestIcon = UI.ModelIcon(richestPanel, "models/player/Group01/male_07.mdl", RICHEST_ICON)
-    if richestIcon then
-        richestIcon:SetMouseInputEnabled(false)
-        richestPanel.PerformLayout = function(_, w, h)
-            richestIcon:SetPos(math.floor((w - RICHEST_ICON) / 2), 8)
+    if richestIcon then richestIcon:SetMouseInputEnabled(false) end
+    richestNameLabel = UI.Label(richestPanel, "Richest player", "LifeRP.Subtitle")
+    richestNameLabel:SetContentAlignment(5)
+    richestAmountLabel = UI.Label(richestPanel, "", "LifeRP.Subtitle", UI.Theme.good)
+    richestAmountLabel:SetContentAlignment(5)
+    richestPercentLabel = UI.Label(richestPanel, "", "LifeRP.Small", UI.Theme.muted)
+    richestPercentLabel:SetContentAlignment(5)
+    richestPanel.PerformLayout = function(self, w, h)
+        if IsValid(richestIcon) then
+            richestIcon:SetPos(math.floor((w - RICHEST_ICON) / 2), 2)
+        end
+        richestNameLabel:SetPos(0, RICHEST_LABELS_Y)
+        richestNameLabel:SetSize(w, 20)
+        richestAmountLabel:SetPos(0, RICHEST_LABELS_Y + 22)
+        richestAmountLabel:SetSize(w, 20)
+        richestPercentLabel:SetPos(0, RICHEST_LABELS_Y + 44)
+        richestPercentLabel:SetSize(w, 18)
+    end
+    donuts.PerformLayout = function(self, w, h)
+        local cells = { onlineDonut, moneyDonut, jobsDonut, richestPanel }
+        local cellW = math.floor(w / 4)
+        for index, cell in ipairs(cells) do
+            if IsValid(cell) then
+                cell:SetPos((index - 1) * cellW + math.floor((cellW - DONUT_W) / 2), 0)
+            end
         end
     end
-    richestPercentLabel = UI.Label(richestPanel, "", "LifeRP.Small", UI.Theme.muted)
-    richestPercentLabel:Dock(BOTTOM)
-    richestPercentLabel:SetTall(18)
-    richestPercentLabel:SetContentAlignment(5)
-    richestAmountLabel = UI.Label(richestPanel, "", "LifeRP.Subtitle", UI.Theme.good)
-    richestAmountLabel:Dock(BOTTOM)
-    richestAmountLabel:SetTall(20)
-    richestAmountLabel:SetContentAlignment(5)
-    richestNameLabel = UI.Label(richestPanel, "Richest player", "LifeRP.Subtitle")
-    richestNameLabel:Dock(BOTTOM)
-    richestNameLabel:SetTall(20)
-    richestNameLabel:SetContentAlignment(5)
 
     local columns = vgui.Create("DPanel", page)
     columns:Dock(FILL)

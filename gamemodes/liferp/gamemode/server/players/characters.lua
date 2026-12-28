@@ -41,8 +41,6 @@ end
 local function resetCharacterOnLeave(characterId)
     if not characterId then return end
     Shared.Storage.Transaction(function()
-        Shared.Storage.Query("UPDATE liferp_characters SET job_id = " .. Shared.Storage.Escape(CITIZEN_JOB_ID)
-            .. ", revision = revision + 1 WHERE id = " .. Shared.Storage.Escape(characterId))
         Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(TITLE_META_PREFIX .. characterId))
         Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(LICENSE_META_PREFIX .. characterId))
         Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = " .. Shared.Storage.Escape(VARIANT_META_PREFIX .. characterId))
@@ -106,8 +104,10 @@ local function selectCharacter(ply, characterId)
     session.generation = session.generation + 1
     session.characterId = row.id
     session.characterName = row.name
-    session.jobId = row.job_id
     session.arrested = arrestRecord ~= nil
+    -- Jobs are session-only (AGENTS.md §6.2.3): every selection starts as citizen.
+    session.jobId = CITIZEN_JOB_ID
+    if not session.arrested then resetCharacterOnLeave(characterId) end
     session.selectedAt = Shared.now()
     session.lastActive = Shared.now()
     session.lastPosition = ply:GetPos()
@@ -131,7 +131,7 @@ local function selectCharacter(ply, characterId)
     return U.Ok({
         characterId = row.id,
         name = row.name,
-        jobId = row.job_id,
+        jobId = session.jobId,
         arrested = session.arrested,
     })
 end
@@ -156,13 +156,6 @@ local function createCharacter(ply, name)
         return U.Err("duplicate_name", "That character name already exists on this account.")
     end
 
-    local jobs = LifeRP.Config.Get("jobs")
-    local defaultJobId = LifeRP.Config.Get("general.default_job")
-    if not Shared.jobById(jobs, defaultJobId) and jobs[1] then defaultJobId = jobs[1].id end
-    if not Shared.jobById(jobs, defaultJobId) then
-        return U.Err("no_jobs", "No valid job is configured; ask an administrator.")
-    end
-
     local economy = Core.Service("Economy")
     local inventory = Core.Service("Inventory")
 
@@ -177,10 +170,10 @@ local function createCharacter(ply, name)
     local ok, errorValue, captured = Core.Diagnostics.Capture(function()
         Shared.Storage.Transaction(function()
             Shared.Storage.Query(string.format(
-                "INSERT INTO liferp_characters(id, steamid, name, job_id, created_at, last_seen, revision) "
-                    .. "VALUES(%s, %s, %s, %s, %d, %d, 0)",
+                "INSERT INTO liferp_characters(id, steamid, name, created_at, last_seen, revision) "
+                    .. "VALUES(%s, %s, %s, %d, %d, 0)",
                 Shared.Storage.Escape(characterId), Shared.Storage.Escape(session.steamid), Shared.Storage.Escape(validName),
-                Shared.Storage.Escape(defaultJobId), started, started
+                started, started
             ))
             economy.CreateCharacterAccount(characterId, startingMoney, "character.create")
             inventory.CreateCharacterContainers(characterId, bagCols, bagRows, confiscatedCols, confiscatedRows)
@@ -197,7 +190,7 @@ local function createCharacter(ply, name)
     return U.Ok({
         characterId = characterId,
         name = validName,
-        jobId = defaultJobId,
+        jobId = CITIZEN_JOB_ID,
     })
 end
 

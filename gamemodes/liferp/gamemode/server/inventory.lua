@@ -721,8 +721,16 @@ Inventory.Start(function(ctx)
     Inventory.Hook("canDropWeapon", function(ply, weapon)
         if IsValid(weapon) and (weapon.LifeRPLockerWeapon or UNLINKED_WEAPON_CLASSES[weapon:GetClass()]) then return false end
     end)
+    -- Give() also passes through this hook: a just-given loadout weapon has no
+    -- owner (or the player as owner) and must be allowed; dropped copies stay
+    -- with their owner, and instance/locker weapons never enter through here.
     Inventory.Hook("PlayerCanPickupWeapon", function(ply, weapon)
-        if IsValid(weapon) and (weapon.LifeRPInstanceId or weapon.LifeRPLockerWeapon or UNLINKED_WEAPON_CLASSES[weapon:GetClass()]) then return false end
+        if not IsValid(weapon) then return end
+        if weapon.LifeRPInstanceId or weapon.LifeRPLockerWeapon then return false end
+        if UNLINKED_WEAPON_CLASSES[weapon:GetClass()] then
+            local owner = weapon:GetOwner()
+            if IsValid(owner) and owner ~= ply then return false end
+        end
     end)
     Inventory.Hook("AllowPlayerPickup", function(ply, ent)
         if IsValid(ent) and (ent:GetClass() == "liferp_item" or ent:GetClass() == SHIPMENT_CLASS) then return false end

@@ -211,7 +211,7 @@ local function repairPreviewCharacter(characterId)
         .. "FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(characterId) .. " ORDER BY id LIMIT 100")
     local operations = Shared.Storage.Query("SELECT id, kind, status, error, updated_at FROM liferp_operations WHERE character_id = "
         .. Shared.Storage.Escape(characterId) .. " ORDER BY updated_at DESC LIMIT 20")
-    local itemList, opList, fingerprint = {}, {}, repairRowString(character, { "id", "steamid", "name", "job_id", "revision" })
+    local itemList, opList, fingerprint = {}, {}, repairRowString(character, { "id", "steamid", "name", "revision" })
     fingerprint = fingerprint .. "|account:" .. repairRowString(account, { "balance", "revision" })
     for _, item in ipairs(items) do
         itemList[#itemList + 1] = {
@@ -225,13 +225,16 @@ local function repairPreviewCharacter(characterId)
         opList[#opList + 1] = { id = op.id, kind = op.kind, status = op.status, error = op.error, updatedAt = tonumber(op.updated_at) }
         fingerprint = fingerprint .. "|op:" .. repairRowString(op, { "id", "kind", "status", "error", "updated_at" })
     end
+    local players = Core.Service("Players")
+    local onlinePly = players.GetPlayerByCharacterId(character.id)
+    local onlineCharacter = onlinePly and players.GetCharacter(onlinePly)
     return U.Ok({
         kind = Enums.RepairTarget.CHARACTER,
         id = character.id,
         targetId = character.id,
         characterId = character.id,
         name = character.name,
-        jobId = character.job_id,
+        jobId = onlineCharacter and onlineCharacter.jobId or "citizen",
         balance = account and tonumber(account.balance) or nil,
         location = "account and owned instances",
         action = "none",
@@ -308,13 +311,16 @@ local function repairSearch(query)
     end
     local q = Shared.Storage.Escape(query)
     local results = {}
-    for _, row in ipairs(Shared.Storage.Query("SELECT id, name, job_id FROM liferp_characters WHERE instr(lower(id), lower("
+    local players = Core.Service("Players")
+    for _, row in ipairs(Shared.Storage.Query("SELECT id, name FROM liferp_characters WHERE instr(lower(id), lower("
         .. q .. ")) > 0 OR instr(lower(name), lower(" .. q .. ")) > 0 OR steamid = " .. q .. " ORDER BY id LIMIT 10")) do
         local itemCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_items WHERE character_id = " .. Shared.Storage.Escape(row.id))) or 0
         local opCount = tonumber(Shared.Storage.Scalar("SELECT COUNT(*) FROM liferp_operations WHERE character_id = " .. Shared.Storage.Escape(row.id) .. " AND status = '" .. Enums.OperationStatus.PENDING .. "'")) or 0
+        local onlinePly = players.GetPlayerByCharacterId(row.id)
+        local online = onlinePly and players.GetCharacter(onlinePly)
         results[#results + 1] = {
             kind = Enums.RepairTarget.CHARACTER, id = row.id,
-            summary = string.format("%s | job %s | %d item(s) | %d pending operation(s)", tostring(row.name), tostring(row.job_id), itemCount, opCount),
+            summary = string.format("%s | job %s | %d item(s) | %d pending operation(s)", tostring(row.name), tostring(online and online.jobId or "citizen"), itemCount, opCount),
         }
     end
     for _, row in ipairs(Shared.Storage.Query("SELECT id, character_id, definition_id, quantity, location, container_id, grid_x, grid_y "

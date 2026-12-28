@@ -18,6 +18,8 @@ local UI = LifeRP.UI
 local Main = LifeRP.Core.Extend("menus").To("main")
 local Shared = Main.Category().Shared
 
+local TAB_COOKIE = "liferp.f4.tab"
+local DEFAULT_PAGE = "dashboard"
 local FRAME_WIDTH = 1180
 local FRAME_HEIGHT = 700
 local SIDEBAR_W = 232
@@ -47,6 +49,10 @@ local function jobColorOf(jobId)
     return UI.Theme.muted
 end
 
+local function lastPageId()
+    return UI.CurrentMainTab or cookie.GetString(TAB_COOKIE, DEFAULT_PAGE)
+end
+
 local function selectPage(pageId)
     if not IsValid(UI.MainFrame) then return end
     local page = nil
@@ -58,6 +64,8 @@ local function selectPage(pageId)
     end
     if not page then return end
     currentPageId = pageId
+    UI.CurrentMainTab = pageId
+    cookie.Set(TAB_COOKIE, pageId)
     settingsMode = false
     if IsValid(navHost) then navHost:SetVisible(true) end
     if IsValid(settingsHost) then settingsHost:SetVisible(false) end
@@ -186,10 +194,11 @@ function UI.OpenMain(initialTab)
         return
     end
     if initialTab == "characters" then initialTab = "character" end
+    if initialTab == "" then initialTab = nil end
 
     if IsValid(UI.MainFrame) then
         UI.MainFrame:MakePopup()
-        selectPage(initialTab or currentPageId or "dashboard")
+        selectPage(initialTab or lastPageId())
         return
     end
 
@@ -366,7 +375,7 @@ function UI.OpenMain(initialTab)
         closeAnd(function() UI.OpenAdminPanel() end)
     end
 
-    selectPage(initialTab or "dashboard")
+    selectPage(initialTab or lastPageId())
     refreshPlayerCard()
 end
 

@@ -84,9 +84,15 @@ entry("players.idle_seconds", "Players", "Idle threshold", "int", {
     editor = { presets = { { "5 min", 300 }, { "15 min", 900 }, { "30 min", 1800 } } },
     description = "Seconds without activity before salary is withheld.",
 })
-entry("players.medkit_enabled", "Players", "Medkit weapon enabled", "bool", {
-    default = true, public = true,
-    description = "Give medical jobs the medkit weapon to heal other players.",
+entry("players.default_weapons", "Players", "Default weapons", "stringlist", {
+    default = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver" },
+    minItems = 0, maxItems = 32, itemMin = 1, itemMax = 64,
+    editor = { presets = {
+        { "Default set", { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver" } },
+        { "Tools only", { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera" } },
+        { "None", {} },
+    } },
+    description = "Weapon classes every character receives on spawn, independent of job (toolgun, physgun, gravity gun, camera). Classes that do not exist on the server are skipped.",
 })
 entry("features.billboard_enabled", "Features", "Billboards enabled", "bool", {
     default = true, public = true,

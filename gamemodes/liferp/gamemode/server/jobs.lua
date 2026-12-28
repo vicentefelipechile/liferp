@@ -42,9 +42,15 @@ local function jobById(jobId)
     return nil
 end
 
+-- Jobs are session-only (AGENTS.md §6.2.3): occupancy counts connected characters.
 local function countInJob(jobId)
-    return tonumber(Shared.Storage.Scalar("SELECT COUNT(*) AS count FROM liferp_characters WHERE job_id = "
-        .. Shared.Storage.Escape(jobId))) or 0
+    local players = Core.Service("Players")
+    local count = 0
+    for _, ply in ipairs(player.GetAll()) do
+        local character = players.GetCharacter(ply)
+        if character and character.jobId == jobId then count = count + 1 end
+    end
+    return count
 end
 
 -- =========================================================================================================

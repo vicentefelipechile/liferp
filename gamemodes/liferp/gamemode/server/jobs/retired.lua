@@ -38,18 +38,18 @@ local function normalizeJobIdSet(jobIds)
     return set, list
 end
 
+-- Jobs are session-only: only connected characters can hold a retired job.
 local function affectedCharacters(jobSet)
-    local rows = Shared.Storage.Query("SELECT id, name, steamid, job_id FROM liferp_characters ORDER BY id")
     local players = Core.Service("Players")
     local affected = {}
-    for _, row in ipairs(rows) do
-        if jobSet[row.job_id] then
-            local ply = players.GetPlayerByCharacterId(row.id)
+    for _, ply in ipairs(player.GetAll()) do
+        local character = players.GetCharacter(ply)
+        if character and jobSet[character.jobId] then
             affected[#affected + 1] = {
-                characterId = row.id,
-                name = row.name,
-                jobId = row.job_id,
-                connected = ply ~= nil,
+                characterId = character.id,
+                name = character.name,
+                jobId = character.jobId,
+                connected = true,
             }
         end
     end
@@ -120,33 +120,28 @@ local function reassignRetired(actor, jobIds, targetJobId)
     if not target or target.enabled == false then
         return U.Err("job_not_found", "The replacement job does not exist or is disabled.")
     end
-    local rows = Shared.Storage.Query("SELECT id, name, job_id FROM liferp_characters ORDER BY id")
+    local players = Core.Service("Players")
     local selected = {}
-    for _, row in ipairs(rows) do
-        if jobSet[row.job_id] then selected[#selected + 1] = row end
+    for _, ply in ipairs(player.GetAll()) do
+        local character = players.GetCharacter(ply)
+        if character and jobSet[character.jobId] then
+            selected[#selected + 1] = { ply = ply, character = character }
+        end
     end
     if #selected == 0 then
         return U.Ok({ reassigned = 0, targetJobId = targetJobId, characters = {} })
     end
-    Shared.Storage.Transaction(function()
-        for _, row in ipairs(selected) do
-            Shared.Storage.Query("UPDATE liferp_characters SET job_id = " .. Shared.Storage.Escape(targetJobId)
-                .. ", revision = revision + 1, last_seen = " .. Shared.now()
-                .. " WHERE id = " .. Shared.Storage.Escape(row.id))
-        end
-    end)
-    local players = Core.Service("Players")
     local affected = {}
-    for _, row in ipairs(selected) do
-        local ply = players.GetPlayerByCharacterId(row.id)
-        if ply then
-            players.RefreshJob(ply, targetJobId)
-            players.RefreshLoadout(ply)
-            Shared.sendState(ply)
-        end
+    for _, entry in ipairs(selected) do
+        local ply = entry.ply
+        local character = entry.character
+        local previousJobId = character.jobId
+        players.RefreshJob(ply, targetJobId)
+        players.RefreshLoadout(ply)
+        Shared.sendState(ply)
         affected[#affected + 1] = {
-            characterId = row.id, name = row.name, previousJobId = row.job_id,
-            jobId = targetJobId, connected = ply ~= nil,
+            characterId = character.id, name = character.name, previousJobId = previousJobId,
+            jobId = targetJobId, connected = true,
         }
     end
     auditRetired(actor, "jobs.reassign", targetJobId, {
