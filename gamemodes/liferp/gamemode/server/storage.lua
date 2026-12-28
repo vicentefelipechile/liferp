@@ -465,6 +465,20 @@ migrations[3] = function()
     execStatement("CREATE INDEX IF NOT EXISTS liferp_credit_owned_group ON liferp_credit_owned(steamid, group_key)")
 end
 
+migrations[4] = function()
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN secondary_damage_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN force_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN pellets_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN range_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN special_mult REAL NOT NULL DEFAULT 1")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN cso_damage_mult REAL NOT NULL DEFAULT 1")
+end
+
+migrations[5] = function()
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN ammo TEXT NOT NULL DEFAULT ''")
+    execStatement("ALTER TABLE liferp_weapon_tweaks ADD COLUMN secondary_ammo TEXT NOT NULL DEFAULT ''")
+end
+
 local function ensureSchemaTable()
     rawQuery([[
         CREATE TABLE IF NOT EXISTS liferp_schema (

@@ -85,7 +85,8 @@ local function persistTweak(class, tweak, base, actor)
     local storage = Shared.Storage
     storage.Transaction(function()
         storage.Query("INSERT OR REPLACE INTO liferp_weapon_tweaks(weapon_class, damage_mult, fire_rate_mult, "
-            .. "spread_mult, recoil_mult, clip_mult, reload_mult, automatic, base_json, updated_by, updated_at) VALUES("
+            .. "spread_mult, recoil_mult, clip_mult, reload_mult, secondary_damage_mult, force_mult, pellets_mult, "
+            .. "range_mult, special_mult, cso_damage_mult, automatic, ammo, secondary_ammo, base_json, updated_by, updated_at) VALUES("
             .. storage.Escape(class) .. ", "
             .. storage.Escape(tweak.damage_mult) .. ", "
             .. storage.Escape(tweak.fire_rate_mult) .. ", "
@@ -93,7 +94,15 @@ local function persistTweak(class, tweak, base, actor)
             .. storage.Escape(tweak.recoil_mult) .. ", "
             .. storage.Escape(tweak.clip_mult) .. ", "
             .. storage.Escape(tweak.reload_mult) .. ", "
+            .. storage.Escape(tweak.secondary_damage_mult) .. ", "
+            .. storage.Escape(tweak.force_mult) .. ", "
+            .. storage.Escape(tweak.pellets_mult) .. ", "
+            .. storage.Escape(tweak.range_mult) .. ", "
+            .. storage.Escape(tweak.special_mult) .. ", "
+            .. storage.Escape(tweak.cso_damage_mult) .. ", "
             .. storage.Escape(tweak.automatic) .. ", "
+            .. storage.Escape(tweak.ammo) .. ", "
+            .. storage.Escape(tweak.secondary_ammo) .. ", "
             .. storage.Escape(storage.JsonEncode(base)) .. ", "
             .. storage.Escape(actorId(actor)) .. ", "
             .. storage.Escape(os.time()) .. ")")
@@ -136,13 +145,22 @@ end
 -- Main logic
 -- =========================================================================================================
 
+local function ammoTypeNames()
+    local names = {}
+    for _, name in pairs(game.GetAmmoTypes()) do
+        names[#names + 1] = name
+    end
+    table.sort(names)
+    return names
+end
+
 local function snapshot()
     local byClass, ordered = Shared.AllClasses()
     local entries = {}
     for _, class in ipairs(ordered) do
         entries[#entries + 1] = Shared.BuildEntry(class, byClass[class])
     end
-    return U.Ok({ enabled = Shared.enabled, weapons = entries })
+    return U.Ok({ enabled = Shared.enabled, weapons = entries, ammoTypes = ammoTypeNames() })
 end
 
 local function apply(ply, data)
@@ -348,12 +366,4 @@ Tweaks.Start(function()
     Tweaks.Action("weapons.usage", adminAction(function(_, data) return usage(data) end), { rate = { max = 10, window = 10 } })
     Tweaks.Action("weapons.resetUsage", adminAction(resetUsage), { rate = { max = 4, window = 10 } })
 
-    Tweaks.Command("weaponbalance", "Open the weapon balance panel (spawnmenu config).", function(ply)
-        if not IsValid(ply) then return end
-        if not A.Can(ply, Privilege) then
-            Core.Notify(ply, "You are not allowed to manage weapons.", "error")
-            return
-        end
-        Core.Push(ply, "weapons.open", {})
-    end)
 end)

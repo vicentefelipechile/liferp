@@ -432,12 +432,14 @@ default 64).
 
 Live weapon balance: per-class multiplier tweaks applied immediately (separate from published
 config revisions) plus hourly usage tracking. Admins manage both from the spawnmenu LifeRP tab
-(pressing the spawnmenu key lands on the panel) or `/weaponbalance`; every action requires the
+(Admin → Weapon balance); every action requires the
 `liferp.weapons.manage` privilege and writes are audited. Turning the module off restores every
 weapon to its original captured values and stops tracking; tweaks are always derived from the
 captured originals, so repeated applies never compound. Fields the weapon class does not expose
 (TFA `RPM`/`KickUp`…, standard SWEP `Delay`/`Cone`…) are reported as unsupported instead of being
-silently ignored; damage scaling is universal.
+silently ignored; damage scaling is universal. The editor also sets the primary and secondary
+ammo types per weapon class (validated against the server ammo list), and every weapon icon in
+the spawnmenu offers an "Editar arma" entry that opens the panel with that weapon selected.
 
 | Function | Notes |
 | --- | --- |

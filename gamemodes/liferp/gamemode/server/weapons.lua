@@ -42,6 +42,9 @@ local function probeWeapon(class)
         capabilities = {
             damage = false, fireRate = false, spread = false, recoil = false,
             clip = false, reload = false, automatic = false,
+            secondaryDamage = false, force = false, pellets = false,
+            range = false, special = false, csoDamage = false,
+            ammo = false, secondaryAmmo = false,
         },
     }
     local template = weapons.Get(class)
@@ -52,8 +55,12 @@ local function probeWeapon(class)
         probe.printName = template.PrintName
     end
 
+    local inventoryItem = Shared.CSO_INVENTORY and Shared.CSO_INVENTORY[class]
+    probe.capabilities.csoDamage = inventoryItem ~= nil and #inventoryItem.csoStats > 0
+
     local primary = template.Primary
     if type(primary) ~= "table" then return probe end
+    local secondary = template.Secondary
 
     local function capture(key, value)
         if type(value) == "number" and U.IsFiniteNumber(value) then probe.base[key] = value end
@@ -61,6 +68,7 @@ local function probeWeapon(class)
 
     capture("damage", primary.Damage)
     capture("rpm", primary.RPM)
+    capture("rpmSemi", primary.RPM_Semi)
     capture("delay", primary.Delay)
     capture("spread", primary.Spread)
     capture("cone", primary.Cone)
@@ -71,7 +79,21 @@ local function probeWeapon(class)
     capture("clipSize", primary.ClipSize)
     capture("reloadTime", primary.ReloadTime)
     capture("reload", primary.Reload)
+    capture("secondaryDamage", secondary and secondary.Damage)
+    capture("force", primary.Force)
+    capture("numShots", primary.NumShots)
+    capture("range", primary.Range)
+    capture("maxSpecial", template.MaxSpecialAmmo)
     if type(primary.Automatic) == "boolean" then probe.base.automatic = primary.Automatic end
+
+    if type(primary.Ammo) == "string" and primary.Ammo ~= "" then
+        probe.base.ammo = primary.Ammo
+        probe.capabilities.ammo = true
+    end
+    if type(secondary) == "table" and type(secondary.Ammo) == "string" and secondary.Ammo ~= "" then
+        probe.base.secondaryAmmo = secondary.Ammo
+        probe.capabilities.secondaryAmmo = true
+    end
 
     local base = probe.base
     probe.capabilities.fireRate = base.rpm ~= nil or base.delay ~= nil
@@ -80,6 +102,11 @@ local function probeWeapon(class)
     probe.capabilities.clip = base.clipSize ~= nil and base.clipSize > 0
     probe.capabilities.reload = base.reloadTime ~= nil or base.reload ~= nil
     probe.capabilities.automatic = true
+    probe.capabilities.secondaryDamage = base.secondaryDamage ~= nil
+    probe.capabilities.force = base.force ~= nil
+    probe.capabilities.pellets = base.numShots ~= nil
+    probe.capabilities.range = base.range ~= nil and base.range > 0
+    probe.capabilities.special = base.maxSpecial ~= nil
     return probe
 end
 
@@ -89,6 +116,7 @@ local function applyToInstance(weapon, base, tweak)
     local applied = Shared.ComputeApplied(base, tweak)
 
     if applied.rpm ~= nil then primary.RPM = applied.rpm end
+    if applied.rpmSemi ~= nil then primary.RPM_Semi = applied.rpmSemi end
     if applied.delay ~= nil then primary.Delay = applied.delay end
     if applied.spread ~= nil then primary.Spread = applied.spread end
     if applied.cone ~= nil then primary.Cone = applied.cone end
@@ -99,14 +127,67 @@ local function applyToInstance(weapon, base, tweak)
     if applied.reloadTime ~= nil then primary.ReloadTime = applied.reloadTime end
     if applied.reload ~= nil then primary.Reload = applied.reload end
     if applied.automatic ~= nil then primary.Automatic = applied.automatic end
+    if applied.ammo ~= nil then primary.Ammo = applied.ammo end
+    if applied.secondaryAmmo ~= nil and type(weapon.Secondary) == "table" then weapon.Secondary.Ammo = applied.secondaryAmmo end
+    if applied.damage ~= nil then primary.Damage = applied.damage end
+    if applied.secondaryDamage ~= nil and type(weapon.Secondary) == "table" then weapon.Secondary.Damage = applied.secondaryDamage end
+    if applied.force ~= nil then primary.Force = applied.force end
+    if applied.numShots ~= nil then primary.NumShots = applied.numShots end
+    if applied.range ~= nil then primary.Range = applied.range end
+    if applied.maxSpecial ~= nil then weapon.MaxSpecialAmmo = applied.maxSpecial end
     if applied.clipSize ~= nil then
         primary.ClipSize = applied.clipSize
         if weapon:Clip1() > applied.clipSize then weapon:SetClip1(applied.clipSize) end
     end
+    -- Exceptional case: TFA weapons serve stats through GetStat stat paths
+    -- with a per-instance cache, so mirror the applied values through the TFA
+    -- stat API and clear the cache for the next shot to recompute from them.
+    if weapon.SetStatRawL then
+        if applied.damage ~= nil then weapon:SetStatRawL("Primary.Damage", applied.damage) end
+        if applied.rpm ~= nil then weapon:SetStatRawL("Primary.RPM", applied.rpm) end
+        if applied.rpmSemi ~= nil then weapon:SetStatRawL("Primary.RPM_Semi", applied.rpmSemi) end
+        if applied.delay ~= nil then weapon:SetStatRawL("Primary.Delay", applied.delay) end
+        if applied.spread ~= nil then weapon:SetStatRawL("Primary.Spread", applied.spread) end
+        if applied.cone ~= nil then weapon:SetStatRawL("Primary.Cone", applied.cone) end
+        if applied.recoil ~= nil then weapon:SetStatRawL("Primary.KickUp", applied.recoil) end
+        if applied.kickUp ~= nil then weapon:SetStatRawL("Primary.KickUp", applied.kickUp) end
+        if applied.kickDown ~= nil then weapon:SetStatRawL("Primary.KickDown", applied.kickDown) end
+        if applied.kickHorizontal ~= nil then weapon:SetStatRawL("Primary.KickHorizontal", applied.kickHorizontal) end
+        if applied.reloadTime ~= nil then weapon:SetStatRawL("Primary.ReloadTime", applied.reloadTime) end
+        if applied.reload ~= nil then weapon:SetStatRawL("Primary.Reload", applied.reload) end
+        if applied.automatic ~= nil then weapon:SetStatRawL("Primary.Automatic", applied.automatic) end
+        if applied.ammo ~= nil then weapon:SetStatRawL("Primary.Ammo", applied.ammo) end
+        if applied.secondaryDamage ~= nil then weapon:SetStatRawL("Secondary.Damage", applied.secondaryDamage) end
+        if applied.secondaryAmmo ~= nil then weapon:SetStatRawL("Secondary.Ammo", applied.secondaryAmmo) end
+        if applied.force ~= nil then weapon:SetStatRawL("Primary.Force", applied.force) end
+        if applied.numShots ~= nil then weapon:SetStatRawL("Primary.NumShots", applied.numShots) end
+        if applied.range ~= nil then weapon:SetStatRawL("Primary.Range", applied.range) end
+        if applied.maxSpecial ~= nil then weapon:SetStatRawL("MaxSpecialAmmo", applied.maxSpecial) end
+        if applied.clipSize ~= nil then weapon:SetStatRawL("Primary.ClipSize", applied.clipSize) end
+        weapon:ClearStatCache()
+    end
     return true
 end
 
+-- Escalas para el wrapper de CSODS.GetStats (addon de contenido): clave de stat -> multiplicador.
+local function refreshCSOScales()
+    local scales = {}
+    if Shared.enabled then
+        for class, row in pairs(Shared.tweaks) do
+            local inventoryItem = Shared.CSO_INVENTORY and Shared.CSO_INVENTORY[class]
+            local mult = row.tweak and row.tweak.cso_damage_mult
+            if inventoryItem and mult and mult ~= 1 then
+                for _, key in ipairs(inventoryItem.csoStats) do
+                    scales[key] = mult
+                end
+            end
+        end
+    end
+    LifeRP_CSOStatScale = scales
+end
+
 local function applyToClass(class)
+    refreshCSOScales()
     local row = Shared.tweaks[class]
     local tweak = Shared.DEFAULT_TWEAK
     local base
@@ -188,6 +269,8 @@ local function buildEntry(class, catalogItem)
         tweak = row and copy(row.tweak) or nil,
         applied = Shared.ComputeApplied(base, tweak),
         modified = row ~= nil and not Shared.IsDefaultTweak(row.tweak),
+        specialDamage = Shared.CSO_INVENTORY and Shared.CSO_INVENTORY[class] and Shared.CSO_INVENTORY[class].special or nil,
+        csoStatCount = Shared.CSO_INVENTORY and Shared.CSO_INVENTORY[class] and #Shared.CSO_INVENTORY[class].csoStats or 0,
     }
 end
 
@@ -206,7 +289,8 @@ end
 local function loadTweaks()
     Shared.tweaks = {}
     local rows = Shared.Storage.Query("SELECT weapon_class, damage_mult, fire_rate_mult, spread_mult, recoil_mult, "
-        .. "clip_mult, reload_mult, automatic, base_json FROM liferp_weapon_tweaks")
+        .. "clip_mult, reload_mult, secondary_damage_mult, force_mult, pellets_mult, range_mult, special_mult, "
+        .. "cso_damage_mult, automatic, ammo, secondary_ammo, base_json FROM liferp_weapon_tweaks")
     for _, row in ipairs(rows) do
         local decoded = Shared.Storage.JsonDecode(row.base_json, {})
         local base = {}
@@ -219,7 +303,15 @@ local function loadTweaks()
                 recoil_mult = tonumber(row.recoil_mult) or 1,
                 clip_mult = tonumber(row.clip_mult) or 1,
                 reload_mult = tonumber(row.reload_mult) or 1,
+                secondary_damage_mult = tonumber(row.secondary_damage_mult) or 1,
+                force_mult = tonumber(row.force_mult) or 1,
+                pellets_mult = tonumber(row.pellets_mult) or 1,
+                range_mult = tonumber(row.range_mult) or 1,
+                special_mult = tonumber(row.special_mult) or 1,
+                cso_damage_mult = tonumber(row.cso_damage_mult) or 1,
                 automatic = tonumber(row.automatic) or Shared.AUTOMATIC_UNSET,
+                ammo = row.ammo,
+                secondary_ammo = row.secondary_ammo,
             },
             base = base,
         }
