@@ -225,6 +225,77 @@ local function sell(actor, requestId, data)
     end)
 end
 
+local function sellAll(actor, requestId)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "properties.sellAll"
+        local existing = Shared.requestResult(requestId, kind)
+        if existing then return existing end
+        if not LifeRP.Config.Get("properties.enabled") then Shared.throw("properties_disabled", "Property sales are disabled.") end
+        local players = Core.Service("Players")
+        local character = players.GetCharacter(actor)
+        if not character then Shared.throw("no_character", "Select a character first.") end
+        if not actor:Alive() then Shared.throw("dead", "Wait until you respawn before selling property.") end
+
+        local map = game.GetMap()
+        local ownedRows = Shared.Storage.Query("SELECT entity_key, price FROM liferp_properties WHERE map = "
+            .. Shared.Storage.Escape(map) .. " AND owner_character_id = " .. Shared.Storage.Escape(character.id))
+        if #ownedRows == 0 then Shared.throw("not_owned", "You do not own any property on this map.") end
+
+        local groups = {}
+        local seenGroup = {}
+        for _, row in ipairs(ownedRows) do
+            local keys = Shared.groupKeysFor(map, row.entity_key)
+            local groupId = keys[1] or row.entity_key
+            if not seenGroup[groupId] then
+                seenGroup[groupId] = true
+                local price = tonumber(row.price) or Shared.priceFor(map, row.entity_key)
+                groups[#groups + 1] = { keys = keys, payout = Shared.resaleValue(price) }
+            end
+        end
+
+        local total = 0
+        local doorCount = 0
+        for _, group in ipairs(groups) do
+            total = total + group.payout
+            doorCount = doorCount + #group.keys
+        end
+
+        local economy = Core.Service("Economy")
+        local balance, storageResults = nil, {}
+        Shared.Storage.Transaction(function()
+            for _, group in ipairs(groups) do
+                for _, groupKey in ipairs(group.keys) do
+                    Shared.Storage.Query("DELETE FROM liferp_properties WHERE map = " .. Shared.Storage.Escape(map)
+                        .. " AND entity_key = " .. Shared.Storage.Escape(groupKey))
+                end
+                local released = Shared.releaseStorageForKeys(map, group.keys, "property_sold") or {}
+                for _, result in ipairs(released) do storageResults[#storageResults + 1] = result end
+                Shared.removeRentalForKeys(map, group.keys)
+            end
+            balance = economy.Credit(character.id, total, "Property resale:all", requestId, actor)
+            Shared.storeRequest(requestId, kind, actor, character.id, {
+                map = map, groups = #groups, doorCount = doorCount, resaleValue = total, balance = balance,
+            })
+        end)
+        for _, group in ipairs(groups) do
+            for _, groupKey in ipairs(group.keys) do Shared.invalidateProperty(map, groupKey) end
+        end
+        economy.SendState(actor)
+        for _, result in ipairs(storageResults) do
+            if result.returned then notifyInventory(result.characterId) end
+        end
+        audit(actor, "properties.sellAll", map, {
+            groups = #groups, doorCount = doorCount, resaleValue = total, recipientCharacter = character.id,
+        })
+        Shared.notifyList(actor)
+        Core.Notify(actor, string.format("You sold %d propert%s for %s%d.", #groups,
+            #groups == 1 and "y" or "ies", LifeRP.Config.Get("economy.currency"), total), "success")
+        return U.Ok({ map = map, groups = #groups, doorCount = doorCount, resaleValue = total, balance = balance })
+    end)
+end
+
 local function toggleLock(actor, requestId, data)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
@@ -519,6 +590,10 @@ Doors.Start(function()
 
     Doors.Action("properties.sell", function(ply, data)
         return sell(ply, data.requestId, data)
+    end, { rate = { max = 3, window = 10 } })
+
+    Doors.Action("properties.sellAll", function(ply, data)
+        return sellAll(ply, data and data.requestId)
     end, { rate = { max = 3, window = 10 } })
 
     local function onlineBySteam(steamid)
