@@ -78,6 +78,14 @@ local ITEM_SECTIONS = {
 -- Helpers
 -- =========================================================================================================
 
+local function adminShared()
+    return Core.Service("admin_panel")
+end
+
+local function adminPayload()
+    return adminShared().Admin.payload
+end
+
 local function categoryForSection(key)
     if type(key) ~= "string" then return nil end
     local categoryId = key:match("^catalog%.(.+)$")
@@ -1396,11 +1404,11 @@ local function buildItemConfig(category, editable, changed)
     local fields, sections = buildItemFieldLayout(category)
     local key = "catalog." .. category.id
     local function payload()
-        return Shared.Admin.payload
+        return adminPayload()
     end
     local config = {
         editable = editable,
-        changed = changed or Shared.markDraftDirty,
+        changed = changed or function() adminShared().markDraftDirty() end,
         payload = payload,
         fields = fields,
         sections = sections,
@@ -1551,7 +1559,7 @@ local function jobRecords(payload)
 end
 
 local function saveJob(working, isNew, originalKey)
-    local payload = Shared.Admin.payload
+    local payload = adminPayload()
     local record = U.Copy(working)
     local memberOf = U.Copy(record._categories or {})
     record._categories = nil
@@ -1590,10 +1598,10 @@ end
 
 local function buildJobsConfig(editable, changed)
     local fields, sections = buildJobFieldLayout()
-    local function payload() return Shared.Admin.payload end
+    local function payload() return adminPayload() end
     return {
         editable = editable,
-        changed = changed or Shared.markDraftDirty,
+        changed = changed or function() adminShared().markDraftDirty() end,
         payload = payload,
         fields = fields,
         sections = sections,
@@ -1700,10 +1708,10 @@ local function buildCategoriesConfig(editable, changed)
         { title = "Access", fields = { "min_playtime_minutes", "jobs", "ranks" } },
         { title = "Members", fields = { "member_jobs" } },
     })
-    local function payload() return Shared.Admin.payload end
+    local function payload() return adminPayload() end
     return {
         editable = editable,
-        changed = changed or Shared.markDraftDirty,
+        changed = changed or function() adminShared().markDraftDirty() end,
         payload = payload,
         fields = fields,
         sections = sections,
@@ -1794,10 +1802,10 @@ local function buildPositionsConfig(editable, changed)
         { title = "Coordinates", fields = { "x", "y", "z" } },
         { title = "Angles", fields = { "pitch", "yaw", "roll" } },
     })
-    local function payload() return Shared.Admin.payload end
+    local function payload() return adminPayload() end
     return {
         editable = editable,
-        changed = changed or Shared.markDraftDirty,
+        changed = changed or function() adminShared().markDraftDirty() end,
         payload = payload,
         fields = fields,
         sections = sections,
@@ -1882,7 +1890,7 @@ local function buildPositionsConfig(editable, changed)
                         }
                         local existingKey = recordKey(record)
                         local found = false
-                        for _, item in ipairs(recordsFor(Shared.Admin.payload, "positions")) do
+                        for _, item in ipairs(recordsFor(adminPayload(), "positions")) do
                             if recordKey(item) == existingKey then found = true break end
                         end
                         if found then
