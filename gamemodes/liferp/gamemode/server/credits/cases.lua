@@ -22,6 +22,7 @@ Cases.Requires("Storage", "Config", "Players")
 local PERMANENT_KINDS = {
     playermodel = true, accessory = true, title = true, trail = true,
     death_sound = true, kill_card = true, finisher = true, weapon_skin = true, job = true,
+    permanent_weapon = true,
 }
 
 -- =========================================================================================================
@@ -98,6 +99,13 @@ local function openCase(actor, entryId, requestId)
             Shared.storeRequest(requestId, "credits.caseOpen", actor, result)
         end)
 
+        for _, grant in ipairs(result.granted or {}) do
+            if grant.kind == "permanent_weapon" and not grant.skipped then
+                local players = Core.Service("Players")
+                if IsValid(actor) and actor:Alive() and players and players.RefreshLoadout then players.RefreshLoadout(actor) end
+                break
+            end
+        end
         Shared.SendState(actor)
         if result.compensated > 0 then
             Core.Notify(actor, string.format("You already own %s: +%d credits.", result.dropName, result.compensated), "warning")

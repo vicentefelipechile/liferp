@@ -47,57 +47,66 @@ local BUTTON_HEIGHT = 32
 -- Helpers
 -- =========================================================================================================
 
+local function categoryForSection(key)
+    if type(key) ~= "string" then return nil end
+    local categoryId = key:match("^catalog%.(.+)$")
+    if not categoryId then return nil end
+    return LifeRP.Catalog.Category(categoryId)
+end
+
+local function payloadItems(payload)
+    return LifeRP.Catalog.ItemsFromPayload(payload or {})
+end
+
 local function recordsFor(payload, key)
-    if key == "jobs" or key == "items" or key == "offers" or key == "categories" then return U.Copy(payload[key] or {}) end
+    if key == "jobs" or key == "categories" then return U.Copy(payload[key] or {}) end
+    local category = categoryForSection(key)
+    if category then
+        local list = U.GetPath(payload, category.configKey)
+        return U.Copy(type(list) == "table" and list or {})
+    end
     local records = {}
-    local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
+    local maps = payload.positions.maps
     for _, map in ipairs(Shared.sortedKeys(maps)) do
         for _, name in ipairs(Shared.sortedKeys(maps[map])) do
             local value = maps[map][name]
-            if key == "doors" then
-                records[#records + 1] = { map = map, key = name, price = value }
-            else
-                local ang = value.ang or {}
-                records[#records + 1] = { map = map, kind = name, x = value.pos.x, y = value.pos.y, z = value.pos.z,
-                    pitch = ang.p or 0, yaw = ang.y or 0, roll = ang.r or 0 }
-            end
+            local ang = value.ang or {}
+            records[#records + 1] = { map = map, kind = name, x = value.pos.x, y = value.pos.y, z = value.pos.z,
+                pitch = ang.p or 0, yaw = ang.y or 0, roll = ang.r or 0 }
         end
     end
     return records
 end
+
 local function writeRecords(payload, key, records)
-    if key == "jobs" or key == "items" or key == "offers" or key == "categories" then payload[key] = records; return end
-    local maps = key == "doors" and payload.doors.overrides or payload.positions.maps
+    if key == "jobs" or key == "categories" then payload[key] = records; return end
+    local category = categoryForSection(key)
+    if category then
+        U.SetPath(payload, category.configKey, U.Copy(records))
+        return
+    end
+    local maps = payload.positions.maps
     for map in pairs(maps) do maps[map] = {} end
     for _, record in ipairs(records) do
         maps[record.map] = maps[record.map] or {}
-        if key == "doors" then
-            maps[record.map][record.key] = record.price
-        else
-            maps[record.map][record.kind] = { pos = { x = record.x, y = record.y, z = record.z },
-                ang = { p = record.pitch, y = record.yaw, r = record.roll } }
-        end
+        maps[record.map][record.kind] = { pos = { x = record.x, y = record.y, z = record.z },
+            ang = { p = record.pitch, y = record.yaw, r = record.roll } }
     end
 end
 local function recordKey(record)
     return record.id or (tostring(record.map) .. "/" .. tostring(record.key or record.kind))
 end
 local function summaryFor(key, record, payload)
-    if key == "items" then
-        return string.format("%s | Bag: %s x %s | %s", record.category, record.width, record.height,
-            record.enabled == false and "Disabled" or "Available")
-    elseif key == "offers" then
-        local name = record.item_id
-        for _, item in ipairs(payload.items) do if item.id == record.item_id then name = item.name; break end end
-        return string.format("%s x%s | %s | %s", name, record.quantity or 1, UI.Money(record.price),
+    local category = categoryForSection(key)
+    if category then
+        if category.summary then return category.summary(record, payload) end
+        return string.format("%s | %s | Qty %s | %s", tostring(record.category or "-"),
+            UI.Money(tonumber(record.price) or 0), tostring(record.quantity or 1),
             record.enabled == false and "Disabled" or "Available")
     elseif key == "categories" then
-        return string.format("%s | Price %s%% | Playtime %s min | %s",
-            record.name or record.id, tostring(record.price_percent or 100),
-            tostring(record.min_playtime_minutes or 0),
+        return string.format("%s | Playtime %s min | %s",
+            record.name or record.id, tostring(record.min_playtime_minutes or 0),
             record.enabled == false and "Disabled" or "Available")
-    elseif key == "doors" then
-        return record.map .. " | " .. UI.Money(record.price)
     end
     return string.format("%s | %s | Position: %.1f, %.1f, %.1f", record.map, record.kind, record.x, record.y, record.z)
 end
@@ -156,8 +165,19 @@ local function buildFieldCard(content, field, value, existing, payload, editable
     end
 
     local function commitOnLeave(entry)
-        entry.OnEnter = function() onCommit() end
-        entry.OnFocusChanged = function(_, gained) if not gained then onCommit() end end
+        local lastCommitAt = -1
+        local function commitOnce()
+            if lastCommitAt == CurTime() then return end
+            lastCommitAt = CurTime()
+            onCommit()
+        end
+        local previousLoseFocus = entry.OnLoseFocus
+        entry.OnEnter = commitOnce
+        entry.OnLoseFocus = function(self, ...)
+            previousLoseFocus(self, ...)
+            commitOnce()
+        end
+        entry.OnFocusChanged = function(_, gained) if not gained then commitOnce() end end
     end
 
     if kind == "bool" then
@@ -201,7 +221,7 @@ local function buildFieldCard(content, field, value, existing, payload, editable
         local choices = {}
         local source = field[4]
         if source == "items" then
-            for _, item in ipairs(payload.items or {}) do choices[#choices + 1] = { item.id, item.name or item.id } end
+            for _, item in ipairs(payloadItems(payload)) do choices[#choices + 1] = { item.id, item.name or item.id } end
         elseif source == "tools" then
             for _, tool in ipairs(Shared.JOB_TOOLS) do choices[#choices + 1] = { tool[1], tool[2] } end
         elseif source == "map_points" then
@@ -218,14 +238,14 @@ local function buildFieldCard(content, field, value, existing, payload, editable
         elseif source == "jobs" then
             for _, job in ipairs(payload.jobs or {}) do choices[#choices + 1] = { job.id, job.name or job.id } end
         elseif source == "weapons" then
-            for _, item in ipairs(payload.items or {}) do
+            for _, item in ipairs(payloadItems(payload)) do
                 if type(item.weapon_class) == "string" and item.weapon_class ~= "" then
                     choices[#choices + 1] = { item.id, item.name or item.id }
                 end
             end
         elseif source == "entities" then
             local seen = {}
-            for _, item in ipairs(payload.items or {}) do
+            for _, item in ipairs(payloadItems(payload)) do
                 if not (type(item.weapon_class) == "string" and item.weapon_class ~= "") then
                     seen[item.id] = true
                     choices[#choices + 1] = { item.id, item.name or item.id }
@@ -239,17 +259,6 @@ local function buildFieldCard(content, field, value, existing, payload, editable
             end
         elseif source == "ranks" or source == "models" or source == "weapon_classes" then
             choices = nil
-        elseif source == "accesses" then
-            local seen, keys = {}, {}
-            for _, overrides in pairs((payload.doors and payload.doors.overrides) or {}) do
-                if type(overrides) == "table" then
-                    for doorKey in pairs(overrides) do
-                        if type(doorKey) == "string" and not seen[doorKey] then seen[doorKey] = true; keys[#keys + 1] = doorKey end
-                    end
-                end
-            end
-            table.sort(keys)
-            for _, doorKey in ipairs(keys) do choices[#choices + 1] = { doorKey, doorKey } end
         end
         UI.StringListEditor(host, value, nil, controlTall, function(newValues)
             onEdit(key, newValues)
@@ -262,7 +271,7 @@ local function buildFieldCard(content, field, value, existing, payload, editable
         local choices = field[4] or {}
         if kind == "item" then
             choices = {}
-            for _, item in ipairs(payload.items or {}) do choices[#choices + 1] = { item.id, item.name or item.id } end
+            for _, item in ipairs(payloadItems(payload)) do choices[#choices + 1] = { item.id, item.name or item.id } end
         end
         for _, option in ipairs(choices) do
             combo:AddChoice(option[2], option[1])
@@ -279,9 +288,8 @@ local function buildFieldCard(content, field, value, existing, payload, editable
         entry:SetTall(CARD_CONTROL_HEIGHT)
         entry:SetValue(value or 0)
         entry:SetEnabled(editable)
-        entry.OnValueChange = function()
-            local raw = entry:GetValue()
-            onEdit(key, tonumber(raw) or (raw == "" and 0 or raw))
+        entry.OnValueChanged = function(_, raw)
+            onEdit(key, tonumber(raw) or 0)
         end
         commitOnLeave(entry)
     else
@@ -291,6 +299,7 @@ local function buildFieldCard(content, field, value, existing, payload, editable
         if kind == "text" then entry:SetMultiline(true) end
         entry:SetText(value == nil and "" or tostring(value))
         entry:SetEditable(editable)
+        entry:SetUpdateOnType(true)
         entry.OnValueChange = function() onEdit(key, entry:GetValue()) end
         commitOnLeave(entry)
     end
@@ -419,22 +428,28 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
 
     local actions = UI.Toolbar(content)
     local add = UI.Button(actions, "Add", function()
-        local defaults = Schema.Defaults()
-        local record = U.Copy((defaults[key] or {})[1] or {})
-        if key == "doors" then record = { map = game.GetMap(), key = "", price = payload.properties.default_price } end
-        if key == "positions" then record = { map = game.GetMap(), kind = Enums.PositionKind.SPAWN, x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0 } end
-        if record.id then record.id = ""; record.name = key ~= "offers" and "" or nil end
-        if key == "categories" then
-            record.color = record.color or { 160, 160, 160 }
-            record.jobs = record.jobs or {}
-            record.ranks = record.ranks or {}
-            record.weapons = record.weapons or {}
-            record.member_jobs = record.member_jobs or {}
-            record.entities = record.entities or {}
-            record.price_percent = record.price_percent or 100
-            record.min_playtime_minutes = record.min_playtime_minutes or 0
-            record.enabled = true
-            record.sort = record.sort or 100
+        local category = categoryForSection(key)
+        local record
+        if category then
+            record = U.Copy(LifeRP.Catalog.NewItem(category.id))
+        else
+            local defaults = Schema.Defaults()
+            record = U.Copy((defaults[key] or {})[1] or {})
+            if key == "positions" then
+                record = { map = game.GetMap(), kind = Enums.PositionKind.SPAWN, x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0 }
+            end
+            if key == "categories" then
+                record.color = record.color or { 160, 160, 160 }
+                record.jobs = record.jobs or {}
+                record.ranks = record.ranks or {}
+                record.member_jobs = record.member_jobs or {}
+                record.min_playtime_minutes = record.min_playtime_minutes or 0
+                record.enabled = true
+                record.sort = record.sort or 100
+            elseif record.id then
+                record.id = ""
+                record.name = ""
+            end
         end
         startEditing(record, true, record)
         buildEditor()
@@ -465,22 +480,17 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
     summary:Dock(TOP)
     summary:SetTall(SUMMARY_HEIGHT)
 
-    if key == "doors" or key == "positions" then
+    if key == "positions" then
         local captureBar = UI.Toolbar(content)
         local captureKind = Enums.PositionKind.SPAWN
-        local capture = UI.Button(captureBar, key == "doors" and "Use looked-at door" or "Use my position", function()
+        local capture = UI.Button(captureBar, "Use my position", function()
             local selectedKind = captureKind
-            Core.Request(key == "doors" and "properties.door" or "config.capturePosition", {}, function(result)
+            Core.Request("config.capturePosition", {}, function(result)
                 if not IsValid(content) then return end
                 if not result.ok then UI.Notify(result.error.message or "Could not capture.", "error"); return end
                 local data = result.data
-                local value
-                if key == "doors" then
-                    value = { map = data.map, key = data.entityKey, price = data.price }
-                else
-                    value = { map = data.map, kind = selectedKind, x = data.position.pos.x, y = data.position.pos.y,
-                        z = data.position.pos.z, pitch = data.position.ang.p, yaw = data.position.ang.y, roll = data.position.ang.r }
-                end
+                local value = { map = data.map, kind = selectedKind, x = data.position.pos.x, y = data.position.pos.y,
+                    z = data.position.pos.z, pitch = data.position.ang.p, yaw = data.position.ang.y, roll = data.position.ang.r }
                 local previous
                 for _, record in ipairs(recordsFor(payload, key)) do
                     if recordKey(record) == recordKey(value) then previous = record; break end
@@ -492,13 +502,11 @@ local function buildRecordList(sheet, title, key, fields, payload, editable, cha
         capture:SetWide(CAPTURE_WIDTH)
         capture:SetTall(BUTTON_HEIGHT)
         capture:SetEnabled(editable)
-        if key == "positions" then
-            local kind = UI.ComboBox(captureBar)
-            kind:SetWide(KIND_WIDTH)
-            kind:SetValue("Player spawn")
-            for _, option in ipairs(Shared.POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
-            kind.OnSelect = function(_, _, _, value) captureKind = value end
-        end
+        local kind = UI.ComboBox(captureBar)
+        kind:SetWide(KIND_WIDTH)
+        kind:SetValue("Player spawn")
+        for _, option in ipairs(Shared.POSITION_FIELDS[2][4]) do kind:AddChoice(option[2], option[1]) end
+        kind.OnSelect = function(_, _, _, value) captureKind = value end
     end
 
     editorArea = vgui.Create("DPanel", content)
@@ -514,24 +522,6 @@ end
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
-
-local CATALOG_SECTIONS = {
-    { "jobs", "Jobs" },
-    { "items", "Items" },
-    { "offers", "Offers" },
-    { "categories", "Categories" },
-    { "doors", "Door prices" },
-    { "positions", "Map positions" },
-}
-
-local function fieldsFor(key)
-    if key == "jobs" then return Shared.JOB_FIELDS end
-    if key == "items" then return Shared.ITEM_FIELDS end
-    if key == "offers" then return Shared.OFFER_FIELDS end
-    if key == "categories" then return Shared.CATEGORY_FIELDS end
-    if key == "doors" then return Shared.DOOR_FIELDS end
-    return Shared.POSITION_FIELDS
-end
 
 -- Jobs are edited on this sheet itself: pick a job, change its sections, and each change
 -- lands in the draft at once — the sheet is built once and only the editor area is rebuilt
@@ -563,7 +553,7 @@ local function buildJobsPanel(sheet, payload, editable, changed)
     local function choiceKeys(source)
         local choices, seen = {}, {}
         if source == "items" then
-            for _, item in ipairs(payload.items or {}) do
+            for _, item in ipairs(payloadItems(payload)) do
                 choices[#choices + 1] = { item.id, item.name or item.id }
             end
         elseif source == "map_points" then
@@ -571,15 +561,6 @@ local function buildJobsPanel(sheet, payload, editable, changed)
                 if type(definitions) == "table" then
                     for pointKey in pairs(definitions) do
                         if type(pointKey) == "string" and not seen[pointKey] then seen[pointKey] = true; choices[#choices + 1] = { pointKey, pointKey } end
-                    end
-                end
-            end
-            table.sort(choices, function(a, b) return a[1] < b[1] end)
-        elseif source == "accesses" then
-            for _, overrides in pairs((payload.doors and payload.doors.overrides) or {}) do
-                if type(overrides) == "table" then
-                    for doorKey in pairs(overrides) do
-                        if type(doorKey) == "string" and not seen[doorKey] then seen[doorKey] = true; choices[#choices + 1] = { doorKey, doorKey } end
                     end
                 end
             end
@@ -670,7 +651,7 @@ local function buildJobsPanel(sheet, payload, editable, changed)
         if not editing then return end
 
         local weaponChoices, seenClass = {}, {}
-        for _, item in ipairs(payload.items or {}) do
+        for _, item in ipairs(payloadItems(payload)) do
             local class = item.weapon_class
             if type(class) == "string" and class ~= "" and not seenClass[class] then
                 seenClass[class] = true
@@ -822,7 +803,6 @@ local function buildJobsPanel(sheet, payload, editable, changed)
         listField(requirements, editing.requirements, choiceKeys("items"), function(newValues) editing.requirements = newValues end)
         listField(requirements, editing.reward_items, choiceKeys("items"), function(newValues) editing.reward_items = newValues end)
         listField(requirements, editing.map_points, choiceKeys("map_points"), function(newValues) editing.map_points = newValues end)
-        listField(requirements, editing.accesses, choiceKeys("accesses"), function(newValues) editing.accesses = newValues end)
 
         local categoriesBody = section("Categories")
         for _, category in ipairs(payload.categories or {}) do
@@ -930,17 +910,39 @@ function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed)
         buildJobsPanel(parent, payload, editable, changed)
         return
     end
-    for _, section in ipairs(CATALOG_SECTIONS) do
-        if section[1] == key then
-            buildRecordList(parent, section[2], key, fieldsFor(key), payload, editable, changed)
+    local category = categoryForSection(key)
+    if category then
+        if not LifeRP.Catalog.CategoryEnabled(category.id, payload) then
+            local label = UI.Label(parent, (category.adminTitle or category.title) .. " catalog is disabled in Configuration > Features.",
+                "LifeRP.Body", UI.Theme.muted)
+            label:Dock(TOP)
+            label:SetTall(32)
             return
         end
+        buildRecordList(parent, category.adminTitle or category.title, key, category.fields, payload, editable, changed)
+        return
+    end
+    if key == "categories" then
+        buildRecordList(parent, "Job Categories", key, Shared.CATEGORY_FIELDS, payload, editable, changed)
+        return
+    end
+    if key == "positions" then
+        buildRecordList(parent, "Map positions", key, Shared.POSITION_FIELDS, payload, editable, changed)
+        return
     end
     error("Unknown catalog section " .. tostring(key), 0)
 end
 
-function UI.CatalogSections()
-    return CATALOG_SECTIONS
+function UI.CatalogSections(payload)
+    local sections = { { "jobs", "Jobs", "jobs" } }
+    for _, category in ipairs(LifeRP.Catalog.Categories()) do
+        if LifeRP.Catalog.CategoryEnabled(category.id, payload) then
+            sections[#sections + 1] = { "catalog." .. category.id, category.adminTitle or category.title, category.configKey }
+        end
+    end
+    sections[#sections + 1] = { "categories", "Job Categories", "categories" }
+    sections[#sections + 1] = { "positions", "Map positions", "positions.maps" }
+    return sections
 end
 
 -- =========================================================================================================

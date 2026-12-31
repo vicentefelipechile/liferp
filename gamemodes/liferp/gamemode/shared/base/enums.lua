@@ -78,7 +78,7 @@ end
 
 Enums.Define("Module", {
     "Core", "Storage", "Config", "Admin", "Players", "Inventory", "Economy",
-    "Jobs", "Properties", "Protection", "Police", "Chat", "UI", "HUDStyles",
+    "Jobs", "Doors", "Protection", "Police", "Chat", "UI", "HUDStyles",
 })
 
 Enums.Define("Realm", { "shared", "server", "client" })
@@ -106,10 +106,6 @@ Enums.Define("TradeStatus", { "open", "completed", "canceled", "expired" })
 
 Enums.Define("CraftStatus", { "crafting", "claimable" })
 
-Enums.Define("ZoneKind", { "property", "exclusion" })
-
-Enums.Define("ZoneRole", { "spawn", "jail" })
-
 Enums.Define("PositionKind", { "spawn", "jail", "release" })
 
 
@@ -124,7 +120,6 @@ local privileges = Enums.Define("Privilege", {
     "liferp.inventory.repair",
     "liferp.economy.adjust",
     "liferp.audit.view",
-    "liferp.properties.manage",
     "liferp.protection.bypass",
     "liferp.sandbox.build",
     "liferp.jobs.assign",

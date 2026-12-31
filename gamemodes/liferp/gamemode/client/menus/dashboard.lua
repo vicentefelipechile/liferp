@@ -17,10 +17,10 @@ local Shared = Dashboard.Category().Shared
 local DONUT_W = 168
 local DONUT_H = 168
 local DONUT_ROW_H = 168
-local RICHEST_ICON = 96
-local RICHEST_LABELS_Y = 106
-local FAV_CARD_H = 56
-local STAFF_ROW_H = 48
+local RICHEST_ICON = 88
+local RICHEST_LABELS_Y = 90
+local FAV_CARD_H = 60
+local STAFF_ROW_H = 52
 local GRID_GAP = 8
 
 local statsData = nil
@@ -67,10 +67,12 @@ local function drawDonut(panel, w, h)
         cursor = cursor + segment.frac
     end
     if panel._centerTop and panel._centerTop ~= "" then
-        draw.SimpleText(panel._centerTop, "LifeRP.Small", cx, cy - 9, UI.Theme.muted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        draw.SimpleText(UI.FitText(panel._centerTop, "LifeRP.Small", outerR * 1.6), "LifeRP.Small", cx, cy - 11,
+            UI.Theme.muted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end
     if panel._centerBottom and panel._centerBottom ~= "" then
-        draw.SimpleText(panel._centerBottom, "LifeRP.Subtitle", cx, cy + 11, UI.Theme.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        draw.SimpleText(UI.FitText(panel._centerBottom, "LifeRP.Subtitle", outerR * 1.6), "LifeRP.Subtitle", cx, cy + 11,
+            UI.Theme.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end
 end
 
@@ -147,12 +149,14 @@ local function buildFavouriteCards()
             end
             local name = UI.Label(card, job.name or job.id, "LifeRP.Subtitle")
             name:Dock(TOP)
-            name:SetTall(20)
+            name:SetTall(22)
+            name:SetWrap(false)
             name:DockMargin(0, UI.Spacing.xs, 0, 0)
             name:SetMouseInputEnabled(false)
             local salary = UI.Label(card, "Salary: " .. UI.Money(job.salary or 0), "LifeRP.Small", UI.Theme.muted)
             salary:Dock(TOP)
-            salary:SetTall(18)
+            salary:SetTall(20)
+            salary:SetWrap(false)
             salary:SetMouseInputEnabled(false)
         end
     end
@@ -188,17 +192,19 @@ local function buildStaffRows()
         local avatar = vgui.Create("AvatarImage", row)
         avatar:Dock(LEFT)
         avatar:SetSize(36, 36)
-        avatar:DockMargin(6, 6, UI.Spacing.sm, 6)
+        avatar:DockMargin(6, 8, UI.Spacing.sm, 8)
         avatar:SetMouseInputEnabled(false)
         avatar:SetPlayer(ply)
         local name = UI.Label(row, ply:GetNWString("LifeRP.Character", ply:Nick()), "LifeRP.Subtitle")
         name:Dock(TOP)
-        name:SetTall(20)
+        name:SetTall(22)
+        name:SetWrap(false)
         name:DockMargin(0, UI.Spacing.xs, 0, 0)
         name:SetMouseInputEnabled(false)
         local group = UI.Label(row, groupLabelOf(ply), "LifeRP.Small", groupColorOf(ply))
         group:Dock(TOP)
-        group:SetTall(18)
+        group:SetTall(20)
+        group:SetWrap(false)
         group:SetMouseInputEnabled(false)
     end
 end
@@ -242,7 +248,7 @@ local function refreshDashboard()
         richestIcon:SetModel(statsData.richestModel)
     end
     if IsValid(richestNameLabel) then
-        richestNameLabel:SetText(statsData and statsData.richestName or "No economy yet")
+        richestNameLabel:SetText(UI.FitText(statsData and statsData.richestName or "No economy yet", "LifeRP.Subtitle", 156))
     end
     if IsValid(richestAmountLabel) then
         richestAmountLabel:SetText(statsData and compactMoney(statsData.richestAmount) or "")
@@ -296,16 +302,19 @@ local function buildDashboard(page)
     richestAmountLabel:SetContentAlignment(5)
     richestPercentLabel = UI.Label(richestPanel, "", "LifeRP.Small", UI.Theme.muted)
     richestPercentLabel:SetContentAlignment(5)
+    richestNameLabel:SetWrap(false)
+    richestAmountLabel:SetWrap(false)
+    richestPercentLabel:SetWrap(false)
     richestPanel.PerformLayout = function(self, w, h)
         if IsValid(richestIcon) then
-            richestIcon:SetPos(math.floor((w - RICHEST_ICON) / 2), 2)
+            richestIcon:SetPos(math.floor((w - RICHEST_ICON) / 2), 0)
         end
         richestNameLabel:SetPos(0, RICHEST_LABELS_Y)
-        richestNameLabel:SetSize(w, 20)
-        richestAmountLabel:SetPos(0, RICHEST_LABELS_Y + 22)
-        richestAmountLabel:SetSize(w, 20)
-        richestPercentLabel:SetPos(0, RICHEST_LABELS_Y + 44)
-        richestPercentLabel:SetSize(w, 18)
+        richestNameLabel:SetSize(w, 24)
+        richestAmountLabel:SetPos(0, RICHEST_LABELS_Y + 24)
+        richestAmountLabel:SetSize(w, 24)
+        richestPercentLabel:SetPos(0, RICHEST_LABELS_Y + 48)
+        richestPercentLabel:SetSize(w, 20)
     end
     donuts.PerformLayout = function(self, w, h)
         local cells = { onlineDonut, moneyDonut, jobsDonut, richestPanel }

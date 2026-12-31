@@ -27,7 +27,7 @@ local COLUMN_WIDTH = 356
 
 local function itemList(panel, participant, editable, trade)
     if #(participant.items or {}) == 0 then
-        local none = UI.Label(panel, "No items offered.", "DermaDefault", UI.Theme.muted)
+        local none = UI.Label(panel, "No items offered.", "LifeRP.Body", UI.Theme.muted)
         none:Dock(TOP)
         none:SetTall(20)
         return
@@ -62,7 +62,7 @@ local function buildTrade(scroll)
             if participant.steamid == mySteam then mine = participant else theirs = participant end
         end
         if not mine or not theirs then
-            local missing = UI.Label(content, "Waiting for trade participants...", "DermaDefault", UI.Theme.muted)
+            local missing = UI.Label(content, "Waiting for trade participants...", "LifeRP.Body", UI.Theme.muted)
             missing:Dock(TOP)
             missing:SetTall(22)
             return
@@ -94,7 +94,7 @@ local function buildTrade(scroll)
             end)
         end)
         setCash:SetWide(90)
-        local cashNow = UI.Label(cashRow, "Offered cash: " .. UI.Money(tonumber(mine.cash) or 0), "DermaDefault", UI.Theme.text)
+        local cashNow = UI.Label(cashRow, "Offered cash: " .. UI.Money(tonumber(mine.cash) or 0), "LifeRP.Body", UI.Theme.text)
         cashNow:Dock(FILL)
         itemList(minePanel, mine, true, trade)
         local addTitle = UI.Label(minePanel, "ADD FROM BAG", "LifeRP.Small", UI.Theme.muted)
@@ -125,7 +125,7 @@ local function buildTrade(scroll)
                 end
             end
             if shown == 0 then
-                local none = UI.Label(bagRows, "No more bag items available.", "DermaDefault", UI.Theme.muted)
+                local none = UI.Label(bagRows, "No more bag items available.", "LifeRP.Body", UI.Theme.muted)
                 none:Dock(TOP)
                 none:SetTall(18)
             end
@@ -136,7 +136,7 @@ local function buildTrade(scroll)
         local theirsTitle = UI.Label(theirsPanel, "THEIR OFFER - " .. string.upper(tostring(theirs.name)), "LifeRP.Subtitle", UI.Theme.accent)
         theirsTitle:Dock(TOP)
         theirsTitle:SetTall(20)
-        local theirCash = UI.Label(theirsPanel, "Offered cash: " .. UI.Money(tonumber(theirs.cash) or 0), "DermaDefault", UI.Theme.text)
+        local theirCash = UI.Label(theirsPanel, "Offered cash: " .. UI.Money(tonumber(theirs.cash) or 0), "LifeRP.Body", UI.Theme.text)
         theirCash:Dock(TOP)
         theirCash:SetTall(20)
         itemList(theirsPanel, theirs, false, trade)
@@ -149,7 +149,7 @@ local function buildTrade(scroll)
             "Revision %d  |  You accepted: %s  |  %s accepted: %s  |  %s",
             tonumber(trade.revision) or 0, mine.accepted and "YES" or "NO", tostring(theirs.name),
             theirs.accepted and "YES" or "NO", trade.bothAccepted and "READY TO CONFIRM" or "BOTH MUST ACCEPT CURRENT OFFER"),
-            "DermaDefault", trade.bothAccepted and UI.Theme.text or UI.Theme.muted)
+            "LifeRP.Body", trade.bothAccepted and UI.Theme.text or UI.Theme.muted)
         statusLabel:Dock(FILL)
 
         local actions = UI.Toolbar(content)
@@ -205,7 +205,7 @@ local function buildTrade(scroll)
             if not result.ok then rangeLabel:SetText(result.error and result.error.message or "Unavailable.") return end
             rangeLabel:SetText(string.format("Range %d m  |  %d nearby", tonumber(result.data.range) or 0, #(result.data.targets or {})))
             if #(result.data.targets or {}) == 0 then
-                local none = UI.Label(targetRows, "No other characters nearby.", "DermaDefault", UI.Theme.muted)
+                local none = UI.Label(targetRows, "No other characters nearby.", "LifeRP.Body", UI.Theme.muted)
                 none:Dock(TOP)
                 none:SetTall(20)
                 return
@@ -249,7 +249,7 @@ local function buildTrade(scroll)
         else
             infoText = "1. Select a nearby player and start a trade.\n2. Both build an offer of bag items and cash.\n3. Any change raises the revision and clears both acceptances.\n4. Both press Accept on the same revision.\n5. Confirm revalidates distance, identity, ownership, capacity and funds; everything applies atomically or nothing changes."
         end
-        local infoLabel = UI.Label(infoPanel, infoText, "DermaDefault", UI.Theme.muted)
+        local infoLabel = UI.Label(infoPanel, infoText, "LifeRP.Body", UI.Theme.muted)
         infoLabel:Dock(FILL)
     end
 

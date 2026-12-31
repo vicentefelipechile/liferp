@@ -207,13 +207,16 @@ end
 
 if CLIENT then
 	local s = ScreenScaleH
+	local function evenFontSize(value)
+		return math.max(2, math.floor(value / 2 + 0.5) * 2)
+	end
 	surface.CreateFont("MG_1", {
 		font = "Trebuchet MS",
-		size = s(24),
+		size = evenFontSize(s(24)),
 	})
 	surface.CreateFont("MG_2", {
 		font = "Trebuchet MS",
-		size = s(12),
+		size = evenFontSize(s(12)),
 	})
 
 	function SWEP:DrawHUD()

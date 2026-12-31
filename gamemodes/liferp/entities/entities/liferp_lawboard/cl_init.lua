@@ -20,7 +20,7 @@ function ENT:Draw()
     local angle = Angle(0, EyeAngles().y - 90, 90)
 
     cam.Start3D2D(position, angle, 0.09)
-        surface.SetFont("DermaDefaultBold")
+        surface.SetFont("LifeRP.Subtitle")
         local lines = string.Split(text, "\n")
         local width = 0
         for _, line in ipairs(lines) do

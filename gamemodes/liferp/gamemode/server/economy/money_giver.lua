@@ -17,7 +17,7 @@ local U = LifeRP.Internal.Util
 local MoneyGiver = LifeRP.Core.Extend("economy").To("money_giver")
 local Shared = MoneyGiver.Category().Shared
 
-MoneyGiver.Requires("Players", "Dimensions")
+MoneyGiver.Requires("Players")
 
 local TOOL_CLASS = "fesi_moneygiver"
 local MONEY_CLASS = "liferp_money"
@@ -93,10 +93,6 @@ local function dropPosition(ply)
         target = ply:GetPos() + forward * 16 + Vector(0, 0, DROP_HEIGHT)
     end
     return target
-end
-
-local function sameDimension(a, b)
-    return Core.Service("Dimensions").SameDimension(a, b) == true
 end
 
 local function characterOf(ply)
@@ -281,7 +277,6 @@ local function aimedPlayer(actor)
         Shared.throw("no_target", "Look at the player you want to pay.")
     end
     if not target:Alive() then Shared.throw("target_dead", "The target is not alive.") end
-    if not sameDimension(actor, target) then Shared.throw("too_far", "The target is too far away.") end
     if actor:GetPos():Distance(target:GetPos()) > giveRange() then
         Shared.throw("too_far", "Move closer to the target player.")
     end
@@ -515,7 +510,6 @@ local function pickupMoney(actor, ent)
         if actor:GetPos():Distance(ent:GetPos()) > USE_RANGE then
             Shared.throw("too_far", "Move closer to the money.")
         end
-        if not sameDimension(actor, ent) then Shared.throw("too_far", "Move closer to the money.") end
         local dropId = ent.LifeRPMoneyId
         if collecting[dropId] then Shared.throw("busy", "Someone else is picking that up.") end
         collecting[dropId] = true
@@ -569,7 +563,6 @@ local function cashCheque(actor, ent)
         if actor:GetPos():Distance(ent:GetPos()) > USE_RANGE then
             Shared.throw("too_far", "Move closer to the cheque.")
         end
-        if not sameDimension(actor, ent) then Shared.throw("too_far", "Move closer to the cheque.") end
         local chequeId = ent.LifeRPChequeId
         if collecting[chequeId] then Shared.throw("busy", "Someone else is cashing that cheque.") end
         collecting[chequeId] = true

@@ -40,20 +40,86 @@ local function isPolice()
     return false
 end
 
-local function drawLabel(ent, text)
-    local position = ent:GetPos() + Vector(0, 0, 28)
-    local angle = Angle(0, EyeAngles().y - 90, 90)
-    cam.Start3D2D(position, angle, 0.08)
-        surface.SetFont("DermaDefaultBold")
-        local width, height = surface.GetTextSize(text)
-        surface.SetDrawColor(0, 0, 0, 180)
-        surface.DrawRect(-width / 2 - 4, -height / 2 - 3, width + 8, height + 6)
-        surface.SetTextColor(235, 235, 235, 255)
-        surface.SetTextPos(-width / 2, -height / 2)
-        surface.DrawText(text)
-    cam.End3D2D()
+local function raidRemaining(raid)
+    local remaining = tonumber(raid.remaining) or 0
+    local receivedAt = tonumber(Shared.stateReceivedAt) or CurTime()
+    if raid.phase == "join" or raid.phase == "hold" then
+        remaining = remaining - math.max(0, CurTime() - receivedAt)
+    end
+    return math.max(0, remaining)
 end
 
+local function activeRaidForVault(vaultId)
+    for _, raid in ipairs(Shared.state.raids or {}) do
+        if raid.vaultId == vaultId then return raid end
+    end
+    return nil
+end
+
+local function drawVaultPanel(ent, ply)
+    local WL = LifeRP.WorldLabels
+    if not WL then return end
+    local currency = UI.State and UI.State.currency or "$"
+    local cash = ent:GetNWInt("LifeRP.HeistCash", 0)
+    local vaultMax = math.max(1, tonumber(Shared.state.vaultMax) or 50000)
+    local raid = activeRaidForVault(ent:GetNWString("LifeRP.HeistVault", ""))
+    local accent = Color(86, 190, 176, 255)
+    local gauge = { label = "DINERO", value = WL.FormatMoney(cash, currency), fraction = cash / vaultMax, color = accent }
+    local boxes, footer
+
+    if raid then
+        local remaining = raidRemaining(raid)
+        local robbersText = #(raid.robbers or {}) > 0 and table.concat(raid.robbers, ", ") or "Ninguno"
+        if #robbersText > 34 then robbersText = string.sub(robbersText, 1, 32) .. "..." end
+        accent = Color(255, 82, 72, 255)
+        gauge.color = accent
+        if raid.phase == "join" then
+            boxes = {
+                { title = "PRÓXIMO ASALTO", value = WL.FormatTime(remaining), big = true },
+                { title = "LADRÓNES", value = robbersText },
+            }
+            footer = "Reuniendo compañeros para el asalto..."
+        else
+            boxes = {
+                { title = "TIEMPO DE ROBO", value = WL.FormatTime(remaining), big = true },
+                { title = "LADRÓNES", value = robbersText },
+            }
+            footer = "¡ASALTO EN CURSO! La policía fue alertada"
+        end
+    else
+        local minCash = tonumber(Shared.state.vaultMin) or 1000
+        boxes = {
+            { title = "ESTADO", value = cash >= minCash and "Disponible" or "Sin fondos suficientes" },
+            { title = "ROBO", value = "Usa E para asaltar" },
+        }
+        footer = "LifeRP Bank · Vault"
+    end
+
+    local pos, angle, panelScale = WL.BillboardPosition(ent, ply)
+    WL.DrawPanel({
+        pos = pos, angle = angle, scale = panelScale, width = 470, height = 290,
+        title = "LifeRP Bank", subtitle = "BANCO / BANK VAULT", accent = accent,
+        gauge = gauge, boxes = boxes, footer = footer,
+    })
+end
+
+local function drawWasherPanel(ent, ply)
+    local WL = LifeRP.WorldLabels
+    if not WL then return end
+    local percent = math.max(1, math.min(100, tonumber(Shared.state.washPercent) or 100))
+    local accent = Color(104, 214, 128, 255)
+    local pos, angle, panelScale = WL.BillboardPosition(ent, ply)
+    WL.DrawPanel({
+        pos = pos, angle = angle, scale = panelScale, width = 440, height = 282,
+        title = "LifeRP Bank", subtitle = "LAVADORA / MONEY WASHER", accent = accent,
+        gauge = { label = "LAVADO", value = tostring(percent) .. "%", fraction = percent / 100, color = accent },
+        boxes = {
+            { title = "ESTADO", value = "Lista" },
+            { title = "USO", value = "Usa E con bolsas sucias" },
+        },
+        footer = "Lava el dinero sucio de los asaltos",
+    })
+end
 local function drawRadius(raid)
     local origin = Vector(raid.x or 0, raid.y or 0, (raid.z or 0) + 4)
     local radius = tonumber(raid.radius) or 400
@@ -75,7 +141,7 @@ local function buildWash(scroll)
     local title = UI.Label(content, "Wash dirty money bags from a bank heist.", "LifeRP.Subtitle", UI.Theme.text)
     title:Dock(TOP)
     title:SetTall(WASH_TITLE_HEIGHT)
-    local hint = UI.Label(content, "Stand next to the washer. The payout uses the configured wash percent.", "DermaDefault", UI.Theme.muted)
+    local hint = UI.Label(content, "Stand next to the washer. The payout uses the configured wash percent.", "LifeRP.Body", UI.Theme.muted)
     hint:Dock(TOP)
     hint:SetTall(WASH_HINT_HEIGHT)
     hint:DockMargin(0, UI.Spacing.xs, 0, UI.Spacing.md)
@@ -99,6 +165,7 @@ end
 local function applyState(data)
     if type(data) ~= "table" then return end
     Shared.state = data
+    Shared.stateReceivedAt = CurTime()
     local holding = false
     for _, raid in ipairs(data.raids or {}) do
         if raid.phase == "hold" then holding = true break end
@@ -132,13 +199,11 @@ Heists.Start(function()
         local player = LocalPlayer()
         if not IsValid(player) then return end
         for _, ent in ipairs(ents.GetAll()) do
-            if IsValid(ent) and player:GetPos():Distance(ent:GetPos()) <= 500 then
+            if IsValid(ent) and player:GetPos():Distance(ent:GetPos()) <= 900 then
                 if ent:GetNWString("LifeRP.HeistVault", "") ~= "" then
-                    local cash = ent:GetNWInt("LifeRP.HeistCash", 0)
-                    local currency = UI.State and UI.State.currency or "$"
-                    drawLabel(ent, "Vault " .. currency .. tostring(cash))
+                    drawVaultPanel(ent, player)
                 elseif ent:GetNWString("LifeRP.HeistWasher", "") ~= "" then
-                    drawLabel(ent, "Washer")
+                    drawWasherPanel(ent, player)
                 end
             end
         end
@@ -181,10 +246,10 @@ Heists.Start(function()
             return
         end
         local text = "BANK HEIST IN PROGRESS"
-        draw.SimpleText(text, "DermaLarge", ScrW() / 2, 48, Color(255, 230, 230), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+        draw.SimpleText(text, "LifeRP.Title", ScrW() / 2, 48, Color(255, 230, 230), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
         local wanted = Shared.state.wanted or {}
         if #wanted > 0 then
-            draw.SimpleText("Marked robbery suspects: " .. tostring(#wanted), "DermaDefaultBold",
+            draw.SimpleText("Marked robbery suspects: " .. tostring(#wanted), "LifeRP.Subtitle",
                 ScrW() / 2, 84, Color(255, 200, 120), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
         end
     end)

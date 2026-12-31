@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / server/protection/ownership.lua
--- Prop ownership tracking, limits, construction zones and protection hooks for the protection category.
+-- Prop ownership tracking, limits, construction rules and protection hooks for the protection category.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -39,47 +39,7 @@ local function canBuild(ply)
     return character ~= nil and not character.arrested
 end
 
-local function positionInZone(position, zone)
-    if not position or type(zone) ~= "table" or type(zone.min) ~= "table" or type(zone.max) ~= "table" then return false end
-    return position.x >= zone.min.x and position.x <= zone.max.x
-        and position.y >= zone.min.y and position.y <= zone.max.y
-        and position.z >= zone.min.z and position.z <= zone.max.z
-end
-
-local function zoneAt(position)
-    local properties = Core.Service("Properties")
-    local zones = properties.ZonesActive(game.GetMap())
-    for _, zone in ipairs(zones or {}) do
-        if positionInZone(position, zone) then return zone end
-    end
-    return nil
-end
-
-local function propertyAuthority(ply, zone)
-    local steamid = Shared.steamidOf(ply)
-    if not steamid then return "none" end
-    local storage = Core.Service("Storage")
-    if not storage then return "none" end
-    local map = game.GetMap()
-    for _, key in ipairs(type(zone.doors) == "table" and zone.doors or {}) do
-        local row = storage.Row("SELECT owner_steamid, access FROM liferp_properties WHERE map = "
-            .. storage.Escape(map) .. " AND entity_key = " .. storage.Escape(key))
-        if row then
-            if row.owner_steamid == steamid then return "owner" end
-            local list = storage.JsonDecode(row.access, {})
-            if type(list) == "table" then
-                for _, sid in ipairs(list) do
-                    if sid == steamid then return "authorized" end
-                end
-            end
-        end
-    end
-    return "none"
-end
-
 local function constructionMessage(reason)
-    if reason == Enums.ZoneKind.EXCLUSION then return "This area is protected by an exclusion zone." end
-    if reason == "property_restricted" then return "Only the property owner and authorized players can build here." end
     if reason == "arrested" then return "You cannot build while arrested." end
     if reason == "dead" then return "Wait until you respawn to build." end
     if reason == "no_character" then return "Select a character before building." end
@@ -94,14 +54,7 @@ local function constructionCheck(ply, position)
     local character = players.GetCharacter(ply)
     if not character then return false, "no_character", nil, nil end
     if character.arrested then return false, "arrested", nil, nil end
-    local zone = zoneAt(position)
-    if not zone then return true, "exterior", nil, "public" end
-    if zone.kind == Enums.ZoneKind.EXCLUSION then return false, "exclusion", zone, "excluded" end
-    local authority = propertyAuthority(ply, zone)
-    if authority == "owner" or authority == "authorized" then
-        return true, zone.kind, zone, authority
-    end
-    return false, "property_restricted", zone, "none"
+    return true, "exterior", nil, "public"
 end
 
 local function refreshTools()
@@ -272,8 +225,6 @@ local function claim(ply, ent)
         characterId = character and character.id,
         createdAt = os.time(),
     }
-    local dimensions = Core.Service("Dimensions")
-    dimensions.SetEntity(ent, dimensions.GetPlayer(ply) or 0)
     return true
 end
 
@@ -416,12 +367,9 @@ local function checkConstruction(ply, position)
     if not position or not position.x then
         position = IsValid(ply) and ply:GetPos() or Vector(0, 0, 0)
     end
-    local allowed, reason, zone, authority = constructionCheck(ply, position)
+    local allowed, reason, _, authority = constructionCheck(ply, position)
     return U.Ok({
         allowed = allowed, reason = reason, authority = authority,
-        zoneId = zone and zone.id or nil, zoneKind = zone and zone.kind or nil,
-        zoneName = zone and zone.name or nil,
-        zoneRole = zone and zone.role or nil,
     })
 end
 
@@ -481,7 +429,6 @@ end
 
 Shared.isBypass = isBypass
 Shared.canBuild = canBuild
-Shared.zoneAt = zoneAt
 Shared.constructionMessage = constructionMessage
 Shared.constructionCheck = constructionCheck
 Shared.refreshTools = refreshTools
@@ -703,16 +650,6 @@ Ownership.Start(function()
         local attacker = damageInfo:GetAttacker()
         local attackerPly = IsValid(attacker) and attacker:IsPlayer() and attacker or nil
         if not ownerRecord(target) then
-            -- Protected zones keep map and player props safe from unauthorized damage.
-            if IsValid(target) and not (attackerPly and isBypass(attackerPly)) then
-                local zone = zoneAt(target:GetPos())
-                if zone then
-                    if zone.kind == Enums.ZoneKind.EXCLUSION then return true end
-                    if not attackerPly then return true end
-                    local allowed = constructionCheck(attackerPly, target:GetPos())
-                    if not allowed then return true end
-                end
-            end
             return
         end
         if LifeRP.Config.Get("protection.allow_prop_damage") then return end

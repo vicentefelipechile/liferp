@@ -51,13 +51,11 @@ function SWEP:PrimaryAttack()
     end
 
     owner:EmitSound("physics/metal/metal_barrel_impact_hard1.wav", 80, 90, 0.8)
-    local properties = LifeRP.Core.Service("Properties")
+    local doors = LifeRP.Core.Service("Doors")
     local storage = LifeRP.Core.Service("Storage")
-    if properties and properties.ForceUnlock then
-        local result = properties.ForceUnlock(owner, "ram", storage.GenerateId("ram"))
-        if result and not result.ok then
-            LifeRP.Core.Notify(owner, result.error.message, "error")
-        end
+    local result = doors.ForceUnlock(owner, "ram", storage.GenerateId("ram"))
+    if not result.ok then
+        LifeRP.Core.Notify(owner, result.error.message, "error")
     end
 end
 

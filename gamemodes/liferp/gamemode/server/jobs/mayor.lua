@@ -219,7 +219,6 @@ local function runTaxes()
     local players = Core.Service("Players")
     local mayorId = mayorCharacterId()
     local walletPct = taxPercent("mayor.tax_wallet_pct", 2)
-    local propertyPct = taxPercent("mayor.tax_property_pct", 2)
 
     local lastWallet = tonumber(metaGet("mayor.last_wallet_tax", 0)) or 0
     if Shared.now() - lastWallet >= TAX_INTERVAL then
@@ -237,32 +236,6 @@ local function runTaxes()
                                 pcall(economy.Credit, mayorId, amount, "Wallet tax collected", Shared.Storage.GenerateId("wtaxc"), Core.Console)
                             end
                             Core.Notify(ply, string.format("Wallet tax paid: %d.", amount), "info")
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    local lastProperty = tonumber(metaGet("mayor.last_property_tax", 0)) or 0
-    if propertyPct > 0 and Shared.now() - lastProperty >= TAX_INTERVAL then
-        metaSet("mayor.last_property_tax", Shared.now())
-        local onlineJobs = {}
-        for _, ply in ipairs(player.GetAll()) do
-            local character = players.GetCharacter(ply)
-            if character then onlineJobs[character.id] = character.jobId end
-        end
-        local rows = Shared.Storage.Query("SELECT price AS price, owner_character_id AS character_id"
-            .. " FROM liferp_properties"
-            .. " WHERE owner_character_id IS NOT NULL AND owner_character_id <> ''")
-        if rows then
-            for _, row in ipairs(rows) do
-                if (onlineJobs[row.character_id] or "citizen") == "citizen" then
-                    local amount = math.floor((tonumber(row.price) or 0) * propertyPct / 100)
-                    if amount > 0 then
-                        local ok = pcall(economy.Debit, row.character_id, amount, "Property tax", Shared.Storage.GenerateId("ptax"), Core.Console)
-                        if ok and mayorId and mayorId ~= row.character_id then
-                            pcall(economy.Credit, mayorId, amount, "Property tax collected", Shared.Storage.GenerateId("ptaxc"), Core.Console)
                         end
                     end
                 end
@@ -325,8 +298,8 @@ local function resetMayorStateOnStart()
         end
     end
     local keys = {
-        "mayor.laws", "mayor.salaries", "mayor.tax_wallet_pct", "mayor.tax_property_pct",
-        "mayor.last_wallet_tax", "mayor.last_property_tax", "mayor.election", "mayor.lottery",
+        "mayor.laws", "mayor.salaries", "mayor.tax_wallet_pct",
+        "mayor.last_wallet_tax", "mayor.election", "mayor.lottery",
         "mayor.lockdown_active", "mayor.lockdown_until", "mayor.lockdown_cooldown_until",
     }
     Shared.Storage.Transaction(function()
@@ -448,15 +421,15 @@ Mayor.Start(function()
         Core.Notify(ply, string.format("Entered the lottery for %d. Good luck!", state.cost), "success")
     end)
 
-    Mayor.Command("settax", "Set a tax percent (mayor only). Usage: /settax wallet|property <0-5>", function(ply, args)
+    Mayor.Command("settax", "Set the wallet tax percent (mayor only). Usage: /settax wallet <0-5>", function(ply, args)
         if not hasMayorPower(ply) then Core.Notify(ply, "Only the mayor can do that.", "error") return end
         local kind = string.lower(args[1] or "")
         local pct = tonumber(args[2])
-        if (kind ~= "wallet" and kind ~= "property") or pct == nil then
-            Core.Notify(ply, "Usage: /settax wallet|property <0-5>", "warning")
+        if kind ~= "wallet" or pct == nil then
+            Core.Notify(ply, "Usage: /settax wallet <0-5>", "warning")
             return
         end
-        metaSet(kind == "wallet" and "mayor.tax_wallet_pct" or "mayor.tax_property_pct", math.Clamp(pct, 0, 5))
+        metaSet("mayor.tax_wallet_pct", math.Clamp(pct, 0, 5))
         Core.Notify(ply, "Tax updated.", "success")
     end)
 

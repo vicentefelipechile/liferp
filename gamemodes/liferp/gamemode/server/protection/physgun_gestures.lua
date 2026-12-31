@@ -4,12 +4,6 @@
 -- =========================================================================================================
 
 -- =========================================================================================================
--- Imports
--- =========================================================================================================
-
-local Core = LifeRP.Core
-
--- =========================================================================================================
 -- Constants
 -- =========================================================================================================
 
@@ -29,11 +23,6 @@ local lastGesture = {}
 
 local function isLivePlayer(ent)
     return IsValid(ent) and ent:IsPlayer() and ent:Alive()
-end
-
-local function sameDimension(ply, ent)
-    local dimensions = Core.Service("Dimensions")
-    return dimensions.SameDimension(ply, ent) == true
 end
 
 local function holderHasBypass(ply)
@@ -65,8 +54,6 @@ local function handlePhysgunPickup(ply, ent)
     if not IsValid(ent) or not ent:IsPlayer() then return end
     if ent == ply then return end
     if not isLivePlayer(ent) then return end
-    -- Leave cross-dimension pickup to the dimensions hook so that boundary stays intact.
-    if not sameDimension(ply, ent) then return end
     if holderHasBypass(ply) then return end
     playDisagree(ent)
     return false

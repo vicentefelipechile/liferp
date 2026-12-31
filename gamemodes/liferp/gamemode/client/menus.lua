@@ -28,7 +28,7 @@ end
 
 local function itemIndex()
     local index = {}
-    for _, item in ipairs(LifeRP.Config.Get("items")) do index[item.id] = item end
+    for _, item in ipairs(LifeRP.Catalog.Items()) do index[item.id] = item end
     return index
 end
 

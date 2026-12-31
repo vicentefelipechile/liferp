@@ -8,13 +8,17 @@ AddCSLuaFile("shared.lua")
 include("shared.lua")
 
 function ENT:Initialize()
-    self:SetModel(self.Model)
+    local model = self.Model
+    if not util.IsValidModel(model) then model = "models/props_junk/wood_crate001a.mdl" end
+    self:SetModel(model)
     self:PhysicsInit(SOLID_VPHYSICS)
     self:SetMoveType(MOVETYPE_VPHYSICS)
     self:SetSolid(SOLID_VPHYSICS)
     self:SetUseType(SIMPLE_USE)
     self:SetNW2String("LifeRPPackageId", self.LifeRPPackageId or "")
     self:SetNW2String("LifeRPLockerId", self.LifeRPLockerId or "")
+    self:SetNWString("LifeRP.WeaponModel", self.LifeRPWeaponModel or "")
+    self:SetNWString("LifeRP.ItemName", self.LifeRPItemName or "Weapon crate")
     local physics = self:GetPhysicsObject()
     if IsValid(physics) then physics:Wake() end
 end

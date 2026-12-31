@@ -76,7 +76,6 @@ local function sendState(ply)
             color = job.color,
             capabilities = job.capabilities,
             tools = job.tools,
-            accesses = job.accesses,
         } or nil,
         occupants = job and job.max and job.max > 0 and countInJob(job.id) or nil,
         idle = players.IsIdle(ply),

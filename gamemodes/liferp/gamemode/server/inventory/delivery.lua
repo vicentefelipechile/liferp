@@ -98,7 +98,7 @@ end
 -- Main logic
 -- =========================================================================================================
 
-local function deliverItemTx(characterId, def, quantity)
+local function deliverItemTx(characterId, def, quantity, metadata)
     quantity = U.ToInt(quantity, 1, 999)
     if not quantity then Shared.throw("invalid_quantity", "Invalid quantity.") end
     if not Shared.bagContainer(characterId) then Shared.throw("no_bag", "The character has no bag container.") end
@@ -109,31 +109,34 @@ local function deliverItemTx(characterId, def, quantity)
     local ids = {}
     local max = Shared.maxStack(def)
     local touched = {}
+    local customMetadata = type(metadata) == "table" and metadata or nil
 
     for _, container in ipairs(Shared.placementContainers(characterId)) do
         if remaining <= 0 then break end
         local rows = Shared.rowsToItems(Shared.gridItems(container.id))
 
-        for _, item in ipairs(rows) do
-            if remaining <= 0 then break end
-            if item.definitionId == def.id
-                and item.quantity < max
-                and item.w == (tonumber(def.width) or 1)
-                and item.h == (tonumber(def.height) or 1) then
-                local add = math.min(max - item.quantity, remaining)
-                if add > 0 then
-                    item.quantity = item.quantity + add
-                    remaining = remaining - add
-                    touched[container.id] = true
-                    Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. item.quantity
-                        .. ", revision = revision + 1, updated_at = " .. Shared.now()
-                        .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+        if not customMetadata then
+            for _, item in ipairs(rows) do
+                if remaining <= 0 then break end
+                if item.definitionId == def.id
+                    and item.quantity < max
+                    and item.w == (tonumber(def.width) or 1)
+                    and item.h == (tonumber(def.height) or 1) then
+                    local add = math.min(max - item.quantity, remaining)
+                    if add > 0 then
+                        item.quantity = item.quantity + add
+                        remaining = remaining - add
+                        touched[container.id] = true
+                        Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. item.quantity
+                            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                            .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+                    end
                 end
             end
         end
 
         while remaining > 0 do
-            local chunk = math.min(remaining, max)
+            local chunk = customMetadata and remaining or math.min(remaining, max)
             local rect, rotated = Shared.freeRect(container, rows, def.width, def.height)
             if not rect then break end
             local instanceId = Shared.insertItemTx(characterId, def, chunk, LOCATION.GRID, {
@@ -143,6 +146,7 @@ local function deliverItemTx(characterId, def, quantity)
                 w = rotated and def.height or def.width,
                 h = rotated and def.width or def.height,
                 rotated = rotated,
+                metadata = customMetadata,
             })
             ids[#ids + 1] = instanceId
             touched[container.id] = true
@@ -197,14 +201,10 @@ local function createCharacterContainers(characterId, bagCols, bagRows, confisca
     return true
 end
 
-local function deliverPurchase(characterId, definitionId, quantity)
+local function deliverPurchase(characterId, definitionId, quantity, options)
     local def = Shared.definition(definitionId)
     if not def or def.enabled == false then Shared.throw("item_unavailable", "That item is not available.") end
-    -- Weapons arrive as a world supply crate so the buyer takes each weapon from it.
-    if Shared.isWeaponBatch(def) then
-        return { Shared.SpawnWeaponShipment(characterId, def, quantity) }
-    end
-    local ids = deliverItemTx(characterId, def, quantity)
+    local ids = deliverItemTx(characterId, def, quantity, type(options) == "table" and options.metadata or nil)
     return ids
 end
 
@@ -232,12 +232,6 @@ end
 local function canDeliver(characterId, definitionId, quantity)
     local def = Shared.definition(definitionId)
     if not def or def.enabled == false then return false, "item_unavailable" end
-    if Shared.isWeaponBatch(def) then
-        if Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
-            return false, "world_limit"
-        end
-        return true
-    end
     if not Shared.bagContainer(characterId) then return false, "no_bag" end
     local resultOk, probeError = pcall(function()
         Shared.Storage.Transaction(function()
@@ -299,9 +293,6 @@ local function tradeItemSnapshot(characterId, instanceId)
     if row.op_id ~= nil and tostring(row.op_id) ~= "" and tostring(row.op_id) ~= "NULL" then
         Shared.throw("item_committed", "That item is committed to another pending operation.")
     end
-    if Shared.isRestrictedDefinition(item.definitionId) then
-        Shared.throw("restricted_item", "Restricted merchandise cannot be exchanged in common trade or contracts.")
-    end
     return {
         id = item.id, definitionId = item.definitionId, quantity = item.quantity,
         w = item.w, h = item.h, rotated = item.rotated, metadata = item.metadata,
@@ -358,9 +349,6 @@ local function countItem(characterId, definitionId)
 end
 
 local function consumeItem(characterId, definitionId, quantity)
-    if Shared.isRestrictedDefinition(definitionId) then
-        Shared.throw("restricted_item", "Restricted merchandise cannot be consumed.")
-    end
     quantity = math.max(1, math.floor(tonumber(quantity) or 1))
     local remaining = quantity
     local touched = {}

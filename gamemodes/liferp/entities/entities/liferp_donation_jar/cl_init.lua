@@ -11,7 +11,7 @@ local ANIM_RISE = 80
 local JAR_CLASS = "liferp_donation_jar"
 
 local function catalogTitle()
-    for _, item in ipairs(LifeRP.Config.Get("items")) do
+    for _, item in ipairs(LifeRP.Catalog.Items()) do
         if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
             return item.name
         end
@@ -46,7 +46,7 @@ function ENT:Draw()
     local angle = Angle(0, EyeAngles().y - 90, 90)
 
     cam.Start3D2D(position, angle, 0.08)
-        surface.SetFont("DermaDefaultBold")
+        surface.SetFont("LifeRP.Subtitle")
         local titleWidth, titleHeight = surface.GetTextSize(title)
         local ownerWidth = surface.GetTextSize(owner)
         surface.SetDrawColor(0, 0, 0, 180)

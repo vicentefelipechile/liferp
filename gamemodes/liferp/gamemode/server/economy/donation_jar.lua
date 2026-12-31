@@ -34,7 +34,7 @@ local liveJars = {}
 -- =========================================================================================================
 
 local function jarDisplayName()
-    for _, item in ipairs(LifeRP.Config.Get("items")) do
+    for _, item in ipairs(Core.Service("catalog").Items()) do
         if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
             return item.name
         end
@@ -213,7 +213,7 @@ local function countOwnedJars(characterId, item)
     return countOwned(characterId, item)
 end
 
-local function placePurchased(actor, characterId, item, offer, price, categoryId, requestId)
+local function placePurchased(actor, characterId, item, price, requestId)
     local maxOwned = U.ToInt(item.max_owned, 1, 99) or 1
     if countOwned(characterId, item) >= maxOwned then
         Shared.throw("owned_limit", "You already have a donation jar.")
@@ -245,12 +245,10 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
         if balance == nil then Shared.throw("account_not_found", "Your character has no account.") end
         if balance < price then Shared.throw("insufficient_funds", "You do not have enough money.") end
         Shared.setBalance(characterId, balance - price)
-        Shared.ledger(actor, characterId, "system:commerce", price, "Purchase:" .. offer.id, requestId)
+        Shared.ledger(actor, characterId, "system:commerce", price, "Purchase:" .. item.id, requestId)
         newBalance = balance - price
         result = {
-            offerId = offer.id,
             itemId = item.id,
-            categoryId = categoryId,
             quantity = 1,
             price = price,
             balance = newBalance,
@@ -267,7 +265,7 @@ local function placePurchased(actor, characterId, item, offer, price, categoryId
         Shared.Storage.Transaction(function()
             local balance = Shared.balanceOf(characterId) or 0
             Shared.setBalance(characterId, balance + price)
-            Shared.ledger(actor, "system:commerce", characterId, price, "Refund:" .. offer.id, Shared.Storage.GenerateId("refund"))
+            Shared.ledger(actor, "system:commerce", characterId, price, "Refund:" .. item.id, Shared.Storage.GenerateId("refund"))
             Shared.Storage.Query("DELETE FROM liferp_requests WHERE id = " .. Shared.Storage.Escape(requestId))
         end)
         Shared.throw("jar_spawn_failed", "The donation jar could not be placed.")

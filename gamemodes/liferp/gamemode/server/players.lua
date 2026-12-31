@@ -24,6 +24,7 @@ Players.Requires("Storage", "Config")
 
 local IDLE_SCAN_INTERVAL = 20
 local POSITION_CHANGE_DISTANCE = 48
+local LOADOUT_META_PREFIX = "loadout_weapons:"
 
 Shared.sessions = Shared.sessions or {}
 
@@ -165,7 +166,7 @@ end
 
 local function setMapPosition(key, pos, ang)
     if type(key) ~= "string" or not string.match(key, "^[a-z0-9_]+$") or #key > 32 then return false end
-    if not Shared.Storage or not IsValid(pos) then return false end
+    if not Shared.Storage or not pos or pos.x == nil then return false end
     local data = {
         pos = { x = pos.x, y = pos.y, z = pos.z },
         ang = ang and { p = ang.p, y = ang.y, r = ang.r } or nil,
@@ -200,6 +201,27 @@ local function mapPosition(key)
         ang = Angle(entry.ang.p, entry.ang.y, entry.ang.r)
     end
     return pos, ang
+end
+
+local function mapPositionInfo(key)
+    if type(key) ~= "string" or key == "" then return nil, nil, false end
+    local pos, ang = mapPosition(key)
+    if not pos then return nil, nil, false end
+    local isOverride = false
+    if Shared.Storage then
+        local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = "
+            .. Shared.Storage.Escape("mappos." .. game.GetMap() .. "." .. key))
+        isOverride = row ~= nil
+    end
+    return pos, ang, isOverride
+end
+
+local function clearMapPosition(key)
+    if type(key) ~= "string" or not string.match(key, "^[a-z0-9_]+$") or #key > 32 then return false end
+    if not Shared.Storage then return false end
+    Shared.Storage.Query("DELETE FROM liferp_meta WHERE key = "
+        .. Shared.Storage.Escape("mappos." .. game.GetMap() .. "." .. key))
+    return true
 end
 
 local function applyPosition(ply, key)
@@ -240,6 +262,41 @@ local function hasCapability(ply, capability)
     -- Sandbox construction follows the single common rule in canBuild, not per-job capabilities.
     if capability == "sandbox.build" then return canBuild(ply) end
     return hasJobCapability(ply, capability)
+end
+
+local function loadLoadoutWeapons(characterId)
+    if type(characterId) ~= "string" or characterId == "" or not Shared.Storage then return {} end
+    local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = "
+        .. Shared.Storage.Escape(LOADOUT_META_PREFIX .. characterId))
+    if not row or row.value == "" then return {} end
+    local data = Shared.Storage.JsonDecode(row.value, {})
+    if type(data) ~= "table" then return {} end
+    local list, seen = {}, {}
+    for _, class in ipairs(data) do
+        if type(class) == "string" and class ~= "" and #class <= 128 and not seen[class] then
+            seen[class] = true
+            list[#list + 1] = class
+        end
+    end
+    return list
+end
+
+local function writeLoadoutWeapons(characterId, list)
+    Shared.Storage.Query("INSERT OR REPLACE INTO liferp_meta(key, value) VALUES("
+        .. Shared.Storage.Escape(LOADOUT_META_PREFIX .. characterId) .. ", "
+        .. Shared.Storage.Escape(Shared.Storage.JsonEncode(list)) .. ")")
+end
+
+local function addLoadoutWeapon(characterId, class)
+    if type(characterId) ~= "string" or characterId == "" then return false end
+    if type(class) ~= "string" or class == "" or #class > 128 then return false end
+    local list = loadLoadoutWeapons(characterId)
+    for _, existing in ipairs(list) do
+        if existing == class then return false end
+    end
+    list[#list + 1] = class
+    writeLoadoutWeapons(characterId, list)
+    return true
 end
 
 local function giveLoadout(ply)
@@ -289,12 +346,43 @@ local function giveLoadout(ply)
     else
         ply:StripWeapon("liferp_keypadcracker")
     end
+    if A.Can(ply, Enums.Privilege.INVENTORY_INSPECT) then
+        if canGiveWeapon("liferp_inventory_inspector") and not ply:HasWeapon("liferp_inventory_inspector") then
+            ply:Give("liferp_inventory_inspector")
+        end
+    else
+        ply:StripWeapon("liferp_inventory_inspector")
+    end
 
     -- Default weapons come from server configuration and do not depend on the job;
     -- protection still gates tool usage per job.
     if canBuild(ply) then
         for _, class in ipairs(LifeRP.Config.Get("players.default_weapons")) do
             if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
+        end
+    end
+
+    -- Persistent character loadout (weapons used from the inventory) plus
+    -- account-wide permanent SWEPs bought in the credit shop.
+    local wantedLoadout = {}
+    for _, class in ipairs(loadLoadoutWeapons(session.characterId)) do wantedLoadout[class] = true end
+    local creditsService = Core.Service("credits")
+    if creditsService and creditsService.PermanentWeaponClasses then
+        local ok, classes = pcall(creditsService.PermanentWeaponClasses, ply)
+        if ok and type(classes) == "table" then
+            for _, class in ipairs(classes) do wantedLoadout[class] = true end
+        end
+    end
+    for _, weapon in ipairs(ply:GetWeapons()) do
+        if IsValid(weapon) and weapon.LifeRPLoadoutWeapon and not wantedLoadout[weapon:GetClass()] then
+            weapon.LifeRPLoadoutWeapon = nil
+            ply:StripWeapon(weapon:GetClass())
+        end
+    end
+    for class in pairs(wantedLoadout) do
+        if canGiveWeapon(class) and not ply:HasWeapon(class) then
+            local weapon = ply:Give(class)
+            if IsValid(weapon) then weapon.LifeRPLoadoutWeapon = true end
         end
     end
 
@@ -441,12 +529,16 @@ Shared.GetPlayerByCharacterId = getPlayerByCharacterId
 Shared.HasCapability = hasCapability
 Shared.GetMapPosition = mapPosition
 Shared.SetMapPosition = setMapPosition
+Shared.MapPositionInfo = mapPositionInfo
+Shared.ClearMapPosition = clearMapPosition
 Shared.TeleportTo = teleportTo
 Shared.ApplyPosition = applyPosition
 Shared.RefreshJob = refreshJob
 Shared.SetArrested = setArrested
 Shared.GiveLoadout = giveLoadout
 Shared.RefreshLoadout = refreshLoadout
+Shared.GetLoadoutWeapons = loadLoadoutWeapons
+Shared.AddLoadoutWeapon = addLoadoutWeapon
 Shared.ApplyCharacter = applyCharacter
 Shared.IsPersistable = isPersistable
 Shared.SendState = sendStateApi
@@ -462,10 +554,20 @@ Players.RawApi("GetActiveCharacter")
 Players.Api("GetActiveCharacter", getActiveCharacter)
 Players.RawApi("GetMapPosition")
 Players.Api("GetMapPosition", mapPosition)
+Players.RawApi("SetMapPosition")
+Players.Api("SetMapPosition", setMapPosition)
+Players.RawApi("MapPositionInfo")
+Players.Api("MapPositionInfo", mapPositionInfo)
+Players.RawApi("ClearMapPosition")
+Players.Api("ClearMapPosition", clearMapPosition)
 Players.RawApi("HasCapability")
 Players.Api("HasCapability", hasCapability)
 Players.RawApi("SendState")
 Players.Api("SendState", sendStateApi)
+Players.RawApi("GetLoadoutWeapons")
+Players.Api("GetLoadoutWeapons", loadLoadoutWeapons)
+Players.RawApi("AddLoadoutWeapon")
+Players.Api("AddLoadoutWeapon", addLoadoutWeapon)
 
 Players.Init(function(ctx)
     Shared.Storage = ctx.Service("Storage")

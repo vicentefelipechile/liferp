@@ -88,13 +88,11 @@ function SWEP:Think()
     if CurTime() < self._lockFinish then return end
 
     self._lockTarget = nil
-    local properties = LifeRP.Core.Service("Properties")
+    local doors = LifeRP.Core.Service("Doors")
     local storage = LifeRP.Core.Service("Storage")
-    if properties and properties.ForceUnlock then
-        local result = properties.ForceUnlock(owner, "lockpick", storage.GenerateId("lockpick"))
-        if result and not result.ok then
-            LifeRP.Core.Notify(owner, result.error.message, "error")
-        end
+    local result = doors.ForceUnlock(owner, "lockpick", storage.GenerateId("lockpick"))
+    if not result.ok then
+        LifeRP.Core.Notify(owner, result.error.message, "error")
     end
 end
 

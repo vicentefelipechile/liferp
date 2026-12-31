@@ -24,7 +24,7 @@ local JAR_CLASS = "liferp_donation_jar"
 -- =========================================================================================================
 
 local function catalogTitle()
-    for _, item in ipairs(LifeRP.Config.Get("items")) do
+    for _, item in ipairs(LifeRP.Catalog.Items()) do
         if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
             return item.name
         end
@@ -41,7 +41,7 @@ local function buildDonationJar(scroll)
     end
     UI.Heading(content, title, "Give cash to the jar owner, or review donations if this jar is yours.")
 
-    local status = UI.Label(content, "Loading jar...", "DermaDefault", UI.Theme.muted)
+    local status = UI.Label(content, "Loading jar...", "LifeRP.Body", UI.Theme.muted)
     status:Dock(TOP)
     status:SetTall(22)
 
@@ -60,7 +60,7 @@ local function buildDonationJar(scroll)
 
         if jar.isOwner then
             local hint = UI.Label(content, "People donate straight into your wallet. You can clear this list whenever you want.",
-                "DermaDefault", UI.Theme.muted)
+                "LifeRP.Body", UI.Theme.muted)
             hint:Dock(TOP)
             hint:SetTall(22)
             local clear = UI.Button(content, "Clear history", function()
@@ -78,7 +78,7 @@ local function buildDonationJar(scroll)
             clear:SetWide(140)
             clear:DockMargin(0, UI.Spacing.sm, 0, UI.Spacing.sm)
         else
-            local cash = UI.Label(content, "Your cash: " .. UI.Money(jar.cash or 0), "DermaDefault", UI.Theme.text)
+            local cash = UI.Label(content, "Your cash: " .. UI.Money(jar.cash or 0), "LifeRP.Body", UI.Theme.text)
             cash:Dock(TOP)
             cash:SetTall(22)
             local donateRow = UI.Toolbar(content)
@@ -110,13 +110,13 @@ local function buildDonationJar(scroll)
         listTitle:SetTall(18)
         local donations = jar.donations or {}
         if #donations == 0 then
-            local empty = UI.Label(content, "No donations yet.", "DermaDefault", UI.Theme.muted)
+            local empty = UI.Label(content, "No donations yet.", "LifeRP.Body", UI.Theme.muted)
             empty:Dock(TOP)
             empty:SetTall(22)
         else
             for _, entry in ipairs(donations) do
                 local row = UI.Label(content, string.format("%s  %s", tostring(entry.name or "Unknown"), UI.Money(entry.amount or 0)),
-                    "DermaDefault", UI.Theme.text)
+                    "LifeRP.Body", UI.Theme.text)
                 row:Dock(TOP)
                 row:SetTall(20)
             end

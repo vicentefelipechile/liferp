@@ -29,6 +29,7 @@ local EQUIPPABLE_KINDS = {
 local PERMANENT_KINDS = {
     playermodel = true, accessory = true, title = true, trail = true,
     death_sound = true, kill_card = true, finisher = true, weapon_skin = true, job = true,
+    permanent_weapon = true,
 }
 local FALLBACK_MODEL = "models/player/Group01/male_07.mdl"
 
@@ -277,6 +278,13 @@ local function applyAppearance(ply)
         local jobs = Core.Service("Jobs")
         local job = jobs.GetJob(character.jobId)
         local variant = jobs.VariantModel(character.id, character.jobId)
+        if not variant and job and type(job.models) == "table" and #job.models > 1 then
+            local pick = job.models[math.random(#job.models)]
+            if util.IsValidModel(pick) then
+                local setResult = jobs.SetVariant(character.id, character.jobId, pick)
+                if not setResult or setResult.ok ~= false then variant = pick end
+            end
+        end
         if variant and util.IsValidModel(variant) then
             model = variant
         elseif job and job.models and job.models[1] and util.IsValidModel(job.models[1]) then
@@ -288,10 +296,23 @@ local function applyAppearance(ply)
         end
     end
 
-    if ply:GetModel() ~= model then
+    local modelChanged = ply:GetModel() ~= model
+    if modelChanged then
         ply:SetModel(model)
         resetAppearance(ply)
     end
+
+    -- Force the job/credit playermodel hands to match the active model. GMod only
+    -- calls SetupHands on spawn, so changing model later left the previous model hands.
+    local expectedHands = player_manager and player_manager.TranslatePlayerHands(
+        player_manager.TranslateToPlayerModelName(model))
+    local hands = ply:GetHands()
+    local handsMismatch = not IsValid(hands)
+        or (expectedHands and expectedHands.model and hands:GetModel() ~= expectedHands.model)
+    if (modelChanged or handsMismatch) and ply:Alive() then
+        ply:SetupHands()
+    end
+
     Shared.ApplySavedBodygroups(ply)
     return true
 end
@@ -383,6 +404,52 @@ local function ownedJobIds(steamid)
     return owned
 end
 
+local function permanentWeaponClasses(ply)
+    if not IsValid(ply) then return {} end
+    local steamid = tostring(ply:SteamID64())
+    local rows = Shared.Storage.Query("SELECT entry_id FROM liferp_credit_owned WHERE steamid = "
+        .. Shared.Storage.Escape(steamid) .. " AND kind = 'permanent_weapon'")
+    local inventory = Core.Service("Inventory")
+    local itemsConfig = Core.Service("catalog").Items()
+    local classes, seen = {}, {}
+    for _, row in ipairs(rows) do
+        local entry = entryById(row.entry_id)
+        local itemId = entry and entry.item_id
+        local def = nil
+        if type(itemId) == "string" and itemId ~= "" then
+            if inventory and inventory.GetDefinition then
+                local ok, found = pcall(inventory.GetDefinition, itemId)
+                if ok and type(found) == "table" then def = found end
+            end
+            if not def then
+                for _, item in ipairs(itemsConfig) do
+                    if item.id == itemId then def = item break end
+                end
+            end
+        end
+        local class = def and def.weapon_class
+        if type(class) == "string" and class ~= "" and not seen[class] then
+            seen[class] = true
+            classes[#classes + 1] = class
+        end
+    end
+    return classes
+end
+
+local function grantedPermanentWeapon(granted)
+    if type(granted) ~= "table" then return false end
+    for _, grant in ipairs(granted) do
+        if type(grant) == "table" and grant.kind == "permanent_weapon" and not grant.skipped then return true end
+    end
+    return false
+end
+
+local function refreshLoadoutFor(ply)
+    if not IsValid(ply) or not ply:Alive() then return end
+    local players = Core.Service("Players")
+    if players and players.RefreshLoadout then players.RefreshLoadout(ply) end
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -418,6 +485,7 @@ local function purchase(actor, entryId, requestId)
             Shared.storeRequest(requestId, "credits.purchase", actor, result)
         end)
 
+        if grantedPermanentWeapon(granted) then refreshLoadoutFor(actor) end
         Core.Notify(actor, string.format("Bought %s for %d credits.", entry.name, price), "success")
         Shared.SendState(actor)
         return U.Ok(result)
@@ -491,7 +559,18 @@ local function claim(actor, entryId)
         Shared.Storage.Transaction(function()
             local left = consumeOwnedTx(steamid, entry.id, 1)
             local inventory = Core.Service("Inventory")
-            local ids = inventory.DeliverPurchase(character.id, entry.item_id, 1)
+            local def = inventory.GetDefinition and inventory.GetDefinition(entry.item_id) or nil
+            if not def then Shared.throw("item_unavailable", "The weapon item is not available.") end
+            local metadata = {
+                adapter = def.adapter or "",
+                weapon_class = def.weapon_class or "",
+                single_use = true,
+                credit_entry = entry.id,
+            }
+            local ids = inventory.DeliverPurchase(character.id, entry.item_id, 1, {
+                metadata = metadata,
+                forceInventory = true,
+            })
             result = { entryId = entry.id, itemId = entry.item_id, ids = ids, left = left }
             Shared.storeRequest(requestId, "credits.claim", actor, result)
         end)
@@ -536,6 +615,7 @@ local function refreshOnline(steamid)
     for _, ply in ipairs(player.GetAll()) do
         if IsValid(ply) and tostring(ply:SteamID64()) == steamid then
             applyCosmetics(ply)
+            refreshLoadoutFor(ply)
             sendState(ply)
             return ply
         end
@@ -587,6 +667,7 @@ Shared.ApplyCosmetics = applyCosmetics
 Shared.OnKillCosmetics = onKillCosmetics
 Shared.HasEntry = hasEntry
 Shared.OwnedJobIds = ownedJobIds
+Shared.PermanentWeaponClasses = permanentWeaponClasses
 Shared.Purchase = purchase
 Shared.Equip = equip
 Shared.Unequip = unequip
@@ -632,6 +713,8 @@ Store.RawApi("HasEntry")
 Store.Api("HasEntry", hasEntry)
 Store.RawApi("OwnedJobIds")
 Store.Api("OwnedJobIds", ownedJobIds)
+Store.RawApi("PermanentWeaponClasses")
+Store.Api("PermanentWeaponClasses", permanentWeaponClasses)
 Store.RawApi("ApplyAppearance")
 Store.Api("ApplyAppearance", applyAppearance)
 Store.RawApi("ApplyCosmetics")
@@ -710,7 +793,10 @@ Store.Start(function()
 
     Store.Hook("PlayerSpawn", function(ply)
         Store.TimerSimple(0.25, function()
-            if IsValid(ply) then applyCosmetics(ply) end
+            if IsValid(ply) then
+                applyCosmetics(ply)
+                refreshLoadoutFor(ply)
+            end
         end)
     end)
 

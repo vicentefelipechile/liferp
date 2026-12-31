@@ -275,10 +275,23 @@ local function publicState()
             }
         end
     end
+    local players = Core.Service("Players")
     for vaultId, raid in pairs(Shared.raids) do
+        local robbers = {}
+        for memberPly in pairs(raid.members or {}) do
+            if IsValid(memberPly) then
+                local ch = players and players.GetCharacter(memberPly)
+                robbers[#robbers + 1] = ch and ch.name or memberPly:Nick()
+            end
+        end
+        table.sort(robbers)
         raids[#raids + 1] = {
             vaultId = vaultId, phase = raid.phase, endsAt = raid.endsAt, haloUntil = raid.haloUntil,
             x = raid.x, y = raid.y, z = raid.z, radius = raid.radius,
+            remaining = math.max(0, (tonumber(raid.endsAt) or 0) - CurTime()),
+            duration = tonumber(raid.duration) or 0,
+            cash = math.floor(tonumber(raid.cash) or 0),
+            robbers = robbers,
         }
     end
     local wanted = {}
@@ -290,7 +303,12 @@ local function publicState()
             Shared.wanted[characterId] = nil
         end
     end
-    return { map = map, vaults = vaults, washers = washers, raids = raids, wanted = wanted, serverTime = timestamp }
+    return {
+        map = map, vaults = vaults, washers = washers, raids = raids, wanted = wanted, serverTime = timestamp,
+        vaultMax = math.max(1, math.floor(tonumber(cfg("vault_max", 50000)) or 50000)),
+        vaultMin = math.max(0, math.floor(tonumber(cfg("vault_min", 1000)) or 1000)),
+        washPercent = math.max(1, math.min(100, math.floor(tonumber(cfg("wash_percent", 100)) or 100))),
+    }
 end
 
 local function pushState()
@@ -505,6 +523,7 @@ local function startOrJoin(ply, vaultId)
         x = tonumber(vault.x) or 0, y = tonumber(vault.y) or 0, z = tonumber(vault.z) or 0,
         radius = math.max(80, math.floor(tonumber(cfg("radius", 400)) or 400)),
         endsAt = CurTime() + joinSeconds,
+        duration = joinSeconds,
         haloUntil = 0,
         members = { [ply] = { characterId = character.id, active = true } },
     }
@@ -526,6 +545,7 @@ local function beginHold(vaultId, raid)
     local duration = math.max(30, math.floor(tonumber(cfg("duration_seconds", 300)) or 300))
     raid.phase = "hold"
     raid.endsAt = CurTime() + duration
+    raid.duration = duration
     raid.haloUntil = CurTime() + math.max(5, math.floor(tonumber(cfg("halo_seconds", 45)) or 45))
     local ent = vaultEntity(vaultId)
     if IsValid(ent) then ent:EmitSound(ALARM_SOUND, 90, 100) end

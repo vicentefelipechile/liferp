@@ -22,7 +22,7 @@ Contracts.Requires("economy.trade")
 
 local CONTRACTS_META_KEY = "economy_contracts"
 local CONTRACT_MAX_DURATION = 604800
-local CONTRACT_CONDITIONS = { collect = true, sell = true, deliver = true }
+local CONTRACT_CONDITIONS = { sell = true, deliver = true }
 
 -- =========================================================================================================
 -- Helpers
@@ -235,7 +235,7 @@ local function contractCreate(actor, data)
         local condition = type(data.condition) == "table" and data.condition or data
         local conditionType = tostring(condition.type or "")
         if not CONTRACT_CONDITIONS[conditionType] then
-            Shared.throw("invalid_condition", "Condition must be collect, sell or deliver.")
+            Shared.throw("invalid_condition", "Condition must be sell or deliver.")
         end
         local def = Shared.itemById(condition.itemId)
         if not def or def.enabled == false then Shared.throw("item_not_found", "That item does not exist or is disabled.") end

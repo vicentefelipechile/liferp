@@ -22,7 +22,7 @@ function ENT:Draw()
     local angle = Angle(0, EyeAngles().y - 90, 90)
 
     cam.Start3D2D(position, angle, 0.08)
-        surface.SetFont("DermaDefaultBold")
+        surface.SetFont("LifeRP.Subtitle")
         local titleWidth, titleHeight = surface.GetTextSize(title)
         local amountWidth = surface.GetTextSize(amount)
         surface.SetDrawColor(0, 0, 0, 180)

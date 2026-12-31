@@ -30,7 +30,8 @@ local KINDS = {
     { "kill_card", "Kill card" },
     { "finisher", "Finisher" },
     { "weapon_skin", "Weapon skin" },
-    { "special_weapon", "Special weapon (reclaimable)" },
+    { "special_weapon", "SWEP de un solo uso (item reclamable)" },
+    { "permanent_weapon", "Perma SWEP (loadout permanente)" },
     { "job", "Special job" },
     { "bundle", "Bundle" },
     { "case", "Case" },
@@ -102,7 +103,7 @@ local function summaryFor(entry)
     }
     if entry.kind == "accessory" then parts[#parts + 1] = "Slot: " .. (entry.slot or "") end
     if entry.kind == "weapon_skin" then parts[#parts + 1] = entry.weapon_class or "" end
-    if entry.kind == "special_weapon" then parts[#parts + 1] = entry.item_id or "" end
+    if entry.kind == "special_weapon" or entry.kind == "permanent_weapon" then parts[#parts + 1] = entry.item_id or "" end
     if entry.kind == "job" then parts[#parts + 1] = entry.job_id or "" end
     if entry.kind == "bundle" then parts[#parts + 1] = string.format("%d contents", #(entry.contents or {})) end
     if entry.kind == "case" then parts[#parts + 1] = string.format("%d drops", #(entry.drops or {})) end
@@ -110,8 +111,9 @@ local function summaryFor(entry)
 end
 
 local function firstEligibleItemId()
-    for _, item in ipairs(payload().items or {}) do
-        if item.purchasable == false and type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
+        if item.purchasable == false and item.id ~= "pocket" and item.weapon_class ~= "liferp_pocket"
+            and type(item.weapon_class) == "string" and item.weapon_class ~= "" then
             return item.id
         end
     end
@@ -119,7 +121,7 @@ local function firstEligibleItemId()
 end
 
 local function firstWeaponClass()
-    for _, item in ipairs(payload().items or {}) do
+    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
         if type(item.weapon_class) == "string" and item.weapon_class ~= "" then return item.weapon_class end
     end
     return "weapon_pistol"
@@ -165,7 +167,7 @@ local function blankEntry(kind)
     elseif kind == "weapon_skin" then
         entry.weapon_class = firstWeaponClass()
         entry.material = ""
-    elseif kind == "special_weapon" then
+    elseif kind == "special_weapon" or kind == "permanent_weapon" then
         entry.item_id = firstEligibleItemId()
     elseif kind == "job" then
         entry.job_id = payload().jobs and payload().jobs[1] and payload().jobs[1].id or ""
@@ -645,7 +647,7 @@ local function buildCreditShop(sheet)
             addText("sound", "Sound on kill (optional)", record.sound)
         elseif record.kind == "weapon_skin" then
             local classes, seen = {}, {}
-            for _, item in ipairs(payload().items or {}) do
+            for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
                 if type(item.weapon_class) == "string" and item.weapon_class ~= "" and not seen[item.weapon_class] then
                     seen[item.weapon_class] = true
                     classes[#classes + 1] = { item.weapon_class, (item.name or item.weapon_class) .. " (" .. item.weapon_class .. ")" }
@@ -653,10 +655,11 @@ local function buildCreditShop(sheet)
             end
             addChoice("weapon_class", "Weapon class", record.weapon_class, classes)
             addText("material", "Skin material path", record.material)
-        elseif record.kind == "special_weapon" then
+        elseif record.kind == "special_weapon" or record.kind == "permanent_weapon" then
             local choices = {}
-            for _, item in ipairs(payload().items or {}) do
-                if item.purchasable == false and type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+            for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
+                if item.purchasable == false and item.id ~= "pocket" and item.weapon_class ~= "liferp_pocket"
+                    and type(item.weapon_class) == "string" and item.weapon_class ~= "" then
                     choices[#choices + 1] = { item.id, item.name or item.id }
                 end
             end

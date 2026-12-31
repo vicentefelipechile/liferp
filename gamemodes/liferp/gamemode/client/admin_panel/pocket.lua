@@ -52,6 +52,20 @@ local DEFAULT_MODEL = "models/props_junk/cardboard_box004a.mdl"
 -- Helpers
 -- =========================================================================================================
 
+local function entityCategory()
+    return LifeRP.Catalog.Category("entity")
+end
+
+local function entityItems(payload, create)
+    local category = entityCategory()
+    local list = U.GetPath(payload, category.configKey)
+    if type(list) ~= "table" then
+        if not create then return {} end
+        list = {}
+        U.SetPath(payload, category.configKey, list)
+    end
+    return list
+end
 
 -- =========================================================================================================
 -- Main logic
@@ -142,7 +156,7 @@ local function buildPocketTab(page)
         for class in pairs(entityInfo) do
             if not seen[class] then seen[class] = true ids[#ids + 1] = class end
         end
-        for _, def in ipairs(Shared.Admin.payload.items or {}) do
+        for _, def in ipairs(LifeRP.Catalog.ItemsFromPayload(Shared.Admin.payload or {})) do
             if not seen[def.id] then seen[def.id] = true ids[#ids + 1] = def.id end
         end
         table.sort(ids, function(a, b)
@@ -229,19 +243,18 @@ local function buildPocketTab(page)
                 else
                     classes[#classes + 1] = class
                     if not Shared.itemDefinition(class) then
-                        Shared.Admin.payload.items = Shared.Admin.payload.items or {}
-                        Shared.Admin.payload.items[#Shared.Admin.payload.items + 1] = {
-                            id = class,
-                            name = (info and info.name) or (class:gsub("_", " "):gsub("^%l", string.upper)),
-                            category = (info and info.category ~= "" and info.category) or "Gear",
-                            description = "",
-                            model = (info and info.worldModel ~= "" and info.worldModel)
-                                or DEFAULT_MODEL,
-                            width = 1, height = 1, stackable = false, max_stack = 1,
-                            weapon_class = "", adapter = "", usable = "none", use_health = 0,
-                            sell_price = 0, sellable = true, enabled = true, sort = 90,
-                            container_cols = 0, container_rows = 0,
-                        }
+                        local list = entityItems(Shared.Admin.payload, true)
+                        local definition = LifeRP.Catalog.NewItem("entity")
+                        definition.id = class
+                        definition.name = (info and info.name) or (class:gsub("_", " "):gsub("^%l", string.upper))
+                        definition.category = (info and info.category ~= "" and info.category) or "Gear"
+                        definition.description = ""
+                        definition.model = (info and info.worldModel ~= "" and info.worldModel) or DEFAULT_MODEL
+                        definition.usable = "none"
+                        definition.purchasable = false
+                        definition.sellable = true
+                        definition.sort = 90
+                        list[#list + 1] = definition
                         UI.Notify("Basic definition created for " .. class .. ".", "success")
                     end
                 end
@@ -330,7 +343,7 @@ local function buildPocketTab(page)
             seenCategories[category] = true
             categoryOptions[#categoryOptions + 1] = { category, category }
         end
-        for _, item in ipairs(Shared.Admin.payload.items or {}) do
+        for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(Shared.Admin.payload or {})) do
             if item.category and item.category ~= "" and not seenCategories[item.category] then
                 seenCategories[item.category] = true
                 categoryOptions[#categoryOptions + 1] = { item.category, item.category }
@@ -400,12 +413,12 @@ local function buildPocketTab(page)
             end
             value.id = class
             local candidate = U.Copy(Shared.Admin.payload)
-            candidate.items = candidate.items or {}
+            local candidateItems = entityItems(candidate, true)
             local replaced = false
-            for index, item in ipairs(candidate.items) do
-                if item.id == class then candidate.items[index] = value replaced = true break end
+            for index, item in ipairs(candidateItems) do
+                if item.id == class then candidateItems[index] = value replaced = true break end
             end
-            if not replaced then candidate.items[#candidate.items + 1] = value end
+            if not replaced then candidateItems[#candidateItems + 1] = value end
             local result = Schema.Validate(candidate)
             if not result.ok then
                 local messages = {}
@@ -415,12 +428,12 @@ local function buildPocketTab(page)
                 UI.Notify("Could not save: " .. table.concat(messages, " | "), "error")
                 return
             end
-            Shared.Admin.payload.items = Shared.Admin.payload.items or {}
+            local items = entityItems(Shared.Admin.payload, true)
             local existing = false
-            for index, item in ipairs(Shared.Admin.payload.items) do
-                if item.id == class then Shared.Admin.payload.items[index] = value existing = true break end
+            for index, item in ipairs(items) do
+                if item.id == class then items[index] = value existing = true break end
             end
-            if not existing then Shared.Admin.payload.items[#Shared.Admin.payload.items + 1] = value end
+            if not existing then items[#items + 1] = value end
             Shared.Admin.draftId = nil
             UI.Notify("Definition saved to the draft. Use Save draft and Publish in the footer.", "success")
             selectClass(class)

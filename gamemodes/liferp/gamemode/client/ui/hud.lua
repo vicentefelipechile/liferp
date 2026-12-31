@@ -144,8 +144,6 @@ local function drawHUD()
     end
 
     local hasArmor = armor > 0
-    local hunger = player:GetNWInt("LifeRP.Hunger", -1)
-    local hasHunger = hunger >= 0
     local width = math.floor(322 * u)
     local nameH, moneyH = textHeight("LifeRP.HUDName"), textHeight("LifeRP.HUD")
     local jobH, numH = textHeight("LifeRP.HUDTiny"), textHeight("LifeRP.HUDBar")
@@ -158,8 +156,7 @@ local function drawHUD()
     local hpRowH = math.max(hpBarH, numH)
     local armorRowH = math.max(armorBarH, numH)
     local height = pad + topH + gap1 + jobH + gap2 + hpRowH
-        + (hasArmor and (gap3 + armorRowH) or 0)
-        + (hasHunger and (gap3 + armorRowH) or 0) + pad
+        + (hasArmor and (gap3 + armorRowH) or 0) + pad
     local x, y = margin, ScrH() - height - margin
     hudPanel(x, y, width, height)
 
@@ -209,17 +206,6 @@ local function drawHUD()
             Shared.hudAnim.armor / maxArmor, p.armor)
         shadowText(tostring(math.floor(armor + 0.5)), "LifeRP.HUDBar", x + width - pad,
             armorRowY + math.floor((armorRowH - numH) / 2), p.armor, TEXT_ALIGN_RIGHT)
-    end
-
-    if hasHunger then
-        local hungerRowY = hpRowY + hpRowH + gap3 + (hasArmor and (armorRowH + gap3) or 0)
-        local hungerFrac = math.Clamp(hunger / 100, 0, 1)
-        local hungerColor = hungerFrac > 0.5 and p.hpGood or (hungerFrac > 0.25 and p.hpMid or p.hpLow)
-        if CurTime() % 1 < 0.5 and hunger == 0 then hungerColor = p.hpLow end
-        bar(x + pad, hungerRowY + math.floor((armorRowH - armorBarH) / 2), barW, armorBarH,
-            hungerFrac, hungerColor)
-        shadowText(tostring(hunger), "LifeRP.HUDBar", x + width - pad,
-            hungerRowY + math.floor((armorRowH - numH) / 2), p.text, TEXT_ALIGN_RIGHT)
     end
 end
 local function drawAmmo(player)

@@ -191,13 +191,14 @@ function Core.Boot()
         hook.Add("PlayerDisconnected", "LifeRP.Core.PlayerDisconnected", function(ply)
             Core._net.buckets[tostring(ply:SteamID64() or ply:EntIndex())] = nil
         end)
-        -- ButtonDown must not clear the latch: a claim can land before this
-        -- hook runs in the same tick, and clearing here would let it through twice.
-        hook.Add("PlayerButtonDown", "LifeRP.Core.UsePress", function(ply, button)
-            if button == IN_USE then ply._LifeRPUseDown = true end
+        -- KeyPress/KeyRelease receive IN_* key codes (PlayerButtonDown/Up receive
+        -- KEY_*/MOUSE_* codes and never matched IN_USE). Press must not clear the
+        -- latch: a claim can land before this hook runs in the same tick.
+        hook.Add("KeyPress", "LifeRP.Core.UsePress", function(ply, key)
+            if key == IN_USE then ply._LifeRPUseDown = true end
         end)
-        hook.Add("PlayerButtonUp", "LifeRP.Core.UseRelease", function(ply, button)
-            if button == IN_USE then
+        hook.Add("KeyRelease", "LifeRP.Core.UseRelease", function(ply, key)
+            if key == IN_USE then
                 ply._LifeRPUseHeld = nil
                 ply._LifeRPUseDown = nil
             end

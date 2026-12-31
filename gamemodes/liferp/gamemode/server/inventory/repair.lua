@@ -444,6 +444,50 @@ local function repairCommit(actor, data)
     return result
 end
 
+local function removeItemInstance(actor, instanceId)
+    if not A.Can(actor, Enums.Privilege.INVENTORY_REPAIR) then
+        return U.Err("not_authorized", "You are not allowed to modify inventory state.")
+    end
+    if type(instanceId) ~= "string" or instanceId == "" then
+        return U.Err("invalid_item", "Choose an item instance to remove.")
+    end
+    return U.Try(function()
+        local row = Shared.itemRow(instanceId)
+        if not row then Shared.throw("item_not_found", "The item was not found.") end
+        local item = Shared.toItem(row)
+        if item.location == LOCATION.TRANSIT then Shared.throw("item_pending", "The item has a pending operation.") end
+        local holderKind = Shared.attachedKind(item.id)
+        local holder = Shared.Storage.Row("SELECT * FROM liferp_containers WHERE kind = " .. Shared.Storage.Escape(holderKind))
+        local ownerPly = Core.Service("Players").GetPlayerByCharacterId(item.characterId)
+        Shared.Storage.Transaction(function()
+            if holder then
+                Shared.Storage.Query("UPDATE liferp_items SET location = " .. Shared.Storage.Escape(LOCATION.RECOVERY)
+                    .. ", container_id = NULL, grid_x = NULL, grid_y = NULL, revision = revision + 1, updated_at = "
+                    .. Shared.now() .. " WHERE container_id = " .. Shared.Storage.Escape(holder.id)
+                    .. " AND location = " .. Shared.Storage.Escape(LOCATION.GRID))
+                Shared.Storage.Query("DELETE FROM liferp_containers WHERE id = " .. Shared.Storage.Escape(holder.id))
+            end
+            Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+            if item.containerId and item.location == LOCATION.GRID then
+                Shared.Storage.Query("UPDATE liferp_containers SET revision = revision + 1, updated_at = "
+                    .. Shared.now() .. " WHERE id = " .. Shared.Storage.Escape(item.containerId))
+            end
+        end)
+        if item.location == LOCATION.EQUIPMENT and IsValid(ownerPly) then Shared.stripItemWeapon(ownerPly, item) end
+        if item.location == LOCATION.WORLD then
+            local ent = Shared.worldEntities[item.id]
+            if IsValid(ent) then
+                ent._lrpRemoving = true
+                Shared.worldEntities[item.id] = nil
+                ent:Remove()
+            end
+        end
+        Shared.notifyCharacter(item.characterId)
+        LifeRP.Admin.Audit(actor, "inventory.remove", item.id, { characterId = item.characterId, definitionId = item.definitionId })
+        return U.Ok({ itemId = item.id })
+    end)
+end
+
 local function purgeDefinition(actor, definitionId)
     if not A.Can(actor, Enums.Privilege.INVENTORY_REPAIR) then
         return U.Err("not_authorized", "You are not allowed to repair inventory state.")
@@ -520,6 +564,7 @@ Shared.RepairSearch = repairSearch
 Shared.RepairPreview = repairPreview
 Shared.RepairCommit = repairCommit
 Shared.PurgeDefinition = purgeDefinition
+Shared.RemoveItemInstance = removeItemInstance
 
 -- =========================================================================================================
 -- Registration
@@ -538,6 +583,15 @@ Repair.Start(function()
             end)
         end
     end, { rate = { max = 8, window = 10 } })
+
+    Repair.Action("admin.removeItem", function(ply, data)
+        return function(done)
+            A.Check(ply, Enums.Privilege.INVENTORY_REPAIR, function(allowed)
+                if not allowed then done(U.Err("not_authorized", "You are not allowed to modify inventory state.")) return end
+                done(removeItemInstance(ply, data and data.itemId))
+            end)
+        end
+    end, { rate = { max = 6, window = 10 } })
 
     Repair.Action("admin.returnItem", function(ply, data)
         return function(done)

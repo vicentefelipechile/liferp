@@ -121,7 +121,7 @@ function UI.OpenBank(data)
     receiptBox:Dock(TOP)
     receiptBox:SetTall(RECEIPT_HEIGHT)
     receiptBox:DockMargin(0, 0, 0, UI.Spacing.sm)
-    local receiptLabel = UI.Label(receiptBox, "Select Deposit or Withdraw to print a receipt.", "DermaDefault", UI.Theme.muted)
+    local receiptLabel = UI.Label(receiptBox, "Select Deposit or Withdraw to print a receipt.", "LifeRP.Body", UI.Theme.muted)
     receiptLabel:Dock(FILL)
     local reconcileLabel, historyLabel
 

@@ -23,11 +23,14 @@ local SHIPMENT_CLASS = "liferp_shipment"
 local SHIPMENT_MODEL = "models/items/item_item_crate.mdl"
 local FALLBACK_CRATE_MODEL = "models/props_junk/cardboard_box004a.mdl"
 local CRATE_HEALTH = 50
+local SHIPMENT_WIDTH = 2
+local SHIPMENT_HEIGHT = 2
 local MERGE_RANGE = 48
 local USE_RANGE_FALLBACK = 120
 local SPAWN_FORWARD = 48
 local SPAWN_HEIGHT = 16
 local FALLBACK_AMMO = 12
+local DROP_HEIGHT = 40
 local SHIPMENT_META_KEY = "shipment"
 local HEALTH_META_KEY = "health"
 local ENTITY_META_KEY = "entity"
@@ -177,7 +180,7 @@ local function configureWorldEntity(entity, item)
         entity:SetHealth(health)
         entity:SetNWInt(NW_SHIPMENT_REMAINING, item.quantity)
         entity:SetNWString(NW_WEAPON_MODEL, Shared.itemModel(def))
-        entity:SetNWString(NW_ITEM_NAME, (def and def.name or "Weapon") .. " shipment")
+        entity:SetNWString(NW_ITEM_NAME, def and def.name or "Weapon")
         return
     end
     entity:SetNWInt(NW_ITEM_QUANTITY, item.quantity)
@@ -257,6 +260,8 @@ local function spawnWeaponShipment(characterId, def, quantity)
     }
 
     local instanceId = Shared.insertItemTx(characterId, def, quantity, LOCATION.WORLD, {
+        w = SHIPMENT_WIDTH,
+        h = SHIPMENT_HEIGHT,
         worldX = position.x,
         worldY = position.y,
         worldZ = position.z,
@@ -331,30 +336,136 @@ local function takeFromWorldWeapon(ply, instanceId)
     return "weapon"
 end
 
-local function notifyTake(ply, result, fromCrate)
+local function notifyTake(ply, result)
     if not IsValid(ply) then return end
     if result.ok then
-        if result.data and result.data.result == "ammo" then
-            Core.Notify(ply, fromCrate and "You received ammunition from the supply crate."
-                or "You received ammunition from the weapon batch.", "success")
+        if result.data.result == "ammo" then
+            Core.Notify(ply, "You received ammunition from the weapon batch.", "success")
         else
-            Core.Notify(ply, fromCrate and "You took a weapon from the supply crate."
-                or "You took a weapon from the weapon batch.", "success")
+            Core.Notify(ply, "You took a weapon from the weapon batch.", "success")
         end
         return
     end
-    Core.Notify(ply, result.error and result.error.message or "Could not take that weapon.", "error")
+    Core.Notify(ply, result.error.message, "error")
 end
 
-local function takeFromCrate(ply, instanceId)
+local function ejectWeapon(instanceId)
+    local item = Shared.toItem(Shared.itemRow(instanceId))
+    if not item or not isShipment(item) then Shared.throw("item_not_found", "The supply crate was not found.") end
+    local def = Shared.definition(item.definitionId)
+    if not isWeaponBatch(def) then Shared.throw("not_weapon", "Only weapons are delivered in a supply crate.") end
+    if Shared.countWorldEntities() >= LifeRP.Config.Get("inventory.max_world_items") then
+        Shared.throw("world_limit", "The world item limit is reached. Try again later.")
+    end
+
+    local entity = worldEntityOf(item)
+    local position, heading
+    if IsValid(entity) then
+        local mins, maxs = entity:OBBMins(), entity:OBBMaxs()
+        local center = entity:LocalToWorld((mins + maxs) * 0.5)
+        position = center + entity:GetUp() * ((maxs.z - mins.z) * 0.5 + DROP_HEIGHT)
+        heading = entity:GetAngles().y
+    else
+        position = Vector(item.worldX or 0, item.worldY or 0, item.worldZ or 0) + Vector(0, 0, DROP_HEIGHT)
+        heading = item.worldAng or 0
+    end
+    local remaining = item.quantity - 1
+    local dropId
+
+    Shared.Storage.Transaction(function()
+        if remaining <= 0 then
+            Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(item.id))
+        else
+            Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. remaining
+                .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                .. " WHERE id = " .. Shared.Storage.Escape(item.id))
+        end
+        dropId = Shared.insertItemTx(item.characterId, def, 1, LOCATION.WORLD, {
+            worldX = position.x,
+            worldY = position.y,
+            worldZ = position.z,
+            worldAng = heading,
+            worldMap = game.GetMap(),
+            metadata = Shared.metadataForDefinition(def),
+        })
+    end)
+
+    local dropped = Shared.spawnWorldEntity(Shared.toItem(Shared.itemRow(dropId)))
+    if not IsValid(dropped) then
+        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(dropId))
+        restoreWorldUnit(item)
+        if IsValid(entity) then configureWorldEntity(entity, Shared.toItem(Shared.itemRow(item.id))) end
+        Shared.throw("world_spawn_failed", "The weapon could not be dropped.")
+    end
+
+    if remaining <= 0 then
+        if IsValid(entity) then
+            entity._lrpRemoving = true
+            Shared.worldEntities[item.id] = nil
+            entity:Remove()
+        end
+    elseif IsValid(entity) then
+        configureWorldEntity(entity, Shared.toItem(Shared.itemRow(item.id)))
+    end
+
+    mergeNearbyBatches(Shared.toItem(Shared.itemRow(dropId)))
+    return U.Ok({ itemId = instanceId, dropId = dropId })
+end
+
+local function ejectFromCrate(instanceId)
+    return U.Try(function()
+        return ejectWeapon(instanceId)
+    end)
+end
+
+local function dropFromCrate(ply, instanceId)
     local result = U.Try(function()
+        if not IsValid(ply) or not ply:Alive() then Shared.throw("invalid_actor", "Invalid player.") end
         local item = Shared.toItem(Shared.itemRow(instanceId))
         if not item or not isShipment(item) then Shared.throw("item_not_found", "The supply crate was not found.") end
-        local taken = takeFromWorldWeapon(ply, instanceId)
-        return U.Ok({ itemId = instanceId, result = taken })
+        requireNearWorldItem(ply, item)
+        return ejectWeapon(instanceId)
     end)
-    notifyTake(ply, result, true)
+    if not result.ok and IsValid(ply) then
+        Core.Notify(ply, result.error.message, "error")
+    end
     return result
+end
+
+local function mergeShipments(first, second)
+    if not IsValid(first) or not IsValid(second) or first == second then return false end
+    if first._lrpMerging or second._lrpMerging then return false end
+    if first._lrpShipmentBusy or second._lrpShipmentBusy then return false end
+    local firstId, secondId = first.LifeRPInstanceId, second.LifeRPInstanceId
+    if not firstId or not secondId or firstId == secondId then return false end
+    local itemA = Shared.toItem(Shared.itemRow(firstId))
+    local itemB = Shared.toItem(Shared.itemRow(secondId))
+    if not isShipment(itemA) or not isShipment(itemB) then return false end
+    if itemA.definitionId ~= itemB.definitionId then return false end
+    if itemA.location ~= LOCATION.WORLD or itemB.location ~= LOCATION.WORLD then return false end
+    if itemA.worldMap ~= itemB.worldMap then return false end
+
+    first._lrpMerging = true
+    second._lrpMerging = true
+    local total = itemA.quantity + itemB.quantity
+    local metadata = itemA.metadata or {}
+    local healthA = tonumber(metadata[HEALTH_META_KEY]) or CRATE_HEALTH
+    local healthB = tonumber(itemB.metadata and itemB.metadata[HEALTH_META_KEY]) or CRATE_HEALTH
+    metadata[SHIPMENT_META_KEY] = true
+    metadata[HEALTH_META_KEY] = math.floor((healthA * itemA.quantity + healthB * itemB.quantity) / total)
+    Shared.Storage.Transaction(function()
+        writeMetadata(itemA.id, metadata)
+        Shared.Storage.Query("UPDATE liferp_items SET quantity = " .. total
+            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+            .. " WHERE id = " .. Shared.Storage.Escape(itemA.id))
+        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(itemB.id))
+    end)
+    second._lrpRemoving = true
+    Shared.worldEntities[itemB.id] = nil
+    second:Remove()
+    first._lrpMerging = nil
+    configureWorldEntity(first, Shared.toItem(Shared.itemRow(itemA.id)))
+    return true
 end
 
 local function takeFromBatch(ply, instanceId)
@@ -364,7 +475,7 @@ local function takeFromBatch(ply, instanceId)
         local taken = takeFromWorldWeapon(ply, instanceId)
         return U.Ok({ itemId = instanceId, result = taken })
     end)
-    notifyTake(ply, result, false)
+    notifyTake(ply, result)
     return result
 end
 
@@ -419,14 +530,17 @@ local function breakCrate(instanceId, entity)
     metadata[ENTITY_META_KEY] = nil
     local pos = IsValid(entity) and entity:GetPos() or Vector(item.worldX or 0, item.worldY or 0, item.worldZ or 0)
     local heading = IsValid(entity) and entity:GetAngles().y or (item.worldAng or 0)
+    local def = Shared.definition(item.definitionId)
+    local batchWidth = def and math.max(1, tonumber(def.width) or 1) or 1
+    local batchHeight = def and math.max(1, tonumber(def.height) or 1) or 1
 
     Shared.Storage.Transaction(function()
         writeMetadata(item.id, metadata)
         Shared.Storage.Query(string.format(
             "UPDATE liferp_items SET world_x = %s, world_y = %s, world_z = %s, world_ang = %s, "
-                .. "world_entity = NULL, revision = revision + 1, updated_at = %d WHERE id = %s",
+                .. "grid_w = %d, grid_h = %d, world_entity = NULL, revision = revision + 1, updated_at = %d WHERE id = %s",
             Shared.Storage.Escape(pos.x), Shared.Storage.Escape(pos.y), Shared.Storage.Escape(pos.z),
-            Shared.Storage.Escape(heading), Shared.now(), Shared.Storage.Escape(item.id)
+            Shared.Storage.Escape(heading), batchWidth, batchHeight, Shared.now(), Shared.Storage.Escape(item.id)
         ))
     end)
 
@@ -461,7 +575,7 @@ local function useWorld(ply, instanceId)
     if not IsValid(ply) or not ply:Alive() then return U.Err("invalid_actor", "Invalid player.") end
     local item = Shared.toItem(Shared.itemRow(instanceId))
     if not item then return U.Err("item_not_found", "The item was not found.") end
-    if isShipment(item) then return takeFromCrate(ply, instanceId) end
+    if isShipment(item) then return dropFromCrate(ply, instanceId) end
     local def = Shared.definition(item.definitionId)
     if isWeaponBatch(def) then return takeFromBatch(ply, instanceId) end
     return Shared.PickupWorld(ply, instanceId)
@@ -471,7 +585,9 @@ Shared.isShipment = isShipment
 Shared.configureWorldEntity = configureWorldEntity
 Shared.mergeNearbyBatches = mergeNearbyBatches
 Shared.SpawnWeaponShipment = spawnWeaponShipment
-Shared.TakeFromCrate = takeFromCrate
+Shared.DropFromShipment = dropFromCrate
+Shared.EjectFromShipment = ejectFromCrate
+Shared.MergeShipments = mergeShipments
 Shared.TakeFromBatch = takeFromBatch
 Shared.BreakCrate = breakCrate
 Shared.ApplyCrateDamage = applyCrateDamage

@@ -24,6 +24,8 @@ function ENT:Initialize()
     self:SetHealth(HEALTH)
     self.Heat = 0
     self.NextPrint = CurTime() + PRINT_INTERVAL
+    self:SetNWFloat("LifeRP.PrinterHeat", 0)
+    self:SetNWFloat("LifeRP.PrinterNext", PRINT_INTERVAL)
     local physics = self:GetPhysicsObject()
     if IsValid(physics) then physics:Wake() end
     self:NextThink(CurTime() + 1)
@@ -76,6 +78,8 @@ function ENT:Think()
         end
     end
 
+    self:SetNWFloat("LifeRP.PrinterHeat", self.Heat)
+    self:SetNWFloat("LifeRP.PrinterNext", math.max(0, self.NextPrint - CurTime()))
     self:NextThink(CurTime() + 1)
     return true
 end

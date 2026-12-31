@@ -13,6 +13,7 @@ local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 local Grid = LifeRP.Internal.Grid
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -21,7 +22,7 @@ local Grid = LifeRP.Internal.Grid
 local Inventory = LifeRP.Core.Extend("inventory")
 local Shared = Inventory.Shared
 
-Inventory.Requires("Storage", "Config", "Players")
+Inventory.Requires("Storage", "Config", "Catalog", "Players")
 
 local LOCATION = Enums.InventoryLocation
 local BAG_KIND = Enums.ContainerKind.BAG
@@ -32,13 +33,16 @@ local POCKET_DEFINITION = "pocket"
 local FALLBACK_MODEL = "models/props_junk/cardboard_box004a.mdl"
 local RECONCILE_INTERVAL = 60
 local WEAPON_BATCH_MAX_STACK = 10
-local SHIPMENT_CLASS = "liferp_shipment"
+local SHIPMENT_WIDTH = 2
+local SHIPMENT_HEIGHT = 2
+local SHIPMENT_META_KEY = "shipment"
 -- Free loadout and locker weapons have no inventory row: they must never be
 -- dropped or picked up as transferable world weapons (AGENTS.md §6.2).
 local UNLINKED_WEAPON_CLASSES = {
     gmod_tool = true, weapon_physgun = true, weapon_physcannon = true,
     weapon_empty_hands = true, fesi_moneygiver = true, gmod_camera = true,
     liferp_stunstick = true, liferp_arreststick = true, liferp_unarreststick = true,
+    liferp_weaponchecker = true, liferp_inventory_inspector = true,
     liferp_medkit = true, liferp_keypadcracker = true,
 }
 
@@ -75,13 +79,6 @@ local function currentCharacter(actor)
     return characterId
 end
 
-local function isRestrictedDefinition(definitionId)
-    local row = Shared.Storage.Row("SELECT value FROM liferp_meta WHERE key = 'restricted_goods'")
-    if not row then return false end
-    local map = Shared.Storage.JsonDecode(row.value, {})
-    return type(map) == "table" and map[definitionId] ~= nil
-end
-
 local function itemRow(instanceId)
     if type(instanceId) ~= "string" or instanceId == "" then return nil end
     return Shared.Storage.Row("SELECT * FROM liferp_items WHERE id = " .. Shared.Storage.Escape(instanceId))
@@ -89,6 +86,13 @@ end
 
 local function toItem(row)
     if not row then return nil end
+    local metadata = Shared.Storage.JsonDecode(row.metadata, {})
+    local width = tonumber(row.grid_w) or 1
+    local height = tonumber(row.grid_h) or 1
+    if type(metadata) == "table" and metadata[SHIPMENT_META_KEY] == true then
+        width = SHIPMENT_WIDTH
+        height = SHIPMENT_HEIGHT
+    end
     return {
         id = row.id,
         characterId = row.character_id,
@@ -98,8 +102,8 @@ local function toItem(row)
         containerId = row.container_id,
         x = tonumber(row.grid_x),
         y = tonumber(row.grid_y),
-        w = tonumber(row.grid_w) or 1,
-        h = tonumber(row.grid_h) or 1,
+        w = width,
+        h = height,
         rotated = tonumber(row.rotated) == 1,
         slot = row.slot,
         worldX = tonumber(row.world_x),
@@ -110,7 +114,7 @@ local function toItem(row)
         worldEntity = tonumber(row.world_entity),
         opId = row.op_id,
         revision = tonumber(row.revision) or 0,
-        metadata = Shared.Storage.JsonDecode(row.metadata, {}),
+        metadata = metadata,
         createdAt = tonumber(row.created_at) or 0,
         updatedAt = tonumber(row.updated_at) or 0,
     }
@@ -118,9 +122,10 @@ end
 
 local function definition(definitionId, payload)
     if payload then
-        local source = {}
-        for _, item in ipairs(payload.items or {}) do source[item.id] = item end
-        return source[definitionId]
+        for _, item in ipairs(CatalogInternal.ItemsFromPayload(payload)) do
+            if item.id == definitionId then return item end
+        end
+        return nil
     end
     return Shared.definitions[definitionId]
 end
@@ -131,7 +136,7 @@ end
 
 local function refreshDefinitions(payload)
     for key in pairs(Shared.definitions) do Shared.definitions[key] = nil end
-    local list = payload and payload.items or LifeRP.Config.Get("items")
+    local list = payload and CatalogInternal.ItemsFromPayload(payload) or Core.Service("catalog").Items()
     for _, item in ipairs(list or {}) do
         Shared.definitions[item.id] = item
     end
@@ -527,12 +532,12 @@ local function registerWeaponAdapter(adapterId, contract)
 end
 
 local function validateConfig(payload)
-    local items = type(payload) == "table" and payload.items or {}
     local errors = {}
-    for index, item in ipairs(items) do
+    for _, entry in ipairs(CatalogInternal.ItemsWithPaths(payload)) do
+        local item, path = entry.item, entry.path
         if not util.IsValidModel(item.model) then
             errors[#errors + 1] = {
-                key = "items[" .. index .. "].model",
+                key = path .. ".model",
                 message = "Installed model not found: " .. tostring(item.model),
             }
         end
@@ -540,7 +545,7 @@ local function validateConfig(payload)
         if adapterId == nil or adapterId == "" then adapterId = "swep" end
         if not Shared.adapters[adapterId] then
             errors[#errors + 1] = {
-                key = "items[" .. index .. "].adapter",
+                key = path .. ".adapter",
                 message = "No weapon adapter is registered as " .. tostring(adapterId) .. ".",
             }
         end
@@ -548,26 +553,26 @@ local function validateConfig(payload)
         local containerRows = item.container_rows == nil and 0 or item.container_rows
         if not U.IsInteger(containerCols) or containerCols < 0 or containerCols > 12 then
             errors[#errors + 1] = {
-                key = "items[" .. index .. "].container_cols",
+                key = path .. ".container_cols",
                 message = "Container columns must be 0-12 (0 = not a container).",
             }
         end
         if not U.IsInteger(containerRows) or containerRows < 0 or containerRows > 12 then
             errors[#errors + 1] = {
-                key = "items[" .. index .. "].container_rows",
+                key = path .. ".container_rows",
                 message = "Container rows must be 0-12 (0 = not a container).",
             }
         end
         if ((tonumber(containerCols) or 0) > 0) ~= ((tonumber(containerRows) or 0) > 0) then
             errors[#errors + 1] = {
-                key = "items[" .. index .. "].container_cols",
+                key = path .. ".container_cols",
                 message = "Container columns and rows must both be set or both be 0.",
             }
         end
         if item.weapon_class and item.weapon_class ~= "" then
             if not U.HasWeaponClass(item.weapon_class) then
                 errors[#errors + 1] = {
-                    key = "items[" .. index .. "].weapon_class",
+                    key = path .. ".weapon_class",
                     message = "Installed weapon class not found: " .. tostring(item.weapon_class),
                 }
             end
@@ -598,7 +603,6 @@ Shared.throw = throw
 Shared.now = now
 Shared.actorLabel = actorLabel
 Shared.currentCharacter = currentCharacter
-Shared.isRestrictedDefinition = isRestrictedDefinition
 Shared.itemRow = itemRow
 Shared.toItem = toItem
 Shared.definition = definition
@@ -627,7 +631,6 @@ Shared.maxStack = maxStack
 Shared.isWeaponBatch = isWeaponBatch
 Shared.isStackable = isStackable
 Shared.WEAPON_BATCH_MAX_STACK = WEAPON_BATCH_MAX_STACK
-Shared.SHIPMENT_CLASS = SHIPMENT_CLASS
 Shared.freeRect = freeRect
 Shared.requestResult = requestResult
 Shared.storeRequest = storeRequest
@@ -719,7 +722,8 @@ Inventory.Start(function(ctx)
         if IsValid(weapon) and weapon.LifeRPInstanceId then return true end
     end)
     Inventory.Hook("canDropWeapon", function(ply, weapon)
-        if IsValid(weapon) and (weapon.LifeRPLockerWeapon or UNLINKED_WEAPON_CLASSES[weapon:GetClass()]) then return false end
+        if IsValid(weapon) and (weapon.LifeRPLoadoutWeapon or weapon.LifeRPOneUse or weapon.LifeRPLockerWeapon
+            or UNLINKED_WEAPON_CLASSES[weapon:GetClass()]) then return false end
     end)
     -- Give() also passes through this hook: a just-given loadout weapon has no
     -- owner (or the player as owner) and must be allowed; dropped copies stay
@@ -732,10 +736,6 @@ Inventory.Start(function(ctx)
             if IsValid(owner) and owner ~= ply then return false end
         end
     end)
-    Inventory.Hook("AllowPlayerPickup", function(ply, ent)
-        if IsValid(ent) and (ent:GetClass() == "liferp_item" or ent:GetClass() == SHIPMENT_CLASS) then return false end
-    end)
-
     Inventory.Timer(RECONCILE_INTERVAL, 0, function()
         Shared.Reconcile()
     end)

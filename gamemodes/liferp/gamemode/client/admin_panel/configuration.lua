@@ -27,12 +27,6 @@ local DRAWER_HEIGHT = 180
 local IMPORT_LABEL_HEIGHT = 36
 local IMPORT_BUTTON_WIDTH = 220
 local CATALOG_ROOTS = {
-    jobs = "jobs",
-    items = "items",
-    offers = "offers",
-    categories = "categories",
-    doors = "doors.overrides",
-    positions = "positions.maps",
     credit_shop = "credit_shop.entries",
 }
 
@@ -131,7 +125,9 @@ local function buildSettings(sheet)
     local function settingsDefinitions()
         local categories, order = {}, {}
         for _, definition in ipairs(Schema.entries) do
-            if not CATALOG_ROOTS[definition.type] and definition.type ~= "credit_shop" then
+            if definition.type ~= "jobs" and definition.type ~= "catalog"
+                and definition.type ~= "categories" and definition.type ~= "positions"
+                and definition.type ~= "credit_shop" and definition.category ~= "Locker" then
                 if not categories[definition.category] then
                     categories[definition.category] = {}
                     order[#order + 1] = definition.category
@@ -192,7 +188,7 @@ local function buildSettings(sheet)
         if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
         if Shared.Admin.refreshStatus then Shared.Admin.refreshStatus() end
     end
-    for _, catalog in ipairs(UI.CatalogSections()) do
+    for _, catalog in ipairs(UI.CatalogSections(Shared.Admin.payload)) do
         local panel = buildSectionPanel()
         local holder = vgui.Create("DPanel", panel)
         holder.Paint = function() end
@@ -201,7 +197,8 @@ local function buildSettings(sheet)
             id = "catalog." .. catalog[1],
             title = catalog[2],
             kind = "catalog",
-            root = CATALOG_ROOTS[catalog[1]],
+            key = catalog[1],
+            root = catalog[3] or CATALOG_ROOTS[catalog[1]],
             panel = panel,
         })
         UI.BuildAdminCatalogSection(holder, catalog[1], Shared.Admin.payload, Shared.can(Priv.CONFIG_EDIT), catalogChanged)
@@ -503,7 +500,7 @@ local function openImport()
     load:SetWide(IMPORT_BUTTON_WIDTH)
 
     local label = UI.Label(frame, "Choose a saved export. Import creates a draft; it does not activate it.",
-        "DermaDefault", UI.Theme.muted)
+        "LifeRP.Body", UI.Theme.muted)
     label:Dock(TOP)
     label:SetTall(IMPORT_LABEL_HEIGHT)
     label:DockMargin(0, 0, 0, UI.Spacing.sm)

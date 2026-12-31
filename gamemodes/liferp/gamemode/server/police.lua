@@ -344,6 +344,7 @@ end
 local CHECKER_LEGAL_WEAPONS = {
     gmod_tool = true, weapon_physgun = true, weapon_physcannon = true,
     gmod_camera = true, liferp_pocket = true, weapon_empty_hands = true, fesi_moneygiver = true,
+    liferp_weaponchecker = true, liferp_inventory_inspector = true,
 }
 
 local function jobWeaponSet(jobId)
@@ -356,38 +357,66 @@ local function jobWeaponSet(jobId)
     return set
 end
 
+local function legalWeaponSet(jobId)
+    local set = {}
+    for class in pairs(CHECKER_LEGAL_WEAPONS) do set[class] = true end
+    for _, class in ipairs(LifeRP.Config.Get("players.default_weapons") or {}) do set[class] = true end
+    for class in pairs(jobWeaponSet(jobId)) do set[class] = true end
+    return set
+end
+
+local function weaponDisplayName(class)
+    local entries = list.Get("Weapon")
+    local entry = entries and entries[class]
+    if entry and entry.PrintName and entry.PrintName ~= "" then return entry.PrintName end
+    return tostring(class)
+end
+
+-- Weapon checker: only checks the user's own carried weapons and inventory for
+-- weapons outside the legal catalog. It never scans or modifies other players.
 local function checkWeapons(actor, targetPly)
-    if not IsValid(actor) or not IsValid(targetPly) then return U.Err("invalid_target", "Invalid target.") end
-    if not hasPolicePower(actor) then return U.Err("not_authorized", "You are not on police duty.") end
-    if actor:GetPos():Distance(targetPly:GetPos()) > 300 then return U.Err("too_far", "The target is too far away.") end
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if targetPly ~= nil and targetPly ~= actor then
+        return U.Err("not_allowed", "The weapon checker only checks your own inventory.")
+    end
+    if not hasPolicePower(actor) then return U.Err("not_authorized", "Only police can use the weapon checker.") end
     local players = Core.Service("Players")
-    local targetCharacter = players.GetCharacter(targetPly)
-    if not targetCharacter then return U.Err("no_character", "The target has no active character.") end
-    local licensed = players.GetGunLicense and players.GetGunLicense(targetCharacter.id) == "active"
-    local legal = jobWeaponSet(targetCharacter.jobId)
-    local stripped = {}
-    if not licensed then
-        local inventory = Core.Service("Inventory")
-        for _, wep in ipairs(targetPly:GetWeapons()) do
-            local class = wep:GetClass()
-            if not CHECKER_LEGAL_WEAPONS[class] and not legal[class] then
-                stripped[#stripped + 1] = class
-                if wep.LifeRPInstanceId then
-                    inventory.SeizeEquipmentItem(targetPly, wep.LifeRPInstanceId)
-                else
-                    targetPly:StripWeapon(class)
+    local character = players.GetCharacter(actor)
+    if not character then return U.Err("no_character", "Select a character first.") end
+
+    local legal = legalWeaponSet(character.jobId)
+    local found, seen = {}, {}
+    local function checkClass(class)
+        if type(class) ~= "string" or class == "" or legal[class] or seen[class] then return end
+        seen[class] = true
+        found[#found + 1] = { class = class, name = weaponDisplayName(class) }
+    end
+
+    for _, wep in ipairs(actor:GetWeapons()) do
+        if IsValid(wep) then checkClass(wep:GetClass()) end
+    end
+
+    local inventory = Core.Service("Inventory")
+    if inventory and inventory.SnapshotCharacter then
+        local ok, snapshot = pcall(inventory.SnapshotCharacter, character.id)
+        if ok and type(snapshot) == "table" then
+            for _, bucket in ipairs({ snapshot.equipment or {}, snapshot.items or {}, snapshot.recovery or {} }) do
+                for _, item in ipairs(bucket) do
+                    if type(item) == "table" and type(item.weaponClass) == "string" and item.weaponClass ~= "" then
+                        checkClass(item.weaponClass)
+                    end
                 end
             end
         end
     end
-    Core.Notify(actor, licensed
-        and string.format("%s has an active gun license; nothing was seized.", targetPly:Nick())
-        or string.format("Checked %s: seized %d weapon(s)%s.", targetPly:Nick(), #stripped,
-            #stripped > 0 and " (" .. table.concat(stripped, ", ") .. ")" or ""), "info")
-    if #stripped > 0 then
-        Core.Notify(targetPly, string.format("Police seized your unlicensed weapons: %s.", table.concat(stripped, ", ")), "warning")
-    end
-    return U.Ok({ licensed = licensed == true, stripped = stripped })
+
+    local names = {}
+    for _, entry in ipairs(found) do names[#names + 1] = entry.name end
+    local hasIllegal = #found > 0
+    local message = hasIllegal
+        and string.format("Tienes %d arma(s) catalogada(s) como ilegal(es): %s", #found, table.concat(names, ", "))
+        or "No tienes armas catalogadas como ilegales."
+    return U.Ok({ hasIllegal = hasIllegal, illegal = found, message = message })
 end
 
 local function sendState(ply)
@@ -802,11 +831,13 @@ Police.Start(function()
         if not result.ok then Core.Notify(ply, result.error.message, "error") end
     end)
 
-    Police.Command("checkweapons", "Check a player's weapons and license (police only).", function(ply, args)
-        local target, message = findPlayer(ply, table.concat(args or {}, " "))
-        if not target then Core.Notify(ply, message or "Player not found.", "error") return end
-        local result = checkWeapons(ply, target)
-        if not result.ok then Core.Notify(ply, result.error.message, "error") end
+    Police.Command("checkweapons", "Check your own inventory for illegal weapons (police only).", function(ply)
+        local result = checkWeapons(ply, ply)
+        if not result.ok then
+            Core.Notify(ply, result.error.message, "error")
+        else
+            Core.Notify(ply, result.data.message, result.data.hasIllegal and "warning" or "success")
+        end
     end)
 
     hook.Add("CanPlayerSuicide", "LifeRP_PoliceWantedSuicide", function(ply)

@@ -142,6 +142,7 @@ local function computeApplied(base, tweak)
         applied.reload = base.reload / values.reload_mult
     end
 
+    if base.automatic ~= nil then applied.automatic = base.automatic end
     if values.automatic ~= nil and values.automatic >= 0 then
         applied.automatic = values.automatic == 1
     end
@@ -200,7 +201,72 @@ local function validateTweak(data)
     return tweak
 end
 
+-- Applies already-computed values to a weapon instance. Used on the server for
+-- authoritative stats and on the client so prediction/FX match automatic fire.
+local function applyValues(weapon, applied)
+    if not IsValid(weapon) or type(applied) ~= "table" then return false end
+    local primary = weapon.Primary
+    if type(primary) ~= "table" then return false end
+
+    if applied.rpm ~= nil then primary.RPM = applied.rpm end
+    if applied.rpmSemi ~= nil then primary.RPM_Semi = applied.rpmSemi end
+    if applied.delay ~= nil then primary.Delay = applied.delay end
+    if applied.spread ~= nil then primary.Spread = applied.spread end
+    if applied.cone ~= nil then primary.Cone = applied.cone end
+    if applied.recoil ~= nil then primary.Recoil = applied.recoil end
+    if applied.kickUp ~= nil then primary.KickUp = applied.kickUp end
+    if applied.kickDown ~= nil then primary.KickDown = applied.kickDown end
+    if applied.kickHorizontal ~= nil then primary.KickHorizontal = applied.kickHorizontal end
+    if applied.reloadTime ~= nil then primary.ReloadTime = applied.reloadTime end
+    if applied.reload ~= nil then primary.Reload = applied.reload end
+    if applied.automatic ~= nil then primary.Automatic = applied.automatic end
+    if applied.ammo ~= nil then primary.Ammo = applied.ammo end
+    if applied.secondaryAmmo ~= nil and type(weapon.Secondary) == "table" then weapon.Secondary.Ammo = applied.secondaryAmmo end
+    if applied.damage ~= nil then primary.Damage = applied.damage end
+    if applied.secondaryDamage ~= nil and type(weapon.Secondary) == "table" then weapon.Secondary.Damage = applied.secondaryDamage end
+    if applied.force ~= nil then primary.Force = applied.force end
+    if applied.numShots ~= nil then primary.NumShots = applied.numShots end
+    if applied.range ~= nil then primary.Range = applied.range end
+    if applied.maxSpecial ~= nil then weapon.MaxSpecialAmmo = applied.maxSpecial end
+    if applied.clipSize ~= nil then
+        primary.ClipSize = applied.clipSize
+        if weapon:Clip1() > applied.clipSize then weapon:SetClip1(applied.clipSize) end
+    end
+
+    if weapon.SetStatRawL then
+        if applied.damage ~= nil then weapon:SetStatRawL("Primary.Damage", applied.damage) end
+        if applied.rpm ~= nil then weapon:SetStatRawL("Primary.RPM", applied.rpm) end
+        if applied.rpmSemi ~= nil then weapon:SetStatRawL("Primary.RPM_Semi", applied.rpmSemi) end
+        if applied.delay ~= nil then weapon:SetStatRawL("Primary.Delay", applied.delay) end
+        if applied.spread ~= nil then weapon:SetStatRawL("Primary.Spread", applied.spread) end
+        if applied.cone ~= nil then weapon:SetStatRawL("Primary.Cone", applied.cone) end
+        if applied.recoil ~= nil then weapon:SetStatRawL("Primary.KickUp", applied.recoil) end
+        if applied.kickUp ~= nil then weapon:SetStatRawL("Primary.KickUp", applied.kickUp) end
+        if applied.kickDown ~= nil then weapon:SetStatRawL("Primary.KickDown", applied.kickDown) end
+        if applied.kickHorizontal ~= nil then weapon:SetStatRawL("Primary.KickHorizontal", applied.kickHorizontal) end
+        if applied.reloadTime ~= nil then weapon:SetStatRawL("Primary.ReloadTime", applied.reloadTime) end
+        if applied.reload ~= nil then weapon:SetStatRawL("Primary.Reload", applied.reload) end
+        if applied.automatic ~= nil then weapon:SetStatRawL("Primary.Automatic", applied.automatic) end
+        if applied.ammo ~= nil then weapon:SetStatRawL("Primary.Ammo", applied.ammo) end
+        if applied.secondaryDamage ~= nil then weapon:SetStatRawL("Secondary.Damage", applied.secondaryDamage) end
+        if applied.secondaryAmmo ~= nil then weapon:SetStatRawL("Secondary.Ammo", applied.secondaryAmmo) end
+        if applied.force ~= nil then weapon:SetStatRawL("Primary.Force", applied.force) end
+        if applied.numShots ~= nil then weapon:SetStatRawL("Primary.NumShots", applied.numShots) end
+        if applied.range ~= nil then weapon:SetStatRawL("Primary.Range", applied.range) end
+        if applied.maxSpecial ~= nil then weapon:SetStatRawL("MaxSpecialAmmo", applied.maxSpecial) end
+        if applied.clipSize ~= nil then weapon:SetStatRawL("Primary.ClipSize", applied.clipSize) end
+        weapon:ClearStatCache()
+    end
+
+    if applied.automatic ~= nil then
+        primary.Automatic = applied.automatic
+        if type(weapon.Primary_TFA) == "table" then weapon.Primary_TFA.Automatic = applied.automatic end
+    end
+    return true
+end
+
 Shared.ComputeApplied = computeApplied
+Shared.ApplyValues = applyValues
 Shared.IsDefaultTweak = isDefaultTweak
 Shared.ValidateTweak = validateTweak
 

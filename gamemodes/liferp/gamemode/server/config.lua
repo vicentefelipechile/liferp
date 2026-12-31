@@ -487,8 +487,7 @@ Config.Health(function()
         revision = Shared.state.activeRevision,
         loaded = Shared.state.loaded,
         jobs = Shared.state.payload.jobs and #Shared.state.payload.jobs or 0,
-        items = Shared.state.payload.items and #Shared.state.payload.items or 0,
-        offers = Shared.state.payload.offers and #Shared.state.payload.offers or 0,
+        items = #LifeRP.Internal.Catalog.ItemsFromPayload(Shared.state.payload),
     }
 end)
 

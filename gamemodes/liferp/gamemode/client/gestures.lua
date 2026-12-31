@@ -1,5 +1,5 @@
 -- =========================================================================================================
--- LifeRP / client/players/gestures.lua
+-- LifeRP / client/gestures.lua
 -- Gestures menu, opened with /gestures (server push) or the liferp_gestures bind.
 -- =========================================================================================================
 
@@ -13,7 +13,7 @@ local Core = LifeRP.Core
 -- Constants
 -- =========================================================================================================
 
-local Gestures = LifeRP.Core.Extend("players").To("gestures")
+local Gestures = LifeRP.Core.Extend("gestures")
 
 local GESTURE_LIST = {
     { "dance", "Dance" },

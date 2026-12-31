@@ -95,7 +95,7 @@ local function buildMarket(scroll)
         tonumber(r.quantity) or 0, tostring(r.itemName), tostring(r.seller and r.seller.name),
         tostring(r.buyer and r.buyer.name), UI.Money(tonumber(r.unitPrice) or 0), UI.Money(tonumber(r.total) or 0),
         UI.Money(tonumber(r.buyerCashAfter) or 0), tonumber(r.remaining) or 0, tostring(r.ledgerId or "-"))
-        or "No purchase receipt in this session.", "DermaDefault", r and UI.Theme.text or UI.Theme.muted)
+        or "No purchase receipt in this session.", "LifeRP.Body", r and UI.Theme.text or UI.Theme.muted)
     receiptLabel:Dock(FILL)
 
     local mySteam = LocalPlayer() and LocalPlayer():SteamID64() or ""
@@ -122,7 +122,7 @@ local function buildMarket(scroll)
                 title:Dock(TOP)
                 title:SetTall(18)
                 if #shop.items == 0 then
-                    local empty = UI.Label(card, "Sold out. The trader has not restocked yet.", "DermaDefault", UI.Theme.muted)
+                    local empty = UI.Label(card, "Sold out. The trader has not restocked yet.", "LifeRP.Body", UI.Theme.muted)
                     empty:Dock(TOP)
                     empty:SetTall(18)
                 end
@@ -145,7 +145,7 @@ local function buildMarket(scroll)
             end
         end
         if openCount == 0 then
-            local none = UI.Label(shopRows, "No open player shops right now.", "DermaDefault", UI.Theme.muted)
+            local none = UI.Label(shopRows, "No open player shops right now.", "LifeRP.Body", UI.Theme.muted)
             none:Dock(TOP)
             none:SetTall(20)
         end
@@ -165,7 +165,7 @@ local function buildMarket(scroll)
                 row:AddAction(wd, 70)
             end
         else
-            local none = UI.Label(ownRows, "No stock in your shop.", "DermaDefault", UI.Theme.muted)
+            local none = UI.Label(ownRows, "No stock in your shop.", "LifeRP.Body", UI.Theme.muted)
             none:Dock(TOP)
             none:SetTall(18)
         end
@@ -195,7 +195,7 @@ local function buildMarket(scroll)
         else
             priceEntry:SetVisible(false)
             bagScroll:SetVisible(false)
-            local hint = UI.Label(ownPanel, "Switch to a Trader character to deposit stock.", "DermaDefault", UI.Theme.muted)
+            local hint = UI.Label(ownPanel, "Switch to a Trader character to deposit stock.", "LifeRP.Body", UI.Theme.muted)
             hint:Dock(TOP)
             hint:SetTall(40)
         end

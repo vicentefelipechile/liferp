@@ -352,22 +352,6 @@ migrations[1] = function()
     execStatement("CREATE INDEX IF NOT EXISTS liferp_ledger_to ON liferp_ledger(to_id)")
 
     execStatement([[
-        CREATE TABLE IF NOT EXISTS liferp_properties (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            map TEXT NOT NULL,
-            entity_key TEXT NOT NULL,
-            owner_steamid TEXT NOT NULL,
-            owner_character_id TEXT NOT NULL,
-            price INTEGER NOT NULL CHECK(price >= 0),
-            access TEXT NOT NULL DEFAULT '[]',
-            locked INTEGER NOT NULL DEFAULT 1,
-            purchased_at INTEGER NOT NULL,
-            UNIQUE(map, entity_key)
-        )
-    ]])
-    execStatement("CREATE INDEX IF NOT EXISTS liferp_properties_owner ON liferp_properties(owner_steamid)")
-
-    execStatement([[
         CREATE TABLE IF NOT EXISTS liferp_police (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             character_id TEXT NOT NULL,
@@ -516,7 +500,36 @@ migrations[6] = function()
             PRIMARY KEY(character_id, job_id)
         )
     ]])
-    execStatement("ALTER TABLE liferp_properties ADD COLUMN door_group TEXT NOT NULL DEFAULT ''")
+end
+
+migrations[9] = function()
+    execStatement([[
+        CREATE TABLE IF NOT EXISTS liferp_doors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            map TEXT NOT NULL,
+            entity_key TEXT NOT NULL,
+            owner_steamid TEXT NOT NULL,
+            owner_character_id TEXT NOT NULL,
+            price INTEGER NOT NULL CHECK(price >= 0),
+            locked INTEGER NOT NULL DEFAULT 1,
+            purchased_at INTEGER NOT NULL,
+            UNIQUE(map, entity_key)
+        )
+    ]])
+    execStatement("CREATE INDEX IF NOT EXISTS liferp_doors_owner ON liferp_doors(owner_steamid)")
+    execStatement("DROP TABLE IF EXISTS liferp_properties")
+    execStatement("DELETE FROM liferp_items WHERE definition_id = 'portable_radio'")
+    for _, pattern in ipairs({
+        "dimensions:definitions", "radio_state", "radio_ads", "radio_world:%",
+        "buyers:%", "economy_first_income", "restricted_goods", "clandestine_points:%",
+        "clandestine_sales", "spatial_zones:%", "spatial_zones_draft:%",
+    }) do
+        execStatement("DELETE FROM liferp_meta WHERE key LIKE " .. Service.Escape(pattern))
+    end
+end
+
+migrations[10] = function()
+    execStatement("DELETE FROM liferp_meta WHERE key LIKE " .. Service.Escape("collection_nodes:%"))
 end
 
 -- Job is session-only state (AGENTS.md §6.2.3): characters carry no stored job.

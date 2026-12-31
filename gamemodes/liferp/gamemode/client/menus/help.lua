@@ -17,7 +17,7 @@ local Help = LifeRP.Core.Extend("menus").To("help")
 local Shared = Help.Category().Shared
 
 local RULES_HEIGHT = 72
-local ROW_HEIGHT = 52
+local ROW_HEIGHT = 64
 local KEYS = {
     { "F1", "Help" },
     { "F2", "Characters" },
@@ -28,16 +28,12 @@ local COMMANDS = {
     { "job", "Show your current job" },
     { "buy", "Buy the door you are looking at" },
     { "door", "Lock or unlock your door" },
-    { "access", "Give door keys to a player" },
-    { "revokeaccess", "Take door keys from a player" },
     { "inventory", "Open inventory" },
     { "bank", "Open a nearby bank terminal" },
-    { "sell", "Open a nearby buyer" },
     { "pay", "Open a nearby pay terminal" },
     { "trade", "Open a nearby trade terminal" },
     { "market", "Open a nearby market terminal" },
     { "craft", "Open crafting" },
-    { "collect", "Open a nearby collection node" },
     { "contracts", "Open a nearby contracts terminal" },
     { "arrest", "Arrest a player" },
     { "release", "Release a player" },

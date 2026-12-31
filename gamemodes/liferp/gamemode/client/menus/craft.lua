@@ -54,7 +54,7 @@ local function buildCraft(scroll)
     local craftTitle = UI.Label(craftPanel, "ACTIVE CRAFT", "LifeRP.Subtitle", UI.Theme.accent)
     craftTitle:Dock(TOP)
     craftTitle:SetTall(20)
-    local craftInfo = UI.Label(craftPanel, "Select a recipe to start crafting.", "DermaDefault", UI.Theme.muted)
+    local craftInfo = UI.Label(craftPanel, "Select a recipe to start crafting.", "LifeRP.Body", UI.Theme.muted)
     craftInfo:Dock(TOP)
     craftInfo:SetTall(100)
     local bar = vgui.Create("DPanel", craftPanel)
@@ -99,7 +99,7 @@ local function buildCraft(scroll)
         end
         if UI.State.craft == nil and result.data.craft then UI.State.craft = result.data.craft end
         if #(result.data.recipes or {}) == 0 then
-            local none = UI.Label(recipeList, "No recipes configured on this map yet.", "DermaDefault", UI.Theme.muted)
+            local none = UI.Label(recipeList, "No recipes configured on this map yet.", "LifeRP.Body", UI.Theme.muted)
             none:Dock(TOP)
             none:SetTall(20)
         end

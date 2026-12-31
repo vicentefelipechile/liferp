@@ -80,17 +80,24 @@ end
 -- Registration
 -- =========================================================================================================
 
+local function evenSize(value)
+    return math.max(2, math.floor(value / 2 + 0.5) * 2)
+end
+
 Theme.Init(function(ctx)
+    local hudScale = math.Clamp(ScrH() / 1080, 1.0, 1.25)
     surface.CreateFont("LifeRP.HUD", { font = "Roboto", size = 22, weight = 600 })
     surface.CreateFont("LifeRP.HUDSmall", { font = "Roboto", size = 18, weight = 500 })
-    local hudScale = math.Clamp(ScrH() / 1080, 1.0, 1.25)
-    surface.CreateFont("LifeRP.HUDName", { font = "Roboto", size = math.floor(21 * hudScale), weight = 700 })
-    surface.CreateFont("LifeRP.HUDTiny", { font = "Roboto", size = math.floor(16 * hudScale), weight = 600 })
-    surface.CreateFont("LifeRP.HUDBar", { font = "Roboto", size = math.floor(18 * hudScale), weight = 700 })
-    surface.CreateFont("LifeRP.HUDAmmo", { font = "Roboto", size = math.floor(36 * hudScale), weight = 700 })
+    surface.CreateFont("LifeRP.HUDName", { font = "Roboto", size = evenSize(22 * hudScale), weight = 700 })
+    surface.CreateFont("LifeRP.HUDTiny", { font = "Roboto", size = evenSize(16 * hudScale), weight = 600 })
+    surface.CreateFont("LifeRP.HUDBar", { font = "Roboto", size = evenSize(18 * hudScale), weight = 700 })
+    surface.CreateFont("LifeRP.HUDAmmo", { font = "Roboto", size = evenSize(36 * hudScale), weight = 700 })
     surface.CreateFont("LifeRP.Title", { font = "Roboto", size = 24, weight = 700 })
-    surface.CreateFont("LifeRP.Subtitle", { font = "Roboto", size = 17, weight = 600 })
-    surface.CreateFont("LifeRP.Body", { font = "Roboto", size = 15, weight = 500 })
-    surface.CreateFont("LifeRP.Small", { font = "Roboto", size = 13, weight = 500 })
-    surface.CreateFont("LifeRP.Label", { font = "Roboto", size = 13, weight = 700 })
+    surface.CreateFont("LifeRP.Subtitle", { font = "Roboto", size = 18, weight = 600 })
+    surface.CreateFont("LifeRP.Body", { font = "Roboto", size = 16, weight = 500 })
+    surface.CreateFont("LifeRP.Small", { font = "Roboto", size = 14, weight = 500 })
+    surface.CreateFont("LifeRP.Label", { font = "Roboto", size = 14, weight = 700 })
+    surface.CreateFont("LifeRP.WorldTitle", { font = "Roboto", size = 40, weight = 700 })
+    surface.CreateFont("LifeRP.WorldBody", { font = "Roboto", size = 24, weight = 600 })
+    surface.CreateFont("LifeRP.WorldSmall", { font = "Roboto", size = 20, weight = 500 })
 end)

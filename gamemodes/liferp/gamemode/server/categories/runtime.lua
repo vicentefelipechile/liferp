@@ -92,33 +92,13 @@ local function playerContext(ply)
 end
 
 local function itemIndex()
-    local index = {}
-    for _, item in ipairs(LifeRP.Config.Get("items")) do index[item.id] = item end
-    return index
+    return Core.Service("catalog").ItemIndex()
 end
 
 local function jobIndex()
     local index = {}
     for _, job in ipairs(LifeRP.Config.Get("jobs")) do index[job.id] = job end
     return index
-end
-
-local function offersForItem(itemId)
-    local matches = {}
-    for _, offer in ipairs(LifeRP.Config.Get("offers")) do
-        if offer.item_id == itemId and offer.enabled ~= false then
-            matches[#matches + 1] = offer
-        end
-    end
-    return matches
-end
-
-local function listedItemIds()
-    local listed = {}
-    for _, category in ipairs(Shared.List()) do
-        for _, itemId in ipairs(Shared.ShopMembers(category)) do listed[itemId] = true end
-    end
-    return listed
 end
 
 local function creditJobIds()
@@ -138,67 +118,7 @@ end
 -- Main logic
 -- =========================================================================================================
 
-local function shopCatalog(ply)
-    if not IsValid(ply) then return U.Err("invalid_actor", "Invalid player.") end
-    local context = playerContext(ply)
-    local items = itemIndex()
-    local groups = {}
-    for _, category in ipairs(Shared.VisibleCategories(Shared.KIND_SHOP, context)) do
-        local rows = {}
-        for _, itemId in ipairs(category.members) do
-            local item = items[itemId]
-            if item and item.enabled ~= false and item.purchasable ~= false then
-                for _, offer in ipairs(offersForItem(itemId)) do
-                    local resolved = Shared.ResolveOffer(itemId, category.id, offer.price, context)
-                    if resolved then
-                        rows[#rows + 1] = {
-                            offerId = offer.id,
-                            itemId = item.id,
-                            name = item.name,
-                            description = item.description,
-                            model = item.model,
-                            categoryId = category.id,
-                            categoryName = category.name,
-                            price = resolved.price,
-                            quantity = offer.quantity or 1,
-                        }
-                    end
-                end
-            end
-        end
-        if #rows > 0 then
-            groups[#groups + 1] = {
-                id = category.id,
-                name = category.name,
-                color = category.color,
-                items = rows,
-            }
-        end
-    end
-    local listed = listedItemIds()
-    local other = {}
-    for _, offer in ipairs(LifeRP.Config.Get("offers")) do
-        local item = items[offer.item_id]
-        if offer.enabled ~= false and item and item.enabled ~= false and item.purchasable ~= false
-            and not listed[item.id] then
-            other[#other + 1] = {
-                offerId = offer.id,
-                itemId = item.id,
-                name = item.name,
-                description = item.description,
-                model = item.model,
-                categoryId = Shared.OTHER_CATEGORY_ID,
-                categoryName = item.category or "Other",
-                price = offer.price,
-                quantity = offer.quantity or 1,
-            }
-        end
-    end
-    if #other > 0 then
-        groups[#groups + 1] = { id = Shared.OTHER_CATEGORY_ID, name = "Other", color = { 160, 160, 160 }, items = other }
-    end
-    return U.Ok({ groups = groups })
-end
+
 
 local function jobRow(job, character)
     local row = U.Copy(job)
@@ -274,23 +194,16 @@ local function canTakeJob(ply, jobId)
     return Shared.IsVisible(Shared.KIND_JOB, jobId, playerContext(ply))
 end
 
-local function resolvePurchase(ply, itemId, categoryId, offerPrice)
-    return Shared.ResolveOffer(itemId, categoryId, offerPrice, playerContext(ply))
-end
-
 local function orphanedItems()
-    local listed = listedItemIds()
     local names = itemIndex()
     local rows = Shared.Storage.Query("SELECT definition_id, COUNT(*) AS count FROM liferp_items GROUP BY definition_id")
     local orphans = {}
     for _, row in ipairs(rows or {}) do
         local definitionId = row.definition_id
-        local definition = names[definitionId]
-        if type(definitionId) == "string" and definitionId ~= "" and not listed[definitionId]
-            and not (definition and definition.purchasable == false) then
+        if type(definitionId) == "string" and definitionId ~= "" and not names[definitionId] then
             orphans[#orphans + 1] = {
                 id = definitionId,
-                name = definition and definition.name or definitionId,
+                name = definitionId,
                 count = tonumber(row.count) or 0,
             }
         end
@@ -306,12 +219,11 @@ local function purgeOrphan(actor, definitionId)
     if type(definitionId) ~= "string" or definitionId == "" then
         return U.Err("invalid_item", "Choose an item to remove.")
     end
-    local definition = itemIndex()[definitionId]
-    if definitionId == POCKET_DEFINITION or (definition and definition.purchasable == false) then
-        return U.Err("protected_item", "That item cannot be removed from inventories through category cleanup.")
+    if definitionId == POCKET_DEFINITION then
+        return U.Err("protected_item", "That item cannot be removed from inventories through catalog cleanup.")
     end
-    if listedItemIds()[definitionId] then
-        return U.Err("still_categorized", "That item still belongs to a category.")
+    if itemIndex()[definitionId] then
+        return U.Err("still_categorized", "That item still belongs to a catalog.")
     end
     local inventory = Core.Service("Inventory")
     local result = inventory.PurgeDefinition(actor, definitionId)
@@ -322,10 +234,8 @@ local function purgeOrphan(actor, definitionId)
 end
 
 Shared.PlayerContext = playerContext
-Shared.ShopCatalog = shopCatalog
 Shared.JobsCatalog = jobsCatalog
 Shared.CanTakeJob = canTakeJob
-Shared.ResolvePurchase = resolvePurchase
 Shared.PlaytimeSeconds = playtimeSeconds
 Shared.OrphanedItems = orphanedItems
 Shared.PurgeOrphan = purgeOrphan
@@ -334,11 +244,9 @@ Shared.PurgeOrphan = purgeOrphan
 -- Registration
 -- =========================================================================================================
 
-Runtime.Api("ShopCatalog", shopCatalog)
 Runtime.Api("JobsCatalog", jobsCatalog)
 Runtime.RawApi("CanTakeJob")
 Runtime.Api("CanTakeJob", canTakeJob)
-Runtime.Api("ResolvePurchase", resolvePurchase)
 Runtime.RawApi("PlaytimeSeconds")
 Runtime.Api("PlaytimeSeconds", playtimeSeconds)
 
@@ -347,10 +255,6 @@ Runtime.Init(function(ctx)
 end)
 
 Runtime.Start(function()
-    Runtime.Action("categories.shop", function(ply)
-        return shopCatalog(ply)
-    end, { rate = { max = 8, window = 10 } })
-
     Runtime.Action("categories.jobs", function(ply)
         return jobsCatalog(ply)
     end, { rate = { max = 8, window = 10 } })

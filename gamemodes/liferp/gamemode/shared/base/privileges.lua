@@ -59,10 +59,6 @@ LifeRP.Privileges = {
         MinAccess = "admin",
         Description = "Read the administrative audit log.",
     },
-    [Privilege.PROPERTIES_MANAGE] = {
-        MinAccess = "admin",
-        Description = "Release or repair property records.",
-    },
     [Privilege.PROTECTION_BYPASS] = {
         MinAccess = "admin",
         Description = "Bypass prop protection and sandbox limits.",

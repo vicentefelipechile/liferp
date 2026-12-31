@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / shared/categories.lua
--- Category catalog evaluation: access criteria, membership, visibility and inherited prices.
+-- Job categories: access criteria, job membership, visibility and grouping for the F4 Jobs page.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -16,13 +16,7 @@ local U = LifeRP.Internal.Util
 local Categories = LifeRP.Core.Extend("categories")
 local Shared = Categories.Shared
 
-local KIND_WEAPON = "weapon"
 local KIND_JOB = "job"
-local KIND_ENTITY = "entity"
-local KIND_SHOP = "shop"
-local DEFAULT_PRICE_PERCENT = 100
-local MIN_PRICE_PERCENT = 1
-local MAX_PRICE_PERCENT = 1000
 local OTHER_CATEGORY_ID = "uncategorized"
 
 -- =========================================================================================================
@@ -49,28 +43,8 @@ local function configCategories()
     return type(list) == "table" and list or {}
 end
 
-local function shopMembers(category)
-    local members, seen = {}, {}
-    for _, weaponId in ipairs(copyList(category.weapons)) do
-        if not seen[weaponId] then
-            seen[weaponId] = true
-            members[#members + 1] = weaponId
-        end
-    end
-    for _, entityId in ipairs(copyList(category.entities)) do
-        if not seen[entityId] then
-            seen[entityId] = true
-            members[#members + 1] = entityId
-        end
-    end
-    return members
-end
-
 local function membersOf(category, kind)
-    if kind == KIND_WEAPON then return copyList(category.weapons) end
     if kind == KIND_JOB then return copyList(category.member_jobs) end
-    if kind == KIND_ENTITY then return copyList(category.entities) end
-    if kind == KIND_SHOP then return shopMembers(category) end
     return {}
 end
 
@@ -140,7 +114,6 @@ local function visibleCategories(kind, context)
                     name = category.name,
                     color = U.Copy(category.color),
                     sort = category.sort,
-                    price_percent = category.price_percent,
                     members = members,
                 }
             end
@@ -158,46 +131,7 @@ local function isVisible(kind, memberId, context)
     return false
 end
 
-local function resolvePrice(basePrice, category)
-    local price = tonumber(basePrice)
-    if not price or price < 0 then return nil end
-    local percent = tonumber(category and category.price_percent) or DEFAULT_PRICE_PERCENT
-    if percent < MIN_PRICE_PERCENT then percent = MIN_PRICE_PERCENT end
-    if percent > MAX_PRICE_PERCENT then percent = MAX_PRICE_PERCENT end
-    return math.floor(price * percent / 100)
-end
-
-local function resolveOffer(itemId, categoryId, offerPrice, context)
-    if type(itemId) ~= "string" or itemId == "" then
-        return nil, "item_unavailable", "That item is not available."
-    end
-    local owned = memberships(KIND_SHOP, itemId)
-    if #owned == 0 then
-        if categoryId ~= nil and categoryId ~= "" and categoryId ~= OTHER_CATEGORY_ID then
-            return nil, "category_mismatch", "That weapon or entity is not sold in this category."
-        end
-        return { price = math.floor(tonumber(offerPrice) or 0), categoryId = OTHER_CATEGORY_ID }
-    end
-    if type(categoryId) ~= "string" or categoryId == "" then
-        return nil, "category_required", "Choose the category you are buying from."
-    end
-    local category = categoryById(categoryId)
-    if not category or not listHas(membersOf(category, KIND_SHOP), itemId) then
-        return nil, "category_mismatch", "That weapon or entity is not sold in this category."
-    end
-    if not canAccess(category, context) then
-        return nil, "category_hidden", "That category is not available."
-    end
-    local price = resolvePrice(offerPrice, category)
-    if not price then return nil, "invalid_price", "The offer has an invalid price." end
-    return { price = price, categoryId = category.id, categoryName = category.name }
-end
-
-Shared.KIND_WEAPON = KIND_WEAPON
 Shared.KIND_JOB = KIND_JOB
-Shared.KIND_ENTITY = KIND_ENTITY
-Shared.KIND_SHOP = KIND_SHOP
-Shared.ShopMembers = shopMembers
 Shared.OTHER_CATEGORY_ID = OTHER_CATEGORY_ID
 Shared.List = listCategories
 Shared.Get = categoryById
@@ -206,8 +140,6 @@ Shared.Memberships = memberships
 Shared.IsListed = isListed
 Shared.VisibleCategories = visibleCategories
 Shared.IsVisible = isVisible
-Shared.ResolvePrice = resolvePrice
-Shared.ResolveOffer = resolveOffer
 Shared.MembersOf = membersOf
 
 -- =========================================================================================================
@@ -222,8 +154,6 @@ Categories.RawApi("CanAccess")
 Categories.Api("CanAccess", canAccess)
 Categories.RawApi("IsVisible")
 Categories.Api("IsVisible", isVisible)
-Categories.RawApi("ResolvePrice")
-Categories.Api("ResolvePrice", resolvePrice)
 
 Categories.Init(function(ctx)
     ctx.SetService(Shared)

@@ -386,8 +386,29 @@ Revisar **el diff completo**, no solo el archivo que se cree haber tocado. Si al
 17. ¿Se dio por usable una sección porque el endpoint o el botón existen, sin pulsar lo que se ve?
 18. ¿Se apiló un parche y se dejó el mismo flujo del jugador sin recorrer?
 19. ¿Se declaró verificada una interfaz sin captura ni clic real, o solo con `lua_eval`?
+20. ¿Algún texto o panel 3D propio de una entidad usa `:GetPos()` como ancla en vez de `:GetForward()`, `:GetRight()`, `:GetUp()` y los bounds de la entidad? (Solo jugadores y entidades en movimiento continuo pueden usar `:GetPos()` como base, §6.1.17.)
 
 Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no está terminado**.
+
+### 6.1.17 Textos encabezados en el mundo: orientación, no `:GetPos()`
+
+**Prohibido usar `:GetPos()` para crear textos o paneles encabezados anclados a entidades.** `:GetPos()` solo devuelve la posición absoluta del origen del modelo; no dice hacia dónde mira la entidad. Un encabezado construido con `ent:GetPos() + Vector(0, 0, altura)` queda descolocado o fuera de la cara correcta en cuanto la entidad cambia de orientación, se mueve o la mueve el jugador. Hay dos casos y cada uno tiene su método:
+
+1. **Entidades del mundo que se mueven, rotan, se destruyen o el jugador puede mover** (cajas de armas/shipments, jarras de donaciones, lockers, máquinas, laboratorios, props colocados, etc.): todas comparten que deben tener una “pantalla” mirando siempre hacia el frente. Se construye el ancla con la orientación real de la entidad: `ent:GetForward()`, `ent:GetRight()`, `ent:GetUp()` (y los bounds `OBBMins()`/`OBBMaxs()` para el centro y los bordes), multiplicando esos vectores para desplazar. Nada de `GetPos()` como ancla ni de un offset vertical fijo. Si la entidad rota o se mueve, el encabezado se mueve y se orienta con ella.
+2. **Jugadores y entidades en movimiento continuo** (títulos/nombres/job sobre la cabeza del jugador, NPCs, entidades moviéndose sin orientación fija de pantalla): aquí sí se puede usar `:GetPos()` como base para colgar el encabezado encima, recalculándolo mientras se mueve y con offset según su altura/bounds. Ejemplo, no la única solución: en DarkRP los jugadores llevan un encabezado o título encima de la cabeza con su nombre, job y otra información según el servidor.
+
+**PROHIBIDO**
+
+- `ent:GetPos()` o `ent:GetPos() + Vector(0, 0, N)` como ancla de un panel 3D propio de una entidad que se mueve o rota.
+- Ignorar la orientación de la entidad y poner el panel siempre con la orientación de la cámara como si la entidad mirase igual.
+- Copiar offsets fijos de un modelo a otro sin mirar sus bounds.
+- Usar `:GetPos()` como sustituto de `:GetForward()`, `:GetRight()` o `:GetUp()` en el caso 1.
+
+**OBLIGATORIO**
+
+- Caso 1: anclar el panel al centro/bounds y a los ejes `GetForward()`, `GetRight()`, `GetUp()` de la entidad, multiplicando escalares para el desplazamiento.
+- Caso 2: usar `:GetPos()` solo como base de seguimiento del jugador o entidad móvil, con offset por altura/bounds y recálculo en `Draw`/`Think`.
+- Revisar todos los textos 3D2D de la entidad y de sus vecinos: si el mismo `:GetPos()` está en el panel de al lado, se corrige también.
 
 ## 6.2 Persistencia de entidades y estado: runtime por defecto
 
@@ -424,7 +445,8 @@ Ejemplo correcto: la jarra de donaciones (runtime; el dinero donado queda solo c
 - **Job:** al desconectar o cambiar de personaje vuelve a `citizen`. El título se borra, la licencia de armas se borra con el reset y la variante de modelo es solo de sesión. Lo demás del personaje (§6.2.2) no se toca.
 - **Policía:** nada persiste. Reconectar libera del arresto y lo confiscado vuelve a la bolsa (grid; desborde a recovery). Wanted y warrants se borran al reconectar el target. Excepción: job-bans con caducidad.
 - **Suelo:** al reiniciar se borra todo lo que está en el suelo — drops, loot de muerte, batches, cash y cheques (el dinero en el suelo se pierde), props colocadas por jugadores, packs colocados — sin pasar a recovery. **Única excepción:** la caja de armas pagada y aún sin retirar pasa a recovery del comprador.
-- **Pocket de entidades del mundo:** no existe como función. Ningún snapshot de entidad dentro de un ítem de bolsa.
+- **Entidades y props del mundo/mapa:** no se guardan en el inventario. No existe pocket de entidades del mundo ni snapshot de entidad dentro de un ítem de bolsa: props del mapa, props colocadas por jugadores fuera del sistema de ítems y cualquier entidad sin definición/fila real de inventario no se pueden recoger ni serializar.
+- **Entidades provenientes de jugadores:** sí se pueden guardar en el inventario/pocket. Cajas de armas/shipments, cajas de munición, entidades de crafteo y laboratorios, armas y objetos colocados desde el inventario (`usable = "place"`, etc.) representan un ítem real del jugador: al guardarlas se devuelven a su definición/fila de inventario (no a un snapshot de entidad) y la entidad del mundo se elimina. Que una entidad esté en el suelo no la convierte en prop del mundo; la prohibición es para entidades/props del mundo/mapa, no para las provenientes de jugadores.
 - **Radio:** estación y cámara son runtime del host; ads pendientes y aprobados se pierden al reiniciar.
 - **Al reiniciar, por sistema:** crafteo en curso se cancela devolviendo ingredientes y el producto claimable va a recovery; la tienda de jugador se deshace y su stock va a recovery del dueño; los contratos vencen al arrancar con reembolso al creador; los hitmen son runtime y el escrow vuelve a su dueño; el alquiler de propiedad se cancela sin reembolso y el almacén de la propiedad se pierde; leyes, salarios y tasas del alcalde vuelven a defaults, la lotería devuelve cada entrada y el lockdown se levanta; el vault vuelve a su cash base de config y los nodos a stock lleno. Nada avanza económicamente con el servidor caído: ni recargas, ni refills, ni vencimientos por timestamp.
 

@@ -114,7 +114,17 @@ local function assign(actor, targetPly, jobId, model)
     Shared.Storage.Query("UPDATE liferp_characters SET revision = revision + 1, last_seen = " .. Shared.now()
         .. " WHERE id = " .. Shared.Storage.Escape(character.id))
 
-    local effectiveModel = model or (job.models and job.models[1] or nil)
+    local effectiveModel = model
+    if effectiveModel == nil then
+        local savedVariant = Shared.GetVariant(character.id, job.id)
+        if savedVariant then
+            effectiveModel = savedVariant
+        elseif type(job.models) == "table" and #job.models > 0 then
+            effectiveModel = job.models[math.random(#job.models)]
+        elseif type(job.model) == "string" and job.model ~= "" then
+            effectiveModel = job.model
+        end
+    end
     if effectiveModel ~= nil and util.IsValidModel(effectiveModel) then
         Shared.SetVariant(character.id, job.id, effectiveModel)
     end

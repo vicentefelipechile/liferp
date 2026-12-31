@@ -43,6 +43,7 @@ local SWATCH_WIDTH = 8
 local FONT_ALIASES = {
     DermaDefault = "LifeRP.Body",
     DermaDefaultBold = "LifeRP.Subtitle",
+    DermaLarge = "LifeRP.Title",
 }
 
 UI.Spacing = {
@@ -75,6 +76,12 @@ end
 
 local function resolveFont(font)
     return FONT_ALIASES[font or "DermaDefault"] or font or "LifeRP.Body"
+end
+
+local function tabWidth(name)
+    surface.SetFont("LifeRP.Body")
+    local textW = surface.GetTextSize(tostring(name or ""))
+    return math.max(72, math.ceil(textW + 24))
 end
 
 local function styleScrollBar(scroll)
@@ -306,7 +313,8 @@ function BUTTON:Paint(w, h)
     surface.DrawRect(0, 0, w, h)
     surface.SetDrawColor(theme().border)
     surface.DrawOutlinedRect(0, 0, w, h, 1)
-    draw.SimpleText(self:GetText(), "LifeRP.Body", w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    draw.SimpleText(UI.FitText(self:GetText() or "", "LifeRP.Body", math.max(8, w - 12)),
+        "LifeRP.Body", w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     return true
 end
 vgui.Register("LifeRP.Button", BUTTON, "DButton")
@@ -378,7 +386,7 @@ function TABS:AddSheet(name, panel, icon)
     tab:Dock(LEFT)
     tab:DockMargin(0, 0, UI.Spacing.xs, 0)
     tab:SetText(name)
-    tab:SetWide(math.max(72, 16 + string.len(name) * 8))
+    tab:SetWide(tabWidth(name))
     tab.LifeRPBaseWide = tab:GetWide()
     tab.DoClick = function() self:SetActiveTab(name) end
     tab.Paint = function(button, w, h)
@@ -404,7 +412,7 @@ function TABS:AddAction(name, callback)
     tab:Dock(LEFT)
     tab:DockMargin(0, 0, UI.Spacing.xs, 0)
     tab:SetText(name)
-    tab:SetWide(math.max(72, 16 + string.len(name) * 8))
+    tab:SetWide(tabWidth(name))
     tab.DoClick = callback
     tab.Paint = function(button, w, h)
         surface.SetDrawColor(theme().panelAlt)
@@ -486,7 +494,7 @@ function ITEMROW:Init()
     self.body.Paint = function() end
     self.title = vgui.Create("LifeRP.Label", self.body)
     self.title:Dock(TOP)
-    self.title:SetTall(22)
+    self.title:SetTall(24)
     self.title:SetFont("LifeRP.Subtitle")
     self.detail = vgui.Create("LifeRP.Label", self.body)
     self.detail:Dock(FILL)

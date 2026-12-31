@@ -1,9 +1,10 @@
 -- =========================================================================================================
 -- LifeRP / entities/weapons/liferp_arreststick/shared.lua
--- Police arrest baton: hit a player in range to arrest them through the Police service.
+-- Police arrest baton: DarkRP-style swing; hit an arrestable player to arrest them.
+-- Right click switches to the release baton when owned.
 -- =========================================================================================================
 
-SWEP.Base = "weapon_base"
+SWEP.Base = "liferp_stick_base"
 SWEP.PrintName = "Arrest Baton"
 SWEP.Author = "LifeRP"
 SWEP.Category = "LifeRP Weapons"
@@ -11,61 +12,22 @@ SWEP.Spawnable = true
 SWEP.AdminOnly = true
 SWEP.Slot = 2
 SWEP.SlotPos = 5
-SWEP.ViewModel = "models/weapons/v_stunstick.mdl"
-SWEP.WorldModel = "models/weapons/w_stunstick.mdl"
-SWEP.UseHands = true
-SWEP.DrawAmmo = false
-SWEP.DrawCrosshair = true
+SWEP.StickColor = Color(255, 0, 0)
+SWEP.StickRange = 110
 
-SWEP.Primary = { ClipSize = -1, DefaultClip = -1, Automatic = false, Ammo = "none", Delay = 0.6 }
-SWEP.Secondary = { ClipSize = -1, DefaultClip = -1, Automatic = false, Ammo = "none", Delay = 0.3 }
-
-local ARREST_RANGE = 120
-
-function SWEP:Initialize()
-    self:SetHoldType("melee")
-    self:SetColor(Color(255, 70, 60, 255))
-end
-
-function SWEP:Deploy()
-    if CLIENT then
-        local vm = self:GetOwner():GetViewModel()
-        if IsValid(vm) then vm:SetColor(Color(255, 70, 60, 255)) end
-    end
-    return true
-end
-
-function SWEP:Holster()
-    if CLIENT then
-        local vm = self:GetOwner():GetViewModel()
-        if IsValid(vm) then vm:SetColor(Color(255, 255, 255, 255)) end
-    end
-    return true
-end
-
-function SWEP:PrimaryAttack()
-    self:SetNextPrimaryFire(CurTime() + self.Primary.Delay)
-    if CLIENT then
-        local vm = self:GetOwner():GetViewModel()
-        if IsValid(vm) and ACT_VM_SWINGMELEE then vm:SendViewModelMatchingSequence(ACT_VM_SWINGMELEE) end
-        if file.Exists("weapons/stunstick/stunstick_swing1.wav", "GAME") then
-            self:GetOwner():EmitSound("weapons/stunstick/stunstick_swing1.wav", 60, 100, 0.5)
-        end
-        return
-    end
-    local owner = self.Owner
+function SWEP:DoAttack()
+    if CLIENT then return end
+    local owner = self:GetOwner()
     if not IsValid(owner) or not owner:Alive() then return end
     if not LifeRP.Config.Get("police.baton_enabled") then return end
-
-    local trace = util.TraceLine({
-        start = owner:GetShootPos(),
-        endpos = owner:GetShootPos() + owner:GetAimVector() * ARREST_RANGE,
-        filter = owner,
-        mask = MASK_SOLID,
-    })
-    local target = trace.Entity
-    if not IsValid(target) or not target:IsPlayer() or target == owner then return end
-
+    if not LifeRP.Core.Service("Players").HasCapability(owner, "police.arrest") then
+        LifeRP.Core.Notify(owner, "Only police can use the arrest baton.", "error")
+        return
+    end
+    local target = self:FindTarget()
+    if not IsValid(target) or not target:IsPlayer() then return end
+    local flesh = self.FleshHitSounds[math.random(#self.FleshHitSounds)]
+    if flesh then owner:EmitSound(flesh, 75, 100, 0.85) end
     local police = LifeRP.Core.Service("Police")
     local storage = LifeRP.Core.Service("Storage")
     local result = police.Arrest(owner, target, "Arrested by police baton", storage.GenerateId("arrest"))
@@ -75,5 +37,12 @@ function SWEP:PrimaryAttack()
 end
 
 function SWEP:SecondaryAttack()
-    self:SetNextSecondaryFire(CurTime() + self.Secondary.Delay)
+    if CLIENT then return end
+    local owner = self:GetOwner()
+    if not IsValid(owner) or not owner:Alive() then return end
+    if owner:HasWeapon("liferp_unarreststick") then
+        owner:SelectWeapon("liferp_unarreststick")
+    else
+        LifeRP.Core.Notify(owner, "You do not have the release baton.", "warning")
+    end
 end

@@ -127,8 +127,8 @@ end
 -- Holding +use fires PlayerUse every tick until release, so one press may
 -- claim only once. KeyDown(IN_USE) is not reliable inside that tick and must
 -- not clear the latch, so lifecycle.lua owns the latch through the
--- PlayerButtonDown/PlayerButtonUp edges; KeyDown is only the fallback that
--- lets callers without E held (chat commands) through.
+-- KeyPress/KeyRelease edges (which receive IN_* codes); KeyDown is only the
+-- fallback that lets callers without E held (chat commands) through.
 function Core.ClaimUse(ply)
     if not SERVER then return true end
     if not ply._LifeRPUseDown and not ply:KeyDown(IN_USE) then

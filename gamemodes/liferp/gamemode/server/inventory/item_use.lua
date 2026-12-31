@@ -36,22 +36,43 @@ end
 -- Main logic
 -- =========================================================================================================
 
-local PLACE_ENTITIES = {
-    money_printer = "liferp_money_printer",
-    drug_lab = "liferp_drug_lab",
-    gun_lab = "liferp_gun_lab",
-    universal_ammo = "liferp_universal_ammo",
-    universal_ammo_crate = "liferp_universal_ammo_crate",
-    ammo_pack = "liferp_ammo_pack",
-    microwave = "liferp_microwave",
-    billboard = "liferp_billboard",
-}
+local function placementClass(def)
+    if type(def.place_class) == "string" and def.place_class ~= "" then return def.place_class end
+    return nil
+end
+
+local function spawnPlacedEntity(actor, className, definitionId, characterId, trace)
+    local stored = scripted_ents.GetStored(className)
+    local ent
+    if stored and type(stored.t.SpawnFunction) == "function" then
+        stored.t.ClassName = stored.t.ClassName or className
+        local ok, spawned = pcall(stored.t.SpawnFunction, stored.t, actor, trace, className)
+        if ok then ent = spawned end
+    end
+    if not IsValid(ent) then
+        ent = ents.Create(className)
+        if not IsValid(ent) then return nil end
+        local position = trace.Hit and trace.HitPos or actor:GetPos()
+        ent:SetPos(Vector(position.x, position.y, position.z + 12))
+        ent:SetAngles(Angle(0, actor:EyeAngles().y, 0))
+        ent:Spawn()
+        ent:Activate()
+    end
+    if not IsValid(ent) then return nil end
+    ent.LifeRPCharacterId = characterId
+    ent.LifeRPItemDefinition = definitionId
+    if ent.CPPISetOwner then ent:CPPISetOwner(actor) end
+    return ent
+end
 
 local function placeGenericEntity(actor, item, className, requestId)
     local characterId = Shared.currentCharacter(actor)
-    local probe = ents.Create(className)
-    if not IsValid(probe) then Shared.throw("spawn_failed", "Could not create the entity.") end
-    probe:Remove()
+    local stored = scripted_ents.GetStored(className)
+    if not stored then
+        local probe = ents.Create(className)
+        if not IsValid(probe) then Shared.throw("spawn_failed", "Could not create the entity.") end
+        probe:Remove()
+    end
 
     Shared.Storage.Transaction(function()
         Shared.takeFromBagTx(characterId, item.id, 1)
@@ -67,13 +88,9 @@ local function placeGenericEntity(actor, item, className, requestId)
         filter = actor,
         mask = MASK_SOLID,
     })
-    local ent = ents.Create(className)
-    ent:SetPos(Vector(trace.HitPos.x, trace.HitPos.y, trace.HitPos.z + 12))
-    ent:SetAngles(Angle(0, actor:EyeAngles().y, 0))
-    ent.LifeRPCharacterId = characterId
-    ent:Spawn()
-    ent:Activate()
-    if ent.CPPISetOwner then ent:CPPISetOwner(actor) end
+    if not spawnPlacedEntity(actor, className, item.definitionId, characterId, trace) then
+        Shared.throw("spawn_failed", "Could not create the entity.")
+    end
     Shared.notifyCharacter(characterId)
     Core.Notify(actor, "Placed.", "success")
     return U.Ok({ itemId = item.id, entityClass = className })
@@ -95,15 +112,11 @@ local function useItem(actor, itemId, requestId)
         end
         local def = Shared.definition(item.definitionId)
         if def and def.usable == ITEM_USE.PLACE then
-            local placedEntityClass = PLACE_ENTITIES[item.definitionId]
-            if placedEntityClass then
-                local placedGeneric = placeGenericEntity(actor, item, placedEntityClass, requestId)
-                if placedGeneric.ok then playUseSound(actor, def) end
-                return placedGeneric
-            end
-            local placed = Core.Service("radio.station").PlaceFromInventory(actor, item, requestId)
-            if placed.ok then playUseSound(actor, def) end
-            return placed
+            local placedEntityClass = placementClass(def)
+            if not placedEntityClass then Shared.throw("not_usable", "That item cannot be placed.") end
+            local placedGeneric = placeGenericEntity(actor, item, placedEntityClass, requestId)
+            if placedGeneric.ok then playUseSound(actor, def) end
+            return placedGeneric
         end
         if def and def.usable == "armor" then
             local armorValue = math.max(0, tonumber(def.use_armor) or 0)
@@ -130,11 +143,7 @@ local function useItem(actor, itemId, requestId)
             return U.Ok({ itemId = item.id, letter = true })
         end
         if not def or def.usable ~= ITEM_USE.HEAL then Shared.throw("not_usable", "That item cannot be used.") end
-        if Shared.isRestrictedDefinition(item.definitionId) then
-            Shared.throw("restricted_item", "Restricted merchandise cannot be consumed or used through common commerce.")
-        end
         local heal = math.max(0, tonumber(def.use_health) or 0)
-        local hungerGain = math.max(0, tonumber(def.use_hunger) or 0)
         Shared.Storage.Transaction(function()
             Shared.takeFromBagTx(characterId, item.id, 1)
             Shared.storeRequest(requestId, "inventory.use", actor, characterId, {
@@ -142,10 +151,9 @@ local function useItem(actor, itemId, requestId)
             })
         end)
         actor:SetHealth(math.min(actor:GetMaxHealth(), actor:Health() + heal))
-        local hunger = hungerGain > 0 and Core.Service("Players").AddHunger(actor, hungerGain) or nil
         playUseSound(actor, def)
         Shared.notifyCharacter(characterId)
-        return U.Ok({ itemId = item.id, health = heal, hunger = hunger })
+        return U.Ok({ itemId = item.id, health = heal })
     end)
 end
 

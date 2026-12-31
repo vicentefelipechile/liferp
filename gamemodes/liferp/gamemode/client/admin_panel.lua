@@ -153,7 +153,7 @@ local function addField(content, definition)
         host:DockMargin(UI.Spacing.sm, 0, 0, 0)
     end
 
-    local errorLabel = UI.Label(row, "", "DermaDefault", UI.Theme.danger)
+    local errorLabel = UI.Label(row, "", "LifeRP.Body", UI.Theme.danger)
     errorLabel:Dock(BOTTOM)
     errorLabel:SetTall(0)
     if not stacked then left:Dock(FILL) end
@@ -383,7 +383,7 @@ local function pocketClasses()
 end
 
 local function itemDefinition(id)
-    for _, item in ipairs(Shared.Admin.payload.items or {}) do
+    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(Shared.Admin.payload or {})) do
         if item.id == id then return item end
     end
     return nil

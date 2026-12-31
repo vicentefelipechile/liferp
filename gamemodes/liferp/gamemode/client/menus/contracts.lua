@@ -56,11 +56,10 @@ local function buildContracts(scroll)
     conditionLabel:SetTall(14)
     local conditionCombo = UI.ComboBox(conditionCol)
     conditionCombo:Dock(TOP)
-    conditionCombo:AddChoice("Collect item", "collect")
-    conditionCombo:AddChoice("Sell to buyer", "sell")
+    conditionCombo:AddChoice("Sell items", "sell")
     conditionCombo:AddChoice("Deliver to creator", "deliver")
     conditionCombo:ChooseOptionID(1)
-    local conditionType = "collect"
+    local conditionType = "sell"
     conditionCombo.OnSelect = function(_, _, value) conditionType = value end
 
     local itemCol = vgui.Create("DPanel", pickers)
@@ -74,7 +73,7 @@ local function buildContracts(scroll)
     local itemCombo = UI.ComboBox(itemCol)
     itemCombo:Dock(TOP)
     local selectedItemId
-    for index, item in ipairs(LifeRP.Config.Get("items")) do
+    for index, item in ipairs(LifeRP.Catalog.Items()) do
         if item.enabled ~= false then
             itemCombo:AddChoice(item.name or item.id, item.id)
             if index == 1 then selectedItemId = item.id end
@@ -143,7 +142,7 @@ local function buildContracts(scroll)
             UI.Money(result.data.cash or 0), UI.Money(result.data.bank or 0), #list))
         local mySteam = LocalPlayer() and LocalPlayer():SteamID64() or ""
         if #list == 0 then
-            local none = UI.Label(listRows, "No contracts yet. Create one on the left.", "DermaDefault", UI.Theme.muted)
+            local none = UI.Label(listRows, "No contracts yet. Create one on the left.", "LifeRP.Body", UI.Theme.muted)
             none:Dock(TOP)
             none:SetTall(20)
         end

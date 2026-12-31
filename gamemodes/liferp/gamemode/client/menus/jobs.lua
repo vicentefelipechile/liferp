@@ -17,14 +17,14 @@ local UI = LifeRP.UI
 local Jobs = LifeRP.Core.Extend("menus").To("jobs")
 local Shared = Jobs.Category().Shared
 
-local CARD_HEIGHT = 76
+local CARD_HEIGHT = 80
 local CARD_GAP = 8
 local CARD_MIN_W = 252
 local CARD_PAD = 8
 local ICON_H = 56
 local ICON_SIZE = 48
 local STAR_SIZE = 28
-local SLOTS_W = 44
+local SLOTS_W = 52
 local SEARCH_TALL = 32
 local DETAIL_WIDTH = 340
 local DETAIL_MODEL_H = 232
@@ -251,12 +251,17 @@ local function buildJobs(page)
     end
     detailHost:SetVisible(false)
 
+    local detailModel
     body.PerformLayout = function(self, w, h)
         if detailOpen then
             detailHost:SetSize(DETAIL_WIDTH, h)
             detailHost:SetPos(w - DETAIL_WIDTH, 0)
             scroll:SetPos(0, 0)
             scroll:SetSize(math.max(0, w - DETAIL_WIDTH - UI.Spacing.sm), h)
+            if IsValid(detailModel) then
+                detailModel:SetTall(math.max(120, math.min(DETAIL_MODEL_H, math.floor(h * 0.36))))
+                detailHost:InvalidateLayout(true)
+            end
         else
             scroll:SetPos(0, 0)
             scroll:SetSize(w, h)
@@ -275,7 +280,7 @@ local function buildJobs(page)
     detailBack:SetTall(32)
     detailBack:DockMargin(UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm)
 
-    local detailModel = vgui.Create("DModelPanel", detailHost)
+    detailModel = vgui.Create("DModelPanel", detailHost)
     detailModel:Dock(TOP)
     detailModel:SetTall(DETAIL_MODEL_H)
     detailModel:SetFOV(MODEL_FOV)
@@ -289,12 +294,14 @@ local function buildJobs(page)
 
     local detailName = UI.Label(detailHost, "", "LifeRP.Title")
     detailName:Dock(TOP)
-    detailName:SetTall(28)
+    detailName:SetTall(32)
+    detailName:SetWrap(false)
     detailName:DockMargin(UI.Spacing.sm, UI.Spacing.sm, UI.Spacing.sm, 0)
 
     local detailMeta = UI.Label(detailHost, "", "LifeRP.Small", UI.Theme.muted)
     detailMeta:Dock(TOP)
-    detailMeta:SetTall(18)
+    detailMeta:SetTall(20)
+    detailMeta:SetWrap(false)
     detailMeta:DockMargin(UI.Spacing.sm, 0, UI.Spacing.sm, UI.Spacing.xs)
 
     local variantHost = vgui.Create("DPanel", detailHost)
@@ -376,8 +383,9 @@ local function buildJobs(page)
         detailOpen = true
         detailHost:SetVisible(true)
         body:InvalidateLayout(true)
-        detailName:SetText(job.name or "")
-        detailMeta:SetText(string.format("Salary %s · Slots %s", UI.Money(job.salary or 0), slotsText(job)))
+        detailName:SetText(UI.FitText(job.name or "", "LifeRP.Title", DETAIL_WIDTH - 16))
+        detailMeta:SetText(UI.FitText(string.format("Salary %s · Slots %s", UI.Money(job.salary or 0), slotsText(job)),
+            "LifeRP.Small", DETAIL_WIDTH - 16))
         detailDesc:SetText(job.description or "")
         detailSalary:SetText(UI.Money(job.salary or 0) .. "/h")
 
@@ -390,13 +398,17 @@ local function buildJobs(page)
                 variantCombo:AddChoice(variantName(variantModel), variantModel)
             end
             local chosen = nil
-            for _, candidate in ipairs({ job.variant, job.model, variants[1] }) do
-                if candidate ~= nil then
-                    for _, variantModel in ipairs(variants) do
-                        if variantModel == candidate then chosen = candidate break end
-                    end
+            if job.variant ~= nil then
+                for _, variantModel in ipairs(variants) do
+                    if variantModel == job.variant then chosen = job.variant break end
                 end
-                if chosen then break end
+            end
+            if not chosen then
+                if #variants > 1 then
+                    chosen = variants[math.random(#variants)]
+                else
+                    chosen = variants[1]
+                end
             end
             selectedVariant = chosen or variants[1]
             variantCombo:SetValue(variantName(selectedVariant))
@@ -476,37 +488,43 @@ local function buildJobs(page)
 
         local nameLabel = UI.Label(card, job.name or "", "LifeRP.Subtitle")
         nameLabel:SetMouseInputEnabled(false)
+        nameLabel:SetWrap(false)
 
         local salary = UI.Label(card, "Salary: " .. UI.Money(job.salary or 0), "LifeRP.Small", UI.Theme.muted)
         salary:SetMouseInputEnabled(false)
+        salary:SetWrap(false)
 
         local current = UI.Label(card, "Current job", "LifeRP.Small", UI.Theme.good)
         current:SetMouseInputEnabled(false)
+        current:SetWrap(false)
         current:SetVisible(currentJobId == job.id)
 
         local slots = UI.Label(card, slotsText(job), "LifeRP.Small", UI.Theme.muted)
         slots:SetContentAlignment(6)
         slots:SetMouseInputEnabled(false)
+        slots:SetWrap(false)
 
         card.starPanel = star
         card.slotsLabel = slots
         card.currentLabel = current
         card.PerformLayout = function(self, w, h)
             local textX = CARD_PAD + ICON_H + UI.Spacing.sm
-            local textW = math.max(40, w - textX - STAR_SIZE - CARD_PAD * 2)
+            local nameW = math.max(40, w - textX - STAR_SIZE - CARD_PAD * 2)
+            local lineW = math.max(40, w - textX - SLOTS_W - CARD_PAD * 2)
             iconHost:SetPos(CARD_PAD, math.floor((h - ICON_H) / 2))
             iconHost:SetSize(ICON_H, ICON_H)
             star:SetPos(w - STAR_SIZE - CARD_PAD, CARD_PAD)
             star:SetSize(STAR_SIZE, STAR_SIZE)
-            nameLabel:SetPos(textX, CARD_PAD + 2)
-            nameLabel:SetSize(textW, 20)
-            nameLabel:SetText(UI.FitText(job.name or "", "LifeRP.Subtitle", textW))
-            salary:SetPos(textX, CARD_PAD + 24)
-            salary:SetSize(textW, 18)
-            current:SetPos(textX, CARD_PAD + 44)
-            current:SetSize(textW, 16)
+            nameLabel:SetPos(textX, CARD_PAD)
+            nameLabel:SetSize(nameW, 22)
+            nameLabel:SetText(UI.FitText(job.name or "", "LifeRP.Subtitle", nameW))
+            salary:SetPos(textX, CARD_PAD + 22)
+            salary:SetSize(lineW, 20)
+            salary:SetText(UI.FitText("Salary: " .. UI.Money(job.salary or 0), "LifeRP.Small", lineW))
+            current:SetPos(textX, CARD_PAD + 42)
+            current:SetSize(lineW, 20)
             slots:SetPos(w - SLOTS_W - CARD_PAD, CARD_PAD + STAR_SIZE + 2)
-            slots:SetSize(SLOTS_W, 18)
+            slots:SetSize(SLOTS_W, 20)
         end
 
         return card
@@ -568,7 +586,8 @@ local function buildJobs(page)
         end
         local titleLabel = UI.Label(header, title, "LifeRP.Subtitle")
         titleLabel:Dock(FILL)
-        titleLabel:DockMargin(UI.Spacing.sm, 4, 0, 0)
+        titleLabel:SetWrap(false)
+        titleLabel:DockMargin(UI.Spacing.sm, 3, UI.Spacing.sm, 0)
         titleLabel:SetMouseInputEnabled(false)
         header.OnMousePressed = function(_, code)
             if code ~= MOUSE_LEFT then return end

@@ -10,4 +10,4 @@ ENT.PrintName = "Weapon Crate"
 ENT.Category = "LifeRP"
 ENT.Spawnable = false
 ENT.AdminOnly = true
-ENT.Model = Model("models/props_junk/wood_crate001a.mdl")
+ENT.Model = Model("models/items/item_item_crate.mdl")

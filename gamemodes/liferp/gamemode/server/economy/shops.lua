@@ -18,7 +18,7 @@ local Enums = LifeRP.Enums
 local Shops = LifeRP.Core.Extend("economy").To("shops")
 local Shared = Shops.Category().Shared
 
-Shops.Requires("economy.crafting", "economy.trade", "economy.restricted")
+Shops.Requires("economy.crafting", "economy.trade")
 
 -- =========================================================================================================
 -- Helpers
@@ -162,11 +162,6 @@ local function shopList(actor)
     })
 end
 
-local function isRestricted(definitionId)
-    local restricted = Core.Service("economy.restricted")
-    return restricted.IsRestrictedItem(definitionId)
-end
-
 local function shopDeposit(actor, instanceId, price, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     if type(instanceId) ~= "string" or instanceId == "" then return U.Err("invalid_item", "Invalid item.") end
@@ -199,9 +194,6 @@ local function shopDeposit(actor, instanceId, price, requestId)
             local snapshot = inventory.HoldItem(character.id, instanceId)
             local def = Shared.itemById(snapshot.definitionId)
             if not def or def.enabled == false then Shared.throw("item_unavailable", "That item is not available.") end
-            if isRestricted(def.id) then
-                Shared.throw("restricted_goods", "Restricted merchandise cannot be listed in common player shops.")
-            end
             local entry = {
                 instanceId = snapshot.id, definitionId = snapshot.definitionId,
                 quantity = snapshot.quantity, price = price, snapshot = snapshot, depositedAt = Shared.now(),
@@ -372,9 +364,6 @@ local function shopBuy(actor, shopId, instanceId, quantity, requestId)
             local sellerId = shop.ownerCharacterId
             local sellerCash = Shared.balanceOf(sellerId)
             if sellerCash == nil then Shared.throw("seller_account_not_found", "The seller has no account.") end
-            if isRestricted(entry.definitionId) then
-                Shared.throw("restricted_goods", "Restricted merchandise is rejected by common commerce.")
-            end
             local snapshot = entry.snapshot or {}
             local deliveredId = Shared.Storage.GenerateId("item")
             inventory.DeliverHeldItem(buyerId, {

@@ -25,7 +25,6 @@ local ACTIVITY_AMOUNT_KEYS = {
     salary = "credits.activity_salary",
     heal = "credits.activity_heal",
     arrest = "credits.activity_arrest",
-    collect = "credits.activity_collect",
     sell = "credits.activity_sell",
     craft = "credits.activity_craft",
 }

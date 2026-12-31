@@ -307,11 +307,11 @@ local function bankHistory(actor)
 end
 
 local function validateConfig(payload)
-    local items = type(payload) == "table" and payload.items or {}
-    for index, item in ipairs(items) do
+    for _, entry in ipairs(LifeRP.Internal.Catalog.ItemsWithPaths(payload)) do
+        local item = entry.item
         if item.sell_price ~= nil and (not U.IsInteger(item.sell_price) or item.sell_price < 0) then
             return U.Err("invalid_config", "Invalid sell price.", {
-                { key = "items[" .. index .. "].sell_price", message = "Sell price must be a non-negative integer." },
+                { key = entry.path .. ".sell_price", message = "Sell price must be a non-negative integer." },
             })
         end
     end

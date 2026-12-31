@@ -62,20 +62,7 @@ UI.State = UI.State or {
     police = nil,
     policeReceivedAt = 0,
     adminCaps = nil,
-    collectionNodes = nil,
-    collectionMap = nil,
-    collectionServerTime = 0,
-    collectionProgress = nil,
-    collectionRequestId = nil,
-    buyers = nil,
-    buyersMap = nil,
-    sellSnapshot = nil,
-    lastReceipt = nil,
-    firstIncome = nil,
     skipFullBagConfirm = false,
-    zonesActive = nil,
-    zonesPreviewEnabled = false,
-    zonePreviewZones = nil,
 }
 UI.Notifications = UI.Notifications or {}
 
@@ -218,38 +205,6 @@ Ui.Start(function(ctx)
             UI.State.currency = data.currency or UI.State.currency
         end)
 
-        Ui.OnPush("collection.state", function(data)
-            if type(data) ~= "table" then return end
-            UI.State.collectionNodes = type(data.nodes) == "table" and data.nodes or {}
-            UI.State.collectionMap = data.map
-            UI.State.collectionServerTime = tonumber(data.serverTime) or os.time()
-            UI.RefreshWorkPanel("collect")
-        end)
-
-        Ui.OnPush("collection.progress", function(data)
-            if type(data) ~= "table" or data.active ~= true then
-                UI.State.collectionProgress = nil
-                return
-            end
-            UI.State.collectionProgress = data
-        end)
-
-        Ui.OnPush("economy.buyers", function(data)
-            if type(data) ~= "table" then return end
-            UI.State.buyers = type(data.buyers) == "table" and data.buyers or {}
-            UI.State.buyersMap = data.map
-            if data.firstIncome then UI.State.firstIncome = data.firstIncome end
-            UI.RefreshWorkPanel("sell")
-            UI.RefreshWorkPanel("collect")
-        end)
-
-        Ui.OnPush("zones.state", function(data)
-            if type(data) ~= "table" then return end
-            UI.State.zonesActive = type(data.active) == "table" and data.active or {}
-            UI.State.zonesPreviewEnabled = data.preview == true
-            UI.State.zonePreviewZones = type(data.previewZones) == "table" and data.previewZones or nil
-        end)
-
         Ui.OnPush("economy.penalty", function(data)
             if type(data) ~= "table" then return end
             UI.State.lastPenalty = data
@@ -273,12 +228,6 @@ Ui.Start(function(ctx)
             if type(data) ~= "table" then return end
             UI.State.shopReceipt = data
             UI.RefreshWorkPanel("market")
-        end)
-
-        Ui.OnPush("economy.clandestineReceipt", function(data)
-            if type(data) ~= "table" then return end
-            UI.State.clandestineReceipt = data
-            UI.RefreshWorkPanel("clandestine")
         end)
 
         Ui.OnPush("economy.craft", function(data)
@@ -428,23 +377,4 @@ Ui.Start(function(ctx)
                 end
             end)
         end)
-    Ui.Hook("PostDrawTranslucentRenderables", function(drawingDepth, drawingSkybox)
-        if drawingDepth or drawingSkybox then return end
-        local state = LifeRP.UI.State
-        if not state or not state.zonesPreviewEnabled then return end
-        local zones = state.zonePreviewZones or state.zonesActive or {}
-        for _, zone in ipairs(zones) do
-            local low, high = zone.min, zone.max
-            if type(low) == "table" and type(high) == "table" then
-                local center = Vector((low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2)
-                local mins = Vector(low.x - center.x, low.y - center.y, low.z - center.z)
-                local maxs = Vector(high.x - center.x, high.y - center.y, high.z - center.z)
-                local color = Color(80, 160, 255)
-                if zone.kind == Enums.ZoneKind.EXCLUSION then
-                    color = zone.role == Enums.ZoneRole.JAIL and Color(240, 90, 90) or Color(80, 220, 120)
-                end
-                render.DrawWireframeBox(center, Angle(0, 0, 0), mins, maxs, color, true)
-            end
-        end
-    end)
 end)

@@ -53,6 +53,6 @@ function ENT:Draw()
     local ang = self:GetAngles()
     ang.p, ang.r = 0, 0
     cam.Start3D2D(pos, ang, 0.25)
-        draw.SimpleTextOutlined(text, "DermaLarge", 0, 0, Color(255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, Color(0, 0, 0))
+        draw.SimpleTextOutlined(text, "LifeRP.Title", 0, 0, Color(255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, Color(0, 0, 0))
     cam.End3D2D()
 end

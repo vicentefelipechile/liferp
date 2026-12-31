@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / entities/weapons/liferp_locker_lockpick/shared.lua
--- Locker lockpick (grey crowbar): hold primary on a weapon locker to breach it slowly.
+-- Locker lockpick (yellow crowbar): hold primary attack on a weapon locker to breach it.
 -- =========================================================================================================
 
 SWEP.Base = "weapon_base"
@@ -23,7 +23,7 @@ SWEP.Primary = {
     DefaultClip = -1,
     Automatic = true,
     Ammo = "none",
-    Delay = 0.3,
+    Delay = 0.2,
 }
 
 SWEP.Secondary = {
@@ -34,94 +34,195 @@ SWEP.Secondary = {
     Delay = 0.3,
 }
 
-local LOCK_TIME = 15
-local LOCK_RANGE = 120
+local MATERIAL_NAME = "!liferp/liferp_locker_lockpick"
+local YELLOW = Color(255, 196, 0, 255)
+
+if CLIENT then
+    CreateMaterial("liferp/liferp_locker_lockpick", "VertexLitGeneric", {
+        ["$basetexture"] = "models/debug/debugwhite",
+        ["$surfaceprop"] = "metal",
+        ["$envmap"] = "env_cubemap",
+        ["$envmaptint"] = "[ .5 .5 .5 ]",
+        ["$selfillum"] = "0",
+        ["$model"] = "1",
+    }):SetVector("$color2", YELLOW:ToVector())
+end
+
+local function lockTime()
+    return math.max(1, tonumber(LifeRP.Config.Get("locker.lockpick_time")) or 15)
+end
+
+local function lockRange()
+    return math.max(40, tonumber(LifeRP.Config.Get("locker.lockpick_range")) or 120)
+end
 
 function SWEP:Initialize()
     self:SetHoldType("normal")
 end
 
 function SWEP:Deploy()
+    self._lockTarget = nil
+    self._lockFinish = nil
+    self._lastActive = 0
     if CLIENT then
-        local vm = self:GetOwner():GetViewModel()
-        if IsValid(vm) then vm:SetColor(Color(165, 165, 165, 255)) end
+        local owner = self:GetOwner()
+        local vm = IsValid(owner) and owner:GetViewModel() or nil
+        if IsValid(vm) then vm:SetColor(Color(255, 255, 255, 255)) end
+    end
+    if SERVER then
+        self:SetMaterial(MATERIAL_NAME)
+        self:SetColor(YELLOW)
     end
     return true
 end
 
 function SWEP:Holster()
+    self._lockTarget = nil
+    self._lockFinish = nil
     if CLIENT then
-        local vm = self:GetOwner():GetViewModel()
-        if IsValid(vm) then vm:SetColor(Color(255, 255, 255, 255)) end
+        local owner = self:GetOwner()
+        local vm = IsValid(owner) and owner:GetViewModel() or nil
+        if IsValid(vm) then
+            vm:SetColor(Color(255, 255, 255, 255))
+            vm:SetSubMaterial()
+        end
+    end
+    if SERVER then
+        self:SetMaterial()
+        self:SetColor(Color(255, 255, 255, 255))
     end
     return true
 end
 
+function SWEP:PreDrawViewModel(vm)
+    if not IsValid(vm) then return end
+    local materials = vm:GetMaterials()
+    local count = type(materials) == "table" and #materials or 0
+    for i = 0, math.max(count - 1, 15) do
+        vm:SetSubMaterial(i, MATERIAL_NAME)
+    end
+end
+
+function SWEP:ViewModelDrawn(vm)
+    if not IsValid(vm) then return end
+    vm:SetSubMaterial()
+end
+
 function SWEP:LookLocker()
-    local owner = self.Owner
+    local owner = self:GetOwner()
     if not IsValid(owner) then return nil end
+    local startPos = owner:GetShootPos()
+    local endPos = startPos + owner:GetAimVector() * lockRange()
     local trace = util.TraceLine({
-        start = owner:GetShootPos(),
-        endpos = owner:GetShootPos() + owner:GetAimVector() * LOCK_RANGE,
+        start = startPos,
+        endpos = endPos,
         filter = owner,
-        mask = MASK_SOLID,
+        mask = MASK_SHOT,
     })
-    local ent = trace.Entity
+    local ent = trace and trace.Entity
     if IsValid(ent) and ent:GetClass() == "liferp_weapon_locker" then return ent end
+    if owner.GetEyeTrace then
+        local eye = owner:GetEyeTrace()
+        if eye and IsValid(eye.Entity) and eye.Entity:GetClass() == "liferp_weapon_locker"
+            and eye.HitPos:Distance(startPos) <= lockRange() then
+            return eye.Entity
+        end
+    end
     return nil
 end
 
 function SWEP:PrimaryAttack()
-    self:SetNextPrimaryFire(CurTime() + self.Primary.Delay)
-    if CLIENT then return end
-    local owner = self.Owner
+    self:SetNextPrimaryFire(CurTime() + (self.Primary.Delay or 0.2))
+    local owner = self:GetOwner()
     if not IsValid(owner) or not owner:Alive() then return end
+
+    if CLIENT then
+        if self:LookLocker() then
+            if not self._clientStart then self._clientStart = CurTime() end
+        else
+            self._clientStart = nil
+        end
+        return
+    end
 
     local target = self:LookLocker()
     if not IsValid(target) then
-        LifeRP.Core.Notify(owner, "This lockpick only works on weapon lockers.", "warning")
+        self._lockTarget = nil
+        LifeRP.Core.Notify(owner, "Apunta a un locker de armas con el lockpick.", "warning")
         return
     end
-    if not target:CanLockpick(owner) then
+    if not target.CanLockpick or not target:CanLockpick(owner) then
+        self._lockTarget = nil
         LifeRP.Core.Notify(owner, "Your job cannot lockpick this locker.", "warning")
         return
     end
-
-    if not self._lockTarget or self._lockTarget ~= target then
+    if target.IsBreached and target:IsBreached() then
+        self._lockTarget = nil
+        LifeRP.Core.Notify(owner, "Este locker ya está abierto para robo.", "info")
+        return
+    end
+    if self._lockTarget ~= target then
         self._lockTarget = target
-        self._lockFinish = CurTime() + LOCK_TIME
+        self._lockFinish = CurTime() + lockTime()
+        self._lockStart = CurTime()
         self._lockSoundAt = 0
         owner:EmitSound("physics/metal/metal_computer_impact_soft2.wav", 70, 90, 0.6)
+    end
+    self._lastActive = CurTime()
+    if not self._warnedLockpick then
+        self._warnedLockpick = CurTime() + 4
+    end
+    if CurTime() >= (self._warnedLockpick or 0) then
+        self._warnedLockpick = CurTime() + 4
+        LifeRP.Core.Notify(owner, string.format("Forzando locker... %ds", math.max(0, math.ceil(self._lockFinish - CurTime()))), "info")
     end
 end
 
 function SWEP:Think()
-    if CLIENT or not self._lockTarget then return end
-    local owner = self.Owner
-    if not IsValid(owner) or not owner:Alive() or not owner:KeyDown(IN_ATTACK) then
+    local owner = self:GetOwner()
+    if not IsValid(owner) then return end
+
+    if CLIENT then
+        if not owner:KeyDown(IN_ATTACK) or not self:LookLocker() then
+            self._clientStart = nil
+        elseif not self._clientStart then
+            self._clientStart = CurTime()
+        end
+        return
+    end
+
+    if not self._lockTarget then return end
+    local target = self._lockTarget
+    if not IsValid(target) or not owner:Alive() or self:LookLocker() ~= target then
         self._lockTarget = nil
         return
     end
-    if self:LookLocker() ~= self._lockTarget then
+    if not owner:KeyDown(IN_ATTACK) and (CurTime() - (self._lastActive or 0)) > 0.4 then
         self._lockTarget = nil
         return
     end
+    if not target.CanLockpick or not target:CanLockpick(owner) then
+        self._lockTarget = nil
+        LifeRP.Core.Notify(owner, "Your job cannot lockpick this locker.", "warning")
+        return
+    end
+
     if CurTime() >= (self._lockSoundAt or 0) then
         self._lockSoundAt = CurTime() + 0.5
         owner:EmitSound("physics/metal/metal_barrel_impact_soft1.wav", 60, 100, 0.5)
     end
-    if CurTime() < self._lockFinish then return end
+    if CurTime() < (self._lockFinish or 0) then return end
 
-    local locker = self._lockTarget
     self._lockTarget = nil
-    if IsValid(locker) and locker.BreachLocker then
-        locker:BreachLocker()
+    self._lockFinish = nil
+    if IsValid(target) and target.BreachLocker then
+        target:BreachLocker()
         LifeRP.Core.Notify(owner, "Locker breached! Take what you can before police arrive.", "warning")
     end
 end
 
 function SWEP:SecondaryAttack()
-    self:SetNextSecondaryFire(CurTime() + self.Secondary.Delay)
+    self:SetNextSecondaryFire(CurTime() + (self.Secondary.Delay or 0.3))
 end
 
 if CLIENT then
@@ -129,20 +230,20 @@ if CLIENT then
         local locker = self:LookLocker()
         if not IsValid(locker) then return end
         local owner = self:GetOwner()
-        local cracking = IsValid(owner) and owner:KeyDown(IN_ATTACK)
-        local text = cracking and "Lockpicking locker..." or "Hold primary attack to lockpick"
+        local cracking = IsValid(owner) and owner:KeyDown(IN_ATTACK) and self._clientStart ~= nil
+        local duration = lockTime()
+        local progress = cracking and math.Clamp((CurTime() - self._clientStart) / duration, 0, 1) or 0
         local cx, cy = ScrW() * 0.5, ScrH() * 0.62
-        draw.SimpleTextOutlined(text, "DermaDefaultBold", cx, cy, Color(255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0))
 
-        local size, arm = 26, 10
-        surface.SetDrawColor(255, 255, 255, 220)
-        surface.DrawLine(cx - size - arm, cy - size, cx - size, cy - size)
-        surface.DrawLine(cx - size, cy - size, cx - size, cy - size + arm)
-        surface.DrawLine(cx + size, cy - size, cx + size + arm, cy - size)
-        surface.DrawLine(cx + size, cy - size, cx + size, cy - size + arm)
-        surface.DrawLine(cx - size - arm, cy + size, cx - size, cy + size)
-        surface.DrawLine(cx - size, cy + size, cx - size, cy + size - arm)
-        surface.DrawLine(cx + size, cy + size, cx + size + arm, cy + size)
-        surface.DrawLine(cx + size, cy + size, cx + size, cy + size - arm)
+        draw.RoundedBox(8, cx - 210, cy - 42, 420, 84, Color(12, 14, 18, 220))
+        surface.SetDrawColor(255, 210, 60, 240)
+        surface.DrawOutlinedRect(cx - 210, cy - 42, 420, 84, 2)
+        local text = cracking and string.format("Forzando locker... %ds", math.max(0, math.ceil(duration * (1 - progress))))
+            or "Mantén clic izquierdo para forzar el locker"
+        draw.SimpleText(text, "LifeRP.Subtitle", cx, cy - 22, Color(255, 225, 130), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        draw.RoundedBox(4, cx - 170, cy + 6, 340, 14, Color(40, 44, 52, 255))
+        if progress > 0 then
+            draw.RoundedBox(4, cx - 170, cy + 6, math.max(4, 340 * progress), 14, Color(255, 190, 40, 255))
+        end
     end
 end

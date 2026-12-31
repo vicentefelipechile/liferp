@@ -20,6 +20,9 @@ local Panel = LifeRP.Core.Extend("admin_panel").To("panel")
 local Shared = Panel.Category().Shared
 local Priv = Enums.Privilege
 
+local HEADER_HEIGHT = 36
+local FOOTER_BUTTON_WIDTH = 120
+
 
 -- =========================================================================================================
 -- Helpers
@@ -109,6 +112,86 @@ function UI.OpenAdminPanel(force)
         loadPanelData()
     end)
 end
+
+local function buildPanel()
+    if IsValid(Shared.Admin.frame) then Shared.Admin.frame:Remove() end
+    Shared.Admin.fieldErrorRefreshers = {}
+    Shared.Admin.refreshCounts = nil
+    Shared.Admin.refreshStatus = nil
+
+    local frame = UI.Frame("LifeRP Administration", 1000, 700)
+    Shared.Admin.frame = frame
+    frame.OnRemove = function(self)
+        if Shared.Admin.frame == self then Shared.Admin.frame = nil end
+    end
+
+    local headerPanel = UI.Card(frame)
+    headerPanel:Dock(TOP)
+    headerPanel:SetTall(HEADER_HEIGHT)
+    headerPanel:DockMargin(0, 0, 0, UI.Spacing.sm)
+
+    local status = UI.Label(headerPanel, "", "LifeRP.Small", UI.Theme.muted)
+    status:Dock(FILL)
+    Shared.Admin.refreshStatus = function()
+        if not IsValid(status) then return end
+        local errors = U.Count(Shared.Admin.invalid)
+        status:SetText(string.format("Revision %d | %s%s", Shared.Admin.revision,
+            Shared.Admin.draftId and "Draft saved" or "Draft not saved", errors > 0 and (" | " .. errors .. " invalid fields") or ""))
+    end
+    Shared.Admin.refreshStatus()
+
+    local footer = UI.Toolbar(frame)
+    footer:Dock(BOTTOM)
+    footer:DockMargin(0, UI.Spacing.sm, 0, 0)
+    local function footerButton(text, callback, enabled)
+        local button = UI.Button(footer, text, callback,
+            text == "Publish" and "primary" or (text == "Discard" and "danger" or nil))
+        button:SetWide(FOOTER_BUTTON_WIDTH)
+        if text == "Publish" then
+            button.Think = function(self) self:SetEnabled(Shared.Admin.draftId ~= nil and next(Shared.Admin.invalid) == nil) end
+        end
+        if enabled == false then button:SetEnabled(false) end
+        return button
+    end
+
+    if Shared.can(Priv.CONFIG_EDIT) then
+        footerButton("Save draft", Shared.saveDraft)
+    end
+    if Shared.can(Priv.CONFIG_PUBLISH) then
+        footerButton("Publish", Shared.publishDraft)
+    end
+    if Shared.can(Priv.CONFIG_EDIT) then
+        footerButton("Discard", Shared.discardDraft)
+    end
+    if Shared.can(Priv.CONFIG_VIEW) then
+        footerButton("Export", Shared.exportConfig)
+    end
+    if Shared.can(Priv.CONFIG_IMPORT) then
+        footerButton("Import", Shared.openImport)
+    end
+    footerButton("Reload", function() UI.OpenAdminPanel(true) end)
+    footerButton("Close", function() frame:Remove() end)
+
+    local sheet = UI.Tabs(frame)
+    sheet:Dock(FILL)
+    sheet.OnTabChanged = function(tab)
+        for _, item in ipairs(sheet.Items) do
+            if item.Tab == tab then Shared.Admin.tab = item.Name end
+        end
+    end
+    local previousTab = Shared.Admin.tab
+
+    if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then
+        Shared.buildSettings(sheet)
+    end
+    if Shared.can(Priv.AUDIT_VIEW) then Shared.buildAudit(sheet) end
+    if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then Shared.buildLocker(sheet) end
+    for _, item in ipairs(sheet.Items) do
+        if item.Name == previousTab then sheet:SetActiveTab(item.Tab) end
+    end
+end
+
+Shared.buildPanel = buildPanel
 
 -- =========================================================================================================
 -- Registration

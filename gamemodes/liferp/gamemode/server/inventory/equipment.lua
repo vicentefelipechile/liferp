@@ -302,6 +302,64 @@ local function equipItem(actor, itemId, requestId)
         local equipContainer = Shared.equipmentContainerId(characterId)
         if class ~= "" and actor:HasWeapon(class) then Shared.throw("weapon_in_use", "That weapon class is already in use.") end
 
+        -- Weapons used from the inventory are consumed: the item disappears from
+        -- the bag/pocket and the SWEP is added to the player's loadout. Items
+        -- flagged single_use (credit shop SWEPs) last only for the current life.
+        if class ~= "" and item.definitionId ~= POCKET_DEFINITION then
+            local playersService = Core.Service("Players")
+            local singleUse = type(item.metadata) == "table" and item.metadata.single_use == true
+            if not singleUse and playersService and playersService.GetLoadoutWeapons then
+                for _, unlocked in ipairs(playersService.GetLoadoutWeapons(characterId)) do
+                    if unlocked == class then
+                        Shared.throw("already_in_loadout", "That weapon is already in your loadout.")
+                    end
+                end
+            end
+            local okGive, weapon = pcall(contract.Equip, actor, item, def)
+            if not okGive or not IsValid(weapon) then
+                return U.Err("equip_failed", "The weapon adapter rejected the equip: " .. tostring(weapon))
+            end
+            local okConsume, consumeErr = pcall(function()
+                Shared.Storage.Transaction(function()
+                    local fresh = Shared.toItem(Shared.itemRow(item.id))
+                    if not fresh or fresh.characterId ~= characterId then Shared.throw("item_not_found", "The item was not found.") end
+                    if fresh.location ~= LOCATION.GRID or not Shared.accessibleContainer(characterId, fresh.containerId) then
+                        Shared.throw("item_unavailable", "The item is not in a carried container.")
+                    end
+                    if not singleUse and playersService and playersService.AddLoadoutWeapon then
+                        playersService.AddLoadoutWeapon(characterId, class)
+                    end
+                    if fresh.quantity > 1 then
+                        Shared.Storage.Query("UPDATE liferp_items SET quantity = quantity - 1"
+                            .. ", revision = revision + 1, updated_at = " .. Shared.now()
+                            .. " WHERE id = " .. Shared.Storage.Escape(fresh.id))
+                    else
+                        Shared.Storage.Query("DELETE FROM liferp_items WHERE id = " .. Shared.Storage.Escape(fresh.id))
+                    end
+                    Shared.bumpContainer(fresh.containerId)
+                    Shared.storeRequest(requestId, "inventory.equip", actor, characterId, {
+                        itemId = fresh.id, weaponClass = class, loadout = not singleUse, singleUse = singleUse,
+                    })
+                end)
+            end)
+            if not okConsume then
+                if IsValid(weapon) then weapon:Remove() end
+                if U.IsThrown(consumeErr) then error(consumeErr, 0) end
+                error(consumeErr, 0)
+            end
+            weapon.LifeRPLoadoutWeapon = not singleUse
+            weapon.LifeRPOneUse = singleUse
+            weapon.LifeRPInstanceId = nil
+            weapon:SetNWString("LifeRP.ItemInstance", "")
+            Shared.notifyCharacter(characterId)
+            if singleUse then
+                Core.Notify(actor, string.format("Usaste %s (un solo uso).", def.name or class), "success")
+            else
+                Core.Notify(actor, string.format("%s añadida a tu loadout.", def.name or class), "success")
+            end
+            return U.Ok({ itemId = item.id, weaponClass = class, loadout = not singleUse, singleUse = singleUse })
+        end
+
         -- A stacked batch stays in the bag; only one weapon is equipped from it.
         local splitFromId = nil
         if Shared.isWeaponBatch(def) and item.quantity > 1 then
@@ -515,6 +573,7 @@ Shared.vacateAttached = vacateAttached
 Shared.serializeItem = serializeItem
 Shared.serializeContainer = serializeContainer
 Shared.snapshot = snapshot
+Shared.SnapshotCharacter = snapshot
 Shared.SessionCleanup = sessionCleanup
 
 -- =========================================================================================================

@@ -34,7 +34,8 @@ local NAV = {
     { id = "playermodel", label = "Playermodels" },
     { id = "accessory", label = "Accessories" },
     { id = "weapon_skin", label = "Weapon Skins" },
-    { id = "special_weapon", label = "Special Weapons" },
+    { id = "permanent_weapon", label = "Perma SWEP" },
+    { id = "special_weapon", label = "SWEP (un solo uso)" },
     { id = "job", label = "Special Jobs" },
     { id = "bundle", label = "Bundles" },
     { id = "case", label = "Cases" },
@@ -48,7 +49,8 @@ local NAV = {
 local KIND_LABELS = {
     playermodel = "Playermodel", accessory = "Accessory", title = "Title", trail = "Trail",
     death_sound = "Death sound", kill_card = "Kill card", finisher = "Finisher",
-    weapon_skin = "Weapon skin", special_weapon = "Special weapon", job = "Special job",
+    weapon_skin = "Weapon skin", special_weapon = "SWEP de un solo uso",
+    permanent_weapon = "Perma SWEP", job = "Special job",
     bundle = "Bundle", case = "Case",
 }
 
@@ -60,6 +62,7 @@ local EQUIPPABLE_KINDS = {
 local PERMANENT_KINDS = {
     playermodel = true, accessory = true, title = true, trail = true,
     death_sound = true, kill_card = true, finisher = true, weapon_skin = true, job = true,
+    permanent_weapon = true,
 }
 
 local RARITY_COLORS = {
@@ -124,7 +127,7 @@ local function jobDef(jobId)
 end
 
 local function itemDef(itemId)
-    for _, item in ipairs(LifeRP.Config.Get("items")) do
+    for _, item in ipairs(LifeRP.Catalog.Items()) do
         if item.id == itemId then return item end
     end
     return nil
@@ -142,12 +145,12 @@ end
 local function entryModel(entry)
     if type(entry.model) == "string" and entry.model ~= "" then return entry.model end
     if entry.kind == "weapon_skin" then
-        for _, item in ipairs(LifeRP.Config.Get("items")) do
+        for _, item in ipairs(LifeRP.Catalog.Items()) do
             if item.weapon_class == entry.weapon_class then return item.model end
         end
         return FALLBACK_MODEL
     end
-    if entry.kind == "special_weapon" then
+    if entry.kind == "special_weapon" or entry.kind == "permanent_weapon" then
         local item = itemDef(entry.item_id)
         return item and item.model or FALLBACK_MODEL
     end
@@ -510,6 +513,10 @@ updatePreview = function()
         addContentLine("Material: " .. (entry.material or ""), 20)
     elseif entry.kind == "kill_card" then
         addContentLine("Card shown to you on a kill.", 20)
+    elseif entry.kind == "special_weapon" then
+        addContentLine("Un solo uso: al equiparlo desde el inventario se consume y dura esta vida.", 20)
+    elseif entry.kind == "permanent_weapon" then
+        addContentLine("Perma SWEP: se añade a tu loadout permanentemente al comprarlo.", 20)
     elseif entry.kind == "title" then
         addContentLine("Mode: " .. (entry.mode or "solid"), 20)
     elseif entry.kind == "job" then
@@ -526,7 +533,8 @@ updatePreview = function()
         previewImage:SetMaterial(Material(entry.material))
     else
         local baseModel = nil
-        if entry.kind == "weapon_skin" or entry.kind == "playermodel" or entry.kind == "job" or entry.kind == "special_weapon" then
+        if entry.kind == "weapon_skin" or entry.kind == "playermodel" or entry.kind == "job"
+            or entry.kind == "special_weapon" or entry.kind == "permanent_weapon" then
             baseModel = entryModel(entry)
         else
             local pmEntry = equippedRow("playermodel")

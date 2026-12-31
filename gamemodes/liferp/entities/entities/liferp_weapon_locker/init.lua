@@ -24,20 +24,33 @@ local LOCKED_MODELS = {
     ["models/props_lab/lockers.mdl"] = true,
     ["models/props_c17/lockers001a.mdl"] = true,
 }
-local AMMO_OFFERS = {
-    { type = "pistol", amount = 120 },
-    { type = "smg1", amount = 180 },
-    { type = "ar2", amount = 180 },
-    { type = "buckshot", amount = 32 },
-    { type = "357", amount = 36 },
-    { type = "smg1_grenade", amount = 10 },
-    { type = "slam", amount = 10 },
-    { type = "xbowbolt", amount = 20 },
-}
-local AMMO_COOLDOWN = 5
-local ARMOR_COOLDOWN = 15
-local PACKAGE_COOLDOWN = 30
+local AMMO_TYPES = { "pistol", "smg1", "ar2", "buckshot", "357", "smg1_grenade", "slam", "xbowbolt" }
 local LOCKERS_BY_ID = {}
+
+local function cfg(key, fallback)
+    local value = LifeRP.Config.Get("locker." .. key)
+    if value == nil then return fallback end
+    return value
+end
+
+local function cfgInt(key, fallback)
+    return math.floor(tonumber(cfg(key, fallback)) or fallback)
+end
+
+local function ammoOffers()
+    local list = {}
+    for _, ammoType in ipairs(AMMO_TYPES) do
+        local amount = cfgInt("ammo_" .. ammoType, 0)
+        if amount > 0 then
+            list[#list + 1] = { type = ammoType, amount = amount }
+        end
+    end
+    return list
+end
+
+local function ammoCooldown() return math.max(0, cfgInt("ammo_cooldown", 5)) end
+local function armorCooldown() return math.max(0, cfgInt("armor_cooldown", 15)) end
+local function packageCooldown() return math.max(0, cfgInt("package_cooldown", 30)) end
 
 local function storage()
     return LifeRP.Core.Service("Storage")
@@ -48,23 +61,32 @@ local function now()
 end
 
 local function breachDuration()
-    return tonumber(LifeRP.Config.Get("locker.breach_duration")) or 120
+    return math.max(1, cfgInt("breach_duration", 120))
 end
 
 local function robberyDuration()
-    return tonumber(LifeRP.Config.Get("locker.robbery_lock_duration")) or 600
+    return math.max(0, cfgInt("robbery_lock_duration", 600))
 end
 
-local DEFAULT_PACKAGES = {
-    { id = "sidearm", name = "Sidearm Package", size = "small", cooldown = PACKAGE_COOLDOWN, stock = 3, regen = 120,
-        weapons = { { class = "tfa_cso_pp2000", ammo_type = "smg1", ammo = 60 } } },
-    { id = "patrol", name = "Patrol Package", size = "medium", cooldown = PACKAGE_COOLDOWN, stock = 3, regen = 120,
-        weapons = { { class = "tfa_cso_pp2000", ammo_type = "pistol", ammo = 60 },
-                    { class = "tfa_cso_mp5", ammo_type = "smg1", ammo = 120 } } },
-    { id = "assault", name = "Assault Package", size = "large", cooldown = PACKAGE_COOLDOWN, stock = 2, regen = 180,
-        weapons = { { class = "tfa_cso_m4a1", ammo_type = "ar2", ammo = 180 },
-                    { class = "tfa_cso_pp2000", ammo_type = "pistol", ammo = 60 } } },
-}
+local function lockerEnabled()
+    return cfg("enabled", true) ~= false
+end
+
+local function defaultPackages()
+    local cooldown = packageCooldown()
+    local stock = math.max(0, cfgInt("default_stock", 3))
+    local regen = math.max(1, cfgInt("default_regen", 120))
+    return {
+        { id = "sidearm", name = "Sidearm Package", size = "small", cooldown = cooldown, stock = stock, regen = regen,
+            weapons = { { class = "tfa_cso_pp2000", ammo_type = "smg1", ammo = 60 } } },
+        { id = "patrol", name = "Patrol Package", size = "medium", cooldown = cooldown, stock = stock, regen = regen,
+            weapons = { { class = "tfa_cso_pp2000", ammo_type = "pistol", ammo = 60 },
+                        { class = "tfa_cso_mp5", ammo_type = "smg1", ammo = 120 } } },
+        { id = "assault", name = "Assault Package", size = "large", cooldown = cooldown, stock = stock, regen = regen,
+            weapons = { { class = "tfa_cso_m4a1", ammo_type = "ar2", ammo = 180 },
+                        { class = "tfa_cso_pp2000", ammo_type = "pistol", ammo = 60 } } },
+    }
+end
 
 local function getPackages()
     local storedRow = storage().Row("SELECT value FROM liferp_meta WHERE key = 'locker.packages'")
@@ -72,7 +94,7 @@ local function getPackages()
         local stored = storage().JsonDecode(storedRow.value, nil)
         if type(stored) == "table" and #stored > 0 then return stored end
     end
-    return DEFAULT_PACKAGES
+    return defaultPackages()
 end
 
 local function findPackage(pkgId)
@@ -190,7 +212,10 @@ local function refreshStockNW(ent, state)
     for _, pkg in ipairs(getPackages()) do
         local entry, maxStock = packageStock(ent.LifeRPLockerId, state, pkg)
         if entry then
-            data[pkg.id] = { count = entry.count, max = maxStock, regenEnds = entry.regenEnds }
+            data[pkg.id] = {
+                name = pkg.name or pkg.id, count = entry.count, max = maxStock, regenEnds = entry.regenEnds,
+                regenLeft = math.max(0, entry.regenEnds - now()),
+            }
         end
     end
     ent:SetNW2String("LifeRPLockerStock", util.TableToJSON(data))
@@ -222,13 +247,13 @@ local function refreshPlayerCooldownNW(ply)
     if not character then return end
 
     local packageEnds = 0
-    local packageTotal = PACKAGE_COOLDOWN
+    local packageTotal = packageCooldown()
     local cooldowns = loadCooldowns()
     for _, pkg in ipairs(getPackages()) do
         local ends = tonumber(cooldowns[character.id .. "|" .. pkg.id]) or 0
         if ends > packageEnds then
             packageEnds = ends
-            packageTotal = math.max(1, math.floor(tonumber(pkg.cooldown) or PACKAGE_COOLDOWN))
+            packageTotal = math.max(1, math.floor(tonumber(pkg.cooldown) or packageCooldown()))
         end
     end
 
@@ -238,9 +263,19 @@ local function refreshPlayerCooldownNW(ply)
     ply:SetNW2Float("LifeRPLockerCdPackageUntil", packageEnds)
     ply:SetNW2Float("LifeRPLockerCdPackageTotal", packageTotal)
     ply:SetNW2Float("LifeRPLockerCdAmmoUntil", ammoEnds)
-    ply:SetNW2Float("LifeRPLockerCdAmmoTotal", AMMO_COOLDOWN)
+    ply:SetNW2Float("LifeRPLockerCdAmmoTotal", math.max(1, ammoCooldown()))
     ply:SetNW2Float("LifeRPLockerCdArmorUntil", armorEnds)
-    ply:SetNW2Float("LifeRPLockerCdArmorTotal", ARMOR_COOLDOWN)
+    ply:SetNW2Float("LifeRPLockerCdArmorTotal", math.max(1, armorCooldown()))
+end
+
+local function canConfigureLocker(ply)
+    if not IsValid(ply) then return false end
+    local adminApi = LifeRP.Internal and LifeRP.Internal.Admin
+    if adminApi and adminApi.Can and LifeRP.Enums and LifeRP.Enums.Privilege then
+        local ok, allowed = pcall(adminApi.Can, ply, LifeRP.Enums.Privilege.CONFIG_PUBLISH)
+        if ok then return allowed == true end
+    end
+    return ply:IsSuperAdmin() == true
 end
 
 local function isPolice(ply)
@@ -312,7 +347,9 @@ function ENT:Initialize()
     LOCKERS_BY_ID[self.LifeRPLockerId] = self
 
     local state = loadState(self.LifeRPLockerId)
-    self:SetNW2Bool("LifeRPBreached", state.breachedUntil > now())
+    local breached = state.breachedUntil > now()
+    self:SetNW2Bool("LifeRPBreached", breached)
+    self:SetNW2Float("LifeRPBreachedUntil", breached and state.breachedUntil or 0)
 
     if not self.LifeRPRestored then registerPlacement(self) end
     self:NextThink(CurTime() + 1)
@@ -324,6 +361,12 @@ function ENT:Think()
         state.breachedUntil = 0
         saveState(self.LifeRPLockerId, state)
         self:SetNW2Bool("LifeRPBreached", false)
+        self:SetNW2Float("LifeRPBreachedUntil", 0)
+        self:SetNW2Float("LifeRPBreachedRemaining", 0)
+    elseif state.breachedUntil > now() then
+        self:SetNW2Bool("LifeRPBreached", true)
+        self:SetNW2Float("LifeRPBreachedUntil", state.breachedUntil)
+        self:SetNW2Float("LifeRPBreachedRemaining", state.breachedUntil - now())
     end
     refreshStockNW(self, state)
     self:NextThink(CurTime() + 1)
@@ -346,18 +389,26 @@ function ENT:BreachLocker()
     state.breachedUntil = now() + breachDuration()
     saveState(self.LifeRPLockerId, state)
     self:SetNW2Bool("LifeRPBreached", true)
+    self:SetNW2Float("LifeRPBreachedUntil", state.breachedUntil)
+    self:SetNW2Float("LifeRPBreachedRemaining", math.max(0, state.breachedUntil - now()))
     self:EmitSound("ambient/alarms/klaxon1.wav", 80, 100, 0.6)
     alarmPolice("A weapon locker is being broken into!")
     return true
 end
 
 function ENT:CanOpen(ply)
-    if self.LifeRPLockerOpenJobs then return jobInList(ply, self.LifeRPLockerOpenJobs) end
+    if not IsValid(ply) then return false end
+    if type(self.LifeRPLockerOpenJobs) == "table" then return jobInList(ply, self.LifeRPLockerOpenJobs) end
+    local defaults = cfg("default_open_jobs", {})
+    if type(defaults) == "table" and #defaults > 0 then return jobInList(ply, defaults) end
     return isPolice(ply)
 end
 
 function ENT:CanLockpick(ply)
-    if self.LifeRPLockerPickJobs then return jobInList(ply, self.LifeRPLockerPickJobs) end
+    if not IsValid(ply) then return false end
+    if type(self.LifeRPLockerPickJobs) == "table" then return jobInList(ply, self.LifeRPLockerPickJobs) end
+    local defaults = cfg("default_pick_jobs", {})
+    if type(defaults) == "table" and #defaults > 0 then return jobInList(ply, defaults) end
     return true
 end
 
@@ -444,7 +495,7 @@ function ENT:MenuData(actor)
     local ammoCooldowns = metaGet("locker.ammo_cooldowns", {})
     if type(ammoCooldowns) ~= "table" then ammoCooldowns = {} end
     local ammo = {}
-    for _, offer in ipairs(AMMO_OFFERS) do
+    for _, offer in ipairs(ammoOffers()) do
         ammo[#ammo + 1] = {
             type = offer.type,
             amount = offer.amount,
@@ -455,7 +506,7 @@ function ENT:MenuData(actor)
     local armorCooldowns = metaGet("locker.armor_cooldowns", {})
     if type(armorCooldowns) ~= "table" then armorCooldowns = {} end
     local armor = {}
-    for _, item in ipairs(LifeRP.Config.Get("items")) do
+    for _, item in ipairs(LifeRP.Catalog.Items()) do
         if item.usable == "armor" then
             armor[#armor + 1] = {
                 id = item.id,
@@ -473,15 +524,24 @@ function ENT:MenuData(actor)
         ammo = ammo,
         armor = armor,
         currentArmor = actor:Armor(),
+        canConfigure = canConfigureLocker(actor),
     }
 end
 
 function ENT:Use(activator)
     if not IsValid(activator) or not activator:IsPlayer() then return false end
     if not LifeRP.Core.ClaimUse(activator) then return false end
+    if not lockerEnabled() then
+        LifeRP.Core.Notify(activator, "Weapon lockers are disabled on this server.", "warning")
+        return false
+    end
     local breached = self:IsBreached()
     if not breached and not self:CanOpen(activator) then
-        LifeRP.Core.Notify(activator, "Your job cannot open this locker.", "error")
+        if activator:HasWeapon("liferp_locker_lockpick") and self:CanLockpick(activator) then
+            LifeRP.Core.Notify(activator, "Mantén clic izquierdo con el lockpick apuntando al locker para forzarlo.", "info")
+        else
+            LifeRP.Core.Notify(activator, "Your job cannot open this locker.", "error")
+        end
         return false
     end
     net.Start("liferp_locker_open")
@@ -515,6 +575,10 @@ function ENT:TakePackage(ply, pkgId)
         return
     end
 
+    if not lockerEnabled() then
+        LifeRP.Core.Notify(ply, "Weapon lockers are disabled on this server.", "warning")
+        return
+    end
     local pkg = findPackage(pkgId)
     if not pkg then
         LifeRP.Core.Notify(ply, "Unknown package.", "error")
@@ -551,7 +615,7 @@ function ENT:TakePackage(ply, pkgId)
         end
     end
 
-    cooldowns[cooldownKey] = now() + (tonumber(pkg.cooldown) or 60)
+    cooldowns[cooldownKey] = now() + (tonumber(pkg.cooldown) or packageCooldown())
     refreshPlayerCooldownNW(ply)
     metaSet("locker.cooldowns", cooldowns)
 
@@ -574,6 +638,20 @@ function ENT:TakePackage(ply, pkgId)
         if IsValid(crate) then
             crate.LifeRPPackageId = pkg.id
             crate.LifeRPLockerId = self.LifeRPLockerId
+            crate.LifeRPItemName = pkg.name or pkg.id
+            local firstWeapon = type(pkg.weapons) == "table" and pkg.weapons[1] or nil
+            local wclass = type(firstWeapon) == "table" and firstWeapon.class or nil
+            local wmodel = ""
+            if type(wclass) == "string" and wclass ~= "" then
+                local ok, def = pcall(weapons.Get, wclass)
+                if ok and type(def) == "table" then wmodel = tostring(def.WorldModel or "") end
+                if wmodel == "" then
+                    local entries = list.Get("Weapon") or {}
+                    local entry = entries[wclass]
+                    if type(entry) == "table" then wmodel = tostring(entry.WorldModel or "") end
+                end
+            end
+            crate.LifeRPWeaponModel = wmodel
             crate:SetPos(self:GetPos() + self:GetForward() * 60 + Vector(0, 0, 30))
             crate:SetAngles(Angle(0, self:GetAngles().y, 0))
             crate:Spawn()
@@ -603,13 +681,17 @@ function ENT:TakeAmmo(ply, ammoType)
         LifeRP.Core.Notify(ply, "You cannot take ammo while arrested.", "error")
         return
     end
+    if not lockerEnabled() then
+        LifeRP.Core.Notify(ply, "Weapon lockers are disabled on this server.", "warning")
+        return
+    end
     if not self:IsBreached() and not self:CanOpen(ply) then
         LifeRP.Core.Notify(ply, "Your job cannot open this locker.", "error")
         return
     end
 
     local offer
-    for _, entry in ipairs(AMMO_OFFERS) do
+    for _, entry in ipairs(ammoOffers()) do
         if entry.type == ammoType then offer = entry break end
     end
     if not offer then
@@ -626,7 +708,7 @@ function ENT:TakeAmmo(ply, ammoType)
     end
 
     ply:GiveAmmo(offer.amount, offer.type, true)
-    cooldowns[key] = now() + AMMO_COOLDOWN
+    cooldowns[key] = now() + ammoCooldown()
     refreshPlayerCooldownNW(ply)
     metaSet("locker.ammo_cooldowns", cooldowns)
     LifeRP.Core.Notify(ply, string.format("Took %d %s ammo.", offer.amount, offer.type), "success")
@@ -648,13 +730,17 @@ function ENT:TakeArmor(ply, itemId)
         LifeRP.Core.Notify(ply, "You cannot take armor while arrested.", "error")
         return
     end
+    if not lockerEnabled() then
+        LifeRP.Core.Notify(ply, "Weapon lockers are disabled on this server.", "warning")
+        return
+    end
     if not self:IsBreached() and not self:CanOpen(ply) then
         LifeRP.Core.Notify(ply, "Your job cannot open this locker.", "error")
         return
     end
 
     local definition
-    for _, item in ipairs(LifeRP.Config.Get("items")) do
+    for _, item in ipairs(LifeRP.Catalog.Items()) do
         if item.id == itemId and item.usable == "armor" then definition = item break end
     end
     if not definition then
@@ -680,7 +766,7 @@ function ENT:TakeArmor(ply, itemId)
     end
 
     ply:SetArmor(value)
-    cooldowns[key] = now() + ARMOR_COOLDOWN
+    cooldowns[key] = now() + armorCooldown()
     refreshPlayerCooldownNW(ply)
     metaSet("locker.armor_cooldowns", cooldowns)
     LifeRP.Core.Notify(ply, string.format("Took %s armor (%d).", definition.name or definition.id, value), "success")
@@ -739,10 +825,10 @@ end)
 
 net.Receive("liferp_locker_getpackages", function(_, ply)
     local ent = net.ReadEntity()
-    if (!IsValid(ent) or ent:GetClass() ~= "liferp_weapon_locker") then return end
-    if (!ply:IsSuperAdmin()) then return end
+    if IsValid(ent) and ent:GetClass() ~= "liferp_weapon_locker" then return end
+    if not canConfigureLocker(ply) then return end
     net.Start("liferp_locker_packages")
-    net.WriteEntity(ent)
+    net.WriteEntity(IsValid(ent) and ent or Entity(0))
     net.WriteString(util.TableToJSON(getPackages()))
     net.Send(ply)
 end)
@@ -750,8 +836,8 @@ end)
 net.Receive("liferp_locker_setpackages", function(_, ply)
     local ent = net.ReadEntity()
     local raw = net.ReadString() or ""
-    if (!IsValid(ent) or ent:GetClass() ~= "liferp_weapon_locker") then return end
-    if (!ply:IsSuperAdmin()) then
+    if IsValid(ent) and ent:GetClass() ~= "liferp_weapon_locker" then return end
+    if not canConfigureLocker(ply) then
         LifeRP.Core.Notify(ply, "Only superadmins can configure lockers.", "error")
         return
     end
@@ -777,6 +863,7 @@ net.Receive("liferp_locker_setpackages", function(_, ply)
                                 class = className,
                                 ammo_type = string.sub(tostring(entry.ammo_type or ""), 1, 48),
                                 ammo = math.Clamp(math.floor(tonumber(entry.ammo) or 0), 0, 100000),
+                                preview_model = string.sub(tostring(entry.preview_model or ""), 1, 160),
                             }
                         end
                     end

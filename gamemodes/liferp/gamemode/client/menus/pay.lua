@@ -58,7 +58,7 @@ local function buildPay(scroll)
     local payTitle = UI.Label(payPanel, "NEW PAYMENT", "LifeRP.Subtitle", UI.Theme.accent)
     payTitle:Dock(TOP)
     payTitle:SetTall(22)
-    local targetSummary = UI.Label(payPanel, "Select a nearby player on the left.", "DermaDefault", UI.Theme.muted)
+    local targetSummary = UI.Label(payPanel, "Select a nearby player on the left.", "LifeRP.Body", UI.Theme.muted)
     targetSummary:Dock(TOP)
     targetSummary:SetTall(22)
 
@@ -92,7 +92,7 @@ local function buildPay(scroll)
     amountEntry:SetPlaceholderText("Amount")
 
     local balances = UI.Label(payPanel, string.format("Cash %s  |  Bank %s",
-        UI.Money(UI.State.cash or UI.State.balance or 0), UI.Money(UI.State.bank or 0)), "DermaDefault", UI.Theme.text)
+        UI.Money(UI.State.cash or UI.State.balance or 0), UI.Money(UI.State.bank or 0)), "LifeRP.Body", UI.Theme.text)
     balances:Dock(TOP)
     balances:SetTall(20)
 
@@ -185,7 +185,7 @@ local function buildPay(scroll)
         tostring(receipt.ledgerId), UI.Money(tonumber(receipt.fromCash) or 0), UI.Money(tonumber(receipt.fromBank) or 0),
         UI.Money(tonumber(receipt.toCash) or 0), UI.Money(tonumber(receipt.toBank) or 0), tostring(receipt.requestId))
         or "No payment receipt yet. Confirm a reviewed payment to print a receipt for both players.",
-        "DermaDefault", receipt and UI.Theme.text or UI.Theme.muted)
+        "LifeRP.Body", receipt and UI.Theme.text or UI.Theme.muted)
     receiptLabel:Dock(FILL)
 
     Core.Request("economy.payTargets", {}, function(result)
@@ -201,7 +201,7 @@ local function buildPay(scroll)
         rangeLabel:SetText(string.format("Range %d m  |  %d nearby", tonumber(result.data.range) or 0, #(result.data.targets or {})))
         local targets = result.data.targets or {}
         if #targets == 0 then
-            local none = UI.Label(targetRows, "No other characters nearby.", "DermaDefault", UI.Theme.muted)
+            local none = UI.Label(targetRows, "No other characters nearby.", "LifeRP.Body", UI.Theme.muted)
             none:Dock(TOP)
             none:SetTall(20)
             return

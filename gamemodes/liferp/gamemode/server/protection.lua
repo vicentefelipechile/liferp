@@ -20,7 +20,7 @@ local Enums = LifeRP.Enums
 local Protection = LifeRP.Core.Extend("protection")
 local Shared = Protection.Shared
 
-Protection.Requires("Storage", "Config", "Players", "Properties", "Dimensions")
+Protection.Requires("Storage", "Config", "Players")
 
 local GRACE_MAX_SECONDS = 300
 local DEFAULT_GRACE_SECONDS = 120
@@ -230,21 +230,12 @@ local function useRestricted(ent)
     return cfg("restrict_use")
 end
 
-local function sameDimension(ply, ent)
-    local dimensions = Core.Service("Dimensions")
-    local entDim = dimensions.GetEntity(ent)
-    if entDim == nil then return false end
-    return dimensions.GetPlayer(ply) == entDim
-end
-
 local function canAct(ply, ent, action)
     if not IsValid(ply) or not IsValid(ent) then return false end
     -- Sandbox tools and traces often hit worldspawn; that is map geometry, not a world prop.
     if ent:IsWorld() then return true end
     -- Players are not props: kindOf is nil for them and staff helpers must never see that nil.
     if ent:IsPlayer() then return true end
-    -- Dimensions stay a hard boundary even for staff and when protection is off.
-    if not sameDimension(ply, ent) then return false end
     -- Sitting is owned by third-party addons; never deny use on chairs or vehicles.
     if action == ACTION_USE and isSitTarget(ent) then return true end
     if action == ACTION_USE and not useRestricted(ent) then return true end

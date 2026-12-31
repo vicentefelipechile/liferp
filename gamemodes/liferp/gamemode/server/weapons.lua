@@ -116,62 +116,9 @@ local function probeWeapon(class)
 end
 
 local function applyToInstance(weapon, base, tweak)
-    local primary = weapon.Primary
-    if type(primary) ~= "table" then return false end
+    if not IsValid(weapon) then return false end
     local applied = Shared.ComputeApplied(base, tweak)
-
-    if applied.rpm ~= nil then primary.RPM = applied.rpm end
-    if applied.rpmSemi ~= nil then primary.RPM_Semi = applied.rpmSemi end
-    if applied.delay ~= nil then primary.Delay = applied.delay end
-    if applied.spread ~= nil then primary.Spread = applied.spread end
-    if applied.cone ~= nil then primary.Cone = applied.cone end
-    if applied.recoil ~= nil then primary.Recoil = applied.recoil end
-    if applied.kickUp ~= nil then primary.KickUp = applied.kickUp end
-    if applied.kickDown ~= nil then primary.KickDown = applied.kickDown end
-    if applied.kickHorizontal ~= nil then primary.KickHorizontal = applied.kickHorizontal end
-    if applied.reloadTime ~= nil then primary.ReloadTime = applied.reloadTime end
-    if applied.reload ~= nil then primary.Reload = applied.reload end
-    if applied.automatic ~= nil then primary.Automatic = applied.automatic end
-    if applied.ammo ~= nil then primary.Ammo = applied.ammo end
-    if applied.secondaryAmmo ~= nil and type(weapon.Secondary) == "table" then weapon.Secondary.Ammo = applied.secondaryAmmo end
-    if applied.damage ~= nil then primary.Damage = applied.damage end
-    if applied.secondaryDamage ~= nil and type(weapon.Secondary) == "table" then weapon.Secondary.Damage = applied.secondaryDamage end
-    if applied.force ~= nil then primary.Force = applied.force end
-    if applied.numShots ~= nil then primary.NumShots = applied.numShots end
-    if applied.range ~= nil then primary.Range = applied.range end
-    if applied.maxSpecial ~= nil then weapon.MaxSpecialAmmo = applied.maxSpecial end
-    if applied.clipSize ~= nil then
-        primary.ClipSize = applied.clipSize
-        if weapon:Clip1() > applied.clipSize then weapon:SetClip1(applied.clipSize) end
-    end
-    -- Exceptional case: TFA weapons serve stats through GetStat stat paths
-    -- with a per-instance cache, so mirror the applied values through the TFA
-    -- stat API and clear the cache for the next shot to recompute from them.
-    if weapon.SetStatRawL then
-        if applied.damage ~= nil then weapon:SetStatRawL("Primary.Damage", applied.damage) end
-        if applied.rpm ~= nil then weapon:SetStatRawL("Primary.RPM", applied.rpm) end
-        if applied.rpmSemi ~= nil then weapon:SetStatRawL("Primary.RPM_Semi", applied.rpmSemi) end
-        if applied.delay ~= nil then weapon:SetStatRawL("Primary.Delay", applied.delay) end
-        if applied.spread ~= nil then weapon:SetStatRawL("Primary.Spread", applied.spread) end
-        if applied.cone ~= nil then weapon:SetStatRawL("Primary.Cone", applied.cone) end
-        if applied.recoil ~= nil then weapon:SetStatRawL("Primary.KickUp", applied.recoil) end
-        if applied.kickUp ~= nil then weapon:SetStatRawL("Primary.KickUp", applied.kickUp) end
-        if applied.kickDown ~= nil then weapon:SetStatRawL("Primary.KickDown", applied.kickDown) end
-        if applied.kickHorizontal ~= nil then weapon:SetStatRawL("Primary.KickHorizontal", applied.kickHorizontal) end
-        if applied.reloadTime ~= nil then weapon:SetStatRawL("Primary.ReloadTime", applied.reloadTime) end
-        if applied.reload ~= nil then weapon:SetStatRawL("Primary.Reload", applied.reload) end
-        if applied.automatic ~= nil then weapon:SetStatRawL("Primary.Automatic", applied.automatic) end
-        if applied.ammo ~= nil then weapon:SetStatRawL("Primary.Ammo", applied.ammo) end
-        if applied.secondaryDamage ~= nil then weapon:SetStatRawL("Secondary.Damage", applied.secondaryDamage) end
-        if applied.secondaryAmmo ~= nil then weapon:SetStatRawL("Secondary.Ammo", applied.secondaryAmmo) end
-        if applied.force ~= nil then weapon:SetStatRawL("Primary.Force", applied.force) end
-        if applied.numShots ~= nil then weapon:SetStatRawL("Primary.NumShots", applied.numShots) end
-        if applied.range ~= nil then weapon:SetStatRawL("Primary.Range", applied.range) end
-        if applied.maxSpecial ~= nil then weapon:SetStatRawL("MaxSpecialAmmo", applied.maxSpecial) end
-        if applied.clipSize ~= nil then weapon:SetStatRawL("Primary.ClipSize", applied.clipSize) end
-        weapon:ClearStatCache()
-    end
-    return true
+    return Shared.ApplyValues(weapon, applied)
 end
 
 -- Escalas para los wrappers del addon de contenido: stats CSO, radio de explosion y coste especial.
@@ -347,6 +294,24 @@ local function loadTweaks()
     end
 end
 
+local function appliedSnapshot()
+    local entries = {}
+    for class, row in pairs(Shared.tweaks) do
+        local tweak = Shared.enabled and row.tweak or Shared.DEFAULT_TWEAK
+        entries[class] = Shared.ComputeApplied(row.base, tweak)
+    end
+    return { enabled = Shared.enabled, entries = entries }
+end
+
+local function syncApplied(ply)
+    if not IsValid(ply) then return false end
+    return Core.Push(ply, "weapons.applied", appliedSnapshot())
+end
+
+local function syncAppliedAll()
+    Core.PushAll("weapons.applied", appliedSnapshot())
+end
+
 local function setEnabled(value)
     local enabled = value
     if enabled == Shared.enabled then
@@ -357,6 +322,7 @@ local function setEnabled(value)
     Shared.enabled = enabled
     writeSettings()
     sweepAll()
+    syncAppliedAll()
     Core.PushAll("weapons.changed", { enabled = Shared.enabled })
 end
 
@@ -369,6 +335,8 @@ Shared.AllClasses = allClasses
 Shared.BuildEntry = buildEntry
 Shared.LoadTweaks = loadTweaks
 Shared.SetEnabled = setEnabled
+Shared.SyncApplied = syncApplied
+Shared.SyncAppliedAll = syncAppliedAll
 
 -- =========================================================================================================
 -- Main logic
@@ -422,6 +390,11 @@ Weapons.Start(function(ctx)
     end
     loadTweaks()
     if Shared.enabled then sweepAll() end
+    Weapons.Hook("PlayerInitialSpawn", function(ply)
+        Weapons.TimerSimple(1, function()
+            if IsValid(ply) then syncApplied(ply) end
+        end)
+    end)
 
     local configService = Core.Service("Config")
     configService.OnChange("Weapons", function(payload)

@@ -491,9 +491,6 @@ local function pickupItem(ply, instanceId, requestId, forcedContainerId)
     local characterId = Shared.currentCharacter(ply)
     local item = Shared.toItem(Shared.itemRow(instanceId))
     if not item then return U.Err("item_not_found", "The item was not found.") end
-    if Shared.isShipment(item) then
-        return U.Err("item_unavailable", "Take weapons from the supply crate instead of packing it away.")
-    end
     if item.location ~= LOCATION.WORLD then return U.Err("item_unavailable", "The item is not in the world.") end
     if item.worldMap and item.worldMap ~= game.GetMap() then
         return U.Err("wrong_map", "The item belongs to another map.")
@@ -607,6 +604,46 @@ local function pocketRowFor(ply)
     return characterId, Shared.containerRow(characterId, Shared.POCKET_KIND)
 end
 
+local function storePlacedEntity(ply, characterId, pocket, entity)
+    local definitionId = entity.LifeRPItemDefinition
+    local def = definitionId and Shared.definition(definitionId)
+    if not def or def.usable ~= Enums.ItemUse.PLACE then
+        Shared.throw("item_not_found", "That entity has no inventory item.")
+    end
+    if entity.LifeRPCharacterId ~= characterId then
+        Shared.throw("not_owner", "Only its owner can store that entity.")
+    end
+    if entity.Cooking then
+        Shared.throw("busy", "Wait until it finishes before storing it.")
+    end
+    if entity.MaxUses and entity.UsesLeft and entity.UsesLeft < entity.MaxUses then
+        Shared.throw("item_used", "That item has already been used.")
+    end
+
+    local width = math.max(1, tonumber(def.width) or 1)
+    local height = math.max(1, tonumber(def.height) or 1)
+    local rows = Shared.rowsToItems(Shared.gridItems(pocket.id))
+    local rect, rotated = Shared.freeRect(pocket, rows, width, height, nil)
+    if not rect then return U.Err("inventory_full", "Your pocket has no space for that item.") end
+
+    local itemId
+    Shared.Storage.Transaction(function()
+        itemId = Shared.insertItemTx(characterId, def, 1, LOCATION.GRID, {
+            containerId = pocket.id,
+            x = rect.x,
+            y = rect.y,
+            w = rotated and height or width,
+            h = rotated and width or height,
+            rotated = rotated,
+        })
+        Shared.bumpContainer(pocket.id)
+    end)
+    entity:Remove()
+    Shared.notifyCharacter(characterId)
+    Core.Notify(ply, (def.name or "Item") .. " pocketed.", "success")
+    return U.Ok({ itemId = itemId, containerId = pocket.id })
+end
+
 local function pocketStore(ply)
     if not IsValid(ply) or not ply:Alive() then return U.Err("invalid_actor", "Invalid player.") end
     local characterId, pocket = pocketRowFor(ply)
@@ -622,14 +659,20 @@ local function pocketStore(ply)
         filter = ply,
     })
     local entity = trace.Entity
+    if IsValid(entity) and entity.LifeRPItemDefinition then
+        local result = U.Try(function()
+            return storePlacedEntity(ply, characterId, pocket, entity)
+        end)
+        if not result.ok then
+            Core.Notify(ply, result.error.message or "Could not pocket that item.", "error")
+        end
+        return result
+    end
     -- Restored pocketed entities keep their original class and inventory id.
     if IsValid(entity) and entity.LifeRPInstanceId then
         local item = Shared.toItem(Shared.itemRow(entity.LifeRPInstanceId))
         if not item or item.location ~= LOCATION.WORLD then
             return U.Err("no_target", "That item cannot be pocketed.")
-        end
-        if Shared.isShipment(item) then
-            return U.Err("item_unavailable", "Take weapons from the supply crate instead of packing it away.")
         end
         local result = U.Try(function()
             return pickupItem(ply, item.id, Shared.Storage.GenerateId("pickup"), pocket.id)

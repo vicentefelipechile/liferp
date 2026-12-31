@@ -19,8 +19,16 @@ function ENT:Initialize()
     self:SetUseType(SIMPLE_USE)
     self:SetHealth(HEALTH)
     self.NextCook = 0
+    self:SetNWFloat("LifeRP.DrugLabCooldown", 0)
     local physics = self:GetPhysicsObject()
     if IsValid(physics) then physics:Wake() end
+    self:NextThink(CurTime() + 1)
+end
+
+function ENT:Think()
+    self:SetNWFloat("LifeRP.DrugLabCooldown", math.max(0, (self.NextCook or 0) - CurTime()))
+    self:NextThink(CurTime() + 1)
+    return true
 end
 
 function ENT:Use(activator)

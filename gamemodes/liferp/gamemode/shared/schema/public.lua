@@ -6,6 +6,7 @@
 -- Imports
 -- =========================================================================================================
 local U = LifeRP.Internal.Util
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -32,18 +33,16 @@ function Schema.Validate(payload, options)
     payload = Schema.Normalize(payload)
 
     for _, definition in ipairs(Schema.entries) do
-        if definition.type ~= "jobs" and definition.type ~= "items" and definition.type ~= "offers"
-            and definition.type ~= "doors" and definition.type ~= "positions"
+        if definition.type ~= "jobs" and definition.type ~= "catalog"
+            and definition.type ~= "positions"
             and definition.type ~= "categories" and definition.type ~= "credit_shop" then
             Internal.validateBasic(U.GetPath(payload, definition.key), definition, errors)
         end
     end
 
     Internal.validateJobs(payload.jobs, errors, payload)
-    Internal.validateItems(payload.items, errors, options)
-    Internal.validateOffers(payload.offers, payload.items, errors)
+    CatalogInternal.ValidatePayload(payload, errors, options)
     Internal.validateCategories(payload.categories, payload, errors)
-    Internal.validateDoors(payload.doors, errors)
     Internal.validatePositions(payload.positions, errors)
     Internal.validateCreditShop(payload.credit_shop, errors, payload, options)
 
@@ -60,10 +59,6 @@ function Schema.Validate(payload, options)
     if bagCells < 4 then Internal.failure(errors, "inventory.bag_cols", "Bag grid is too small.") end
     local confiscatedCells = (payload.inventory.confiscated_cols or 0) * (payload.inventory.confiscated_rows or 0)
     if confiscatedCells < 4 then Internal.failure(errors, "inventory.confiscated_cols", "Confiscated grid is too small.") end
-
-    if payload.offers and #payload.offers == 0 then
-        warnings[#warnings + 1] = { key = "offers", message = "The shop has no offers." }
-    end
 
     if #errors > 0 then
         return { ok = false, errors = errors, warnings = warnings }

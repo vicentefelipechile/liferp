@@ -102,6 +102,19 @@ entry("features.letter_enabled", "Features", "Letters enabled", "bool", {
     default = true, public = true,
     description = "Letter items can be written on and dropped in the world to be read.",
 })
+for _, category in ipairs(LifeRP.Internal.Catalog.Categories()) do
+    entry(category.configKey, "Catalog", category.adminTitle or category.title, "catalog", {
+        public = true, apply = "immediate (existing instances preserved)",
+        description = category.description or "Catalog items for this category.",
+        catalogId = category.id,
+    })
+    if category.toggleable then
+        entry(category.enabledKey, "Features", category.toggleLabel or (category.title .. " catalog enabled"), "bool", {
+            default = category.enabledDefault ~= false, public = true,
+            description = category.toggleDescription or ("Show the " .. tostring(category.title) .. " catalog tab."),
+        })
+    end
+end
 
 entry("inventory.bag_cols", "Inventory", "Bag columns", "int", {
     default = 6, min = 2, max = 12, public = true, apply = "immediate (overflow to recovery)",
@@ -224,49 +237,10 @@ entry("economy.service_range", "Economy", "Service terminal range", "int", {
     default = 180, min = 32, max = 500, public = true,
     description = "Maximum distance from a service terminal to open its panel.",
 })
-entry("economy.clandestine_range", "Economy", "Clandestine point range", "int", {
-    default = 180, min = 32, max = 500, public = true,
-    description = "Maximum distance from a clandestine sale point to sell restricted merchandise.",
-})
-
-entry("properties.enabled", "Properties", "Properties enabled", "bool", {
-    default = true, public = true,
-    description = "Allow door purchases and access control.",
-})
-entry("properties.default_price", "Properties", "Default door price", "int", {
+entry("doors.price", "Doors", "Door price", "int", {
     default = 300, min = 0, max = 10000000, public = true,
     editor = { presets = { { "150", 150 }, { "300", 300 }, { "1,000", 1000 } } },
-    description = "Price for a door without a per-door override.",
-})
-entry("properties.max_per_account", "Properties", "Properties per account", "int", {
-    default = 3, min = 0, max = 100, public = true,
-    editor = { presets = { { "1", 1 }, { "3", 3 }, { "Unlimited (0)", 0 } } },
-    description = "Maximum doors owned by one Steam account. Zero disables the limit.",
-})
-entry("properties.max_access", "Properties", "Access entries per door", "int", {
-    default = 10, min = 0, max = 100, public = true,
-    editor = { presets = { { "5", 5 }, { "10", 10 }, { "25", 25 } } },
-    description = "Maximum Steam accounts on one door access list.",
-})
-entry("properties.unlock_on_start", "Properties", "Unlock doors on start", "bool", {
-    default = true, public = true,
-    description = "Unlock every registered door when the server starts.",
-})
-entry("properties.can_force_unowned_doors", "Properties", "Force unowned doors", "bool", {
-    default = true, public = true,
-    description = "Allow lockpicks and rams to force doors with no registered owner.",
-})
-entry("properties.resale_percent", "Properties", "Resale payout percent", "int", {
-    default = 60, min = 0, max = 100, public = true, unit = "%",
-    description = "Percentage of the purchase price paid back to the active character when selling a property.",
-})
-entry("properties.rental_price", "Properties", "Prepaid rent price", "int", {
-    default = 100, min = 0, max = 10000000, public = true,
-    description = "Upfront cost charged to the active character to rent a property group for one term.",
-})
-entry("properties.rental_duration", "Properties", "Rental term seconds", "int", {
-    default = 3600, min = 1, max = 31536000, public = true, unit = "s",
-    description = "Duration in seconds of one prepaid rental term. Expiry never creates debt.",
+    description = "Price to buy the door you are looking at with /buy.",
 })
 
 entry("heists.enabled", "Heists", "Heists enabled", "bool", {
@@ -336,56 +310,6 @@ entry("heists.washer_model", "Heists", "Washer model", "string", {
     description = "World model used for money washers.",
 })
 
-entry("radio.enabled", "Radio", "Radio station enabled", "bool", {
-    default = true, public = true,
-    description = "Enable the radio host job tools, radios and city screens.",
-})
-entry("radio.listen_range", "Radio", "Radio listen range", "int", {
-    default = 180, min = 64, max = 600, public = true,
-    description = "How close a player must stand to a powered radio to hear the host.",
-})
-entry("radio.ad_rotate_seconds", "Radio", "Ad rotation seconds", "int", {
-    default = 12, min = 4, max = 120, public = true, unit = "s",
-    description = "Seconds each approved ad stays on the city screens.",
-})
-entry("radio.contest_host_percent", "Radio", "Contest host cut", "int", {
-    default = 30, min = 0, max = 90, unit = "%",
-    description = "Percent of a call-in contest pot kept by the radio host.",
-})
-entry("radio.station_model", "Radio", "Station model", "string", {
-    default = "models/props_lab/reciever01b.mdl", min = 5, max = 256, public = true,
-    editor = { control = "model" },
-    description = "World model used for the radio station and microphone.",
-})
-entry("radio.radio_model", "Radio", "Radio model", "string", {
-    default = "models/props_lab/citizenradio.mdl", min = 5, max = 256, public = true,
-    editor = { control = "model" },
-    description = "World model used for portable radios.",
-})
-entry("radio.camera_model", "Radio", "Camera model", "string", {
-    default = "models/dav0r/camera.mdl", min = 5, max = 256, public = true,
-    editor = { control = "model" },
-    description = "World model used for the live broadcast camera.",
-})
-entry("radio.screen_model", "Radio", "Screen model", "string", {
-    default = "models/props_lab/monitor02.mdl", min = 5, max = 256, public = true,
-    editor = { control = "model" },
-    description = "World model used for city screens.",
-})
-entry("radio.kiosk_model", "Radio", "Ad stand model", "string", {
-    default = "models/props_lab/monitor01b.mdl", min = 5, max = 256, public = true,
-    editor = { control = "model" },
-    description = "World model used for ad stands.",
-})
-entry("radio.image_hosts", "Radio", "Allowed image hosts", "stringlist", {
-    default = {
-        "i.imgur.com", "imgur.com", "i.ibb.co", "ibb.co",
-        "cdn.discordapp.com", "media.discordapp.net", "i.postimg.cc", "postimg.cc",
-    },
-    minItems = 1, maxItems = 32, itemMin = 3, itemMax = 64, public = true,
-    description = "Image hosting sites allowed for radio ads. Other websites are rejected.",
-})
-
 entry("police.enabled", "Police", "Police enabled", "bool", {
     default = true, public = true,
     description = "Enable arrests, releases and confiscation.",
@@ -445,18 +369,6 @@ entry("police.demote_vote_open", "Police", "Open demote votes", "bool", {
     description = "Let any player start a demote vote with /demote or /demotevote. Mayor and police chief instant-demote is not affected.",
 })
 
-entry("survival.enabled", "Survival", "Hunger enabled", "bool", {
-    default = true, public = true,
-    description = "Track hunger: it drains over time, food restores it and starving damages the character.",
-})
-entry("survival.loss_interval", "Survival", "Hunger loss interval", "int", {
-    default = 30, min = 5, max = 3600, public = true, unit = "s",
-    description = "Seconds between each point of hunger lost while alive.",
-})
-entry("survival.starve_damage", "Survival", "Starve damage", "int", {
-    default = 2, min = 0, max = 20, public = true,
-    description = "Damage taken per loss interval while hunger is empty.",
-})
 entry("survival.sleep_enabled", "Survival", "Sleep enabled", "bool", {
     default = true, public = true,
     description = "Allow players to fall asleep with /sleep.",
@@ -637,15 +549,6 @@ entry("protection.vehicle_runover", "Protection", "Vehicle run-over damage", "bo
     description = "Allow vehicles to damage players they hit. Prop-kill protection never blocks this.",
 })
 
-entry("dimensions.enabled", "Dimensions", "Dimensions enabled", "bool", {
-    default = true,
-    description = "Enable dimension isolation on the same map. Turning this off stops isolation immediately; assignments are kept but ignored.",
-})
-entry("dimensions.max_dimensions", "Dimensions", "Maximum dimensions", "int", {
-    default = 64, min = 0, max = 1024,
-    description = "Maximum non-main dimensions that can exist. Zero means unlimited.",
-})
-
 entry("weapons.enabled", "Weapons", "Weapon balance module", "bool", {
     default = true, public = true,
     description = "Live weapon tuning and usage tracking. The fast toggle lives in the spawnmenu (LifeRP tab); this entry seeds the first boot and publishing it here also applies it.",
@@ -661,6 +564,75 @@ entry("locker.breach_duration", "Locker", "Breach duration", "int", {
 entry("locker.robbery_lock_duration", "Locker", "Robbery lock duration", "int", {
     default = 600, min = 0, max = 86400, public = true, unit = "s",
     description = "Seconds a stolen package stays locked until its crate is returned.",
+})
+
+entry("locker.ammo_cooldown", "Locker", "Ammo cooldown", "int", {
+    default = 5, min = 0, max = 3600, public = true, unit = "s",
+    description = "Seconds between ammo withdrawals from a locker.",
+})
+entry("locker.armor_cooldown", "Locker", "Armor cooldown", "int", {
+    default = 15, min = 0, max = 3600, public = true, unit = "s",
+    description = "Seconds between armor withdrawals from a locker.",
+})
+entry("locker.package_cooldown", "Locker", "Default package cooldown", "int", {
+    default = 30, min = 0, max = 86400, public = true, unit = "s",
+    description = "Default per-player cooldown for packages when none is set.",
+})
+entry("locker.default_stock", "Locker", "Default package stock", "int", {
+    default = 3, min = 0, max = 50, public = true,
+    description = "Default stock for newly created packages (0 = unlimited).",
+})
+entry("locker.default_regen", "Locker", "Default package regen", "int", {
+    default = 120, min = 1, max = 86400, public = true, unit = "s",
+    description = "Default stock regeneration time for newly created packages.",
+})
+entry("locker.ammo_pistol", "Locker", "Pistol ammo per take", "int", {
+    default = 120, min = 0, max = 10000, public = true,
+    description = "Rounds of pistol ammo given per use (0 disables it).",
+})
+entry("locker.ammo_smg1", "Locker", "SMG ammo per take", "int", {
+    default = 180, min = 0, max = 10000, public = true,
+    description = "Rounds of smg1 ammo given per use (0 disables it).",
+})
+entry("locker.ammo_ar2", "Locker", "AR2 ammo per take", "int", {
+    default = 180, min = 0, max = 10000, public = true,
+    description = "Rounds of ar2 ammo given per use (0 disables it).",
+})
+entry("locker.ammo_buckshot", "Locker", "Shotgun ammo per take", "int", {
+    default = 32, min = 0, max = 10000, public = true,
+    description = "Rounds of buckshot ammo given per use (0 disables it).",
+})
+entry("locker.ammo_357", "Locker", "357 ammo per take", "int", {
+    default = 36, min = 0, max = 10000, public = true,
+    description = "Rounds of 357 ammo given per use (0 disables it).",
+})
+entry("locker.ammo_smg1_grenade", "Locker", "SMG grenade ammo per take", "int", {
+    default = 10, min = 0, max = 10000, public = true,
+    description = "Rounds of smg1_grenade ammo given per use (0 disables it).",
+})
+entry("locker.ammo_slam", "Locker", "SLAM ammo per take", "int", {
+    default = 10, min = 0, max = 10000, public = true,
+    description = "Rounds of slam ammo given per use (0 disables it).",
+})
+entry("locker.ammo_xbowbolt", "Locker", "Crossbow ammo per take", "int", {
+    default = 20, min = 0, max = 10000, public = true,
+    description = "Rounds of xbowbolt ammo given per use (0 disables it).",
+})
+entry("locker.lockpick_time", "Locker", "Lockpick time", "int", {
+    default = 15, min = 1, max = 300, public = true, unit = "s",
+    description = "Seconds of holding the locker lockpick to breach a locker.",
+})
+entry("locker.lockpick_range", "Locker", "Lockpick range", "int", {
+    default = 120, min = 40, max = 500, public = true,
+    description = "Maximum distance from which a locker can be lockpicked.",
+})
+entry("locker.default_open_jobs", "Locker", "Default jobs that can open (empty = police rules)", "stringlist", {
+    default = {},
+    description = "Job IDs allowed to open lockers without a custom list. Empty = police, chief and mayor rules.",
+})
+entry("locker.default_pick_jobs", "Locker", "Default jobs that can rob (empty = everyone)", "stringlist", {
+    default = {},
+    description = "Job IDs allowed to lockpick/rob lockers without a custom list. Empty = any job with a lockpick.",
 })
 
 entry("chat.rate_window", "Chat", "Chat rate window", "int", {
@@ -770,13 +742,9 @@ entry("credits.activity_arrest", "Credits", "Arrest reward", "int", {
     default = 10, min = 0, max = 1000000, public = true,
     description = "Credits granted when police arrests a player.",
 })
-entry("credits.activity_collect", "Credits", "Collect reward", "int", {
-    default = 3, min = 0, max = 1000000, public = true,
-    description = "Credits granted when a resource is collected.",
-})
 entry("credits.activity_sell", "Credits", "Sell reward", "int", {
     default = 5, min = 0, max = 1000000, public = true,
-    description = "Credits granted when goods are sold to a buyer.",
+    description = "Credits granted when goods are sold from the inventory.",
 })
 entry("credits.activity_craft", "Credits", "Craft reward", "int", {
     default = 5, min = 0, max = 1000000, public = true,
@@ -821,21 +789,9 @@ entry("jobs", "Jobs", "Job definitions", "jobs", {
     public = true, apply = "immediate (occupied removals rejected)",
     description = "List of job records. IDs are stable and must be unique.",
 })
-entry("items", "Items", "Item definitions", "items", {
-    public = true, apply = "immediate (existing instances preserved)",
-    description = "Item catalog. Removing a definition does not delete existing instances.",
-})
-entry("offers", "Offers", "Shop offers", "offers", {
-    public = true, apply = "next purchase",
-    description = "Purchasable offers. Prices are revalidated on every purchase.",
-})
-entry("categories", "Categories", "Category definitions", "categories", {
+entry("categories", "Job categories", "Job category definitions", "categories", {
     public = false, apply = "immediate",
-    description = "Permission and grouping layer for items, jobs and entities. Hidden categories are omitted from player lists.",
-})
-entry("doors.overrides", "Map", "Door price overrides", "doors", {
-    apply = "next purchase",
-    description = "Per-map, per-door price overrides keyed by the door's stable entity key.",
+    description = "Grouping and visibility layer for jobs. Hidden categories are omitted from player lists.",
 })
 entry("positions.maps", "Map", "Map positions", "positions", {
     apply = "immediate",
