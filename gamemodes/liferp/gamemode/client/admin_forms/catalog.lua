@@ -561,6 +561,7 @@ local function createCheckListControl(parent, optionsFn, ctx)
     scroll:SetTall(CHECK_ROW_HEIGHT)
     local canvas = vgui.Create("DPanel", scroll)
     scroll:AddItem(canvas)
+    canvas:Dock(TOP)
     canvas.Paint = function() end
     canvas.PerformLayout = function(self) self:SizeToChildren(false, true) end
     local boxes, selected, currentOptions = {}, {}, {}
@@ -789,6 +790,7 @@ local function buildCatalogEditor(parent, config)
     listScroll:Dock(FILL)
     local listCanvas = vgui.Create("DPanel", listScroll)
     listScroll:AddItem(listCanvas)
+    listCanvas:Dock(TOP)
     listCanvas.Paint = function() end
     listCanvas.PerformLayout = function(self) self:SizeToChildren(false, true) end
     local listEmptyLabel = UI.Label(listCanvas, "No matches.", "LifeRP.Body", UI.Theme.muted)

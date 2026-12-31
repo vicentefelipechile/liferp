@@ -153,7 +153,7 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
             end
             checks[#checks + 1] = { value = option[1], check = check }
         end
-        panel.SetValues = function(newValues)
+        function panel:SetValues(newValues)
             values = U.Copy(newValues or {})
             for _, entry in ipairs(checks) do
                 local selected = false
@@ -202,7 +202,7 @@ function UI.StringListEditor(parent, initial, width, height, onChange, options)
             label:Dock(FILL)
         end
     end
-    panel.SetValues = function(newValues)
+    function panel:SetValues(newValues)
         values = U.Copy(newValues or {})
         changed()
         render()
