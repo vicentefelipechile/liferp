@@ -34,10 +34,9 @@ local liveJars = {}
 -- =========================================================================================================
 
 local function jarDisplayName()
-    for _, item in ipairs(Core.Service("catalog").Items()) do
-        if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
-            return item.name
-        end
+    local item = Core.Service("catalog").FindItem("donation_jar")
+    if type(item) == "table" and type(item.name) == "string" and item.name ~= "" then
+        return item.name
     end
     return JAR_CLASS
 end
@@ -178,14 +177,11 @@ local function ensurePlaceAllowed(ply, position)
     Shared.throw("placement_blocked", message)
 end
 
-local function countOwned(characterId, item)
-    local className = type(item) == "table" and item.place_class or JAR_CLASS
+local function countOwned(characterId)
     local total = 0
     for _, jar in pairs(liveJars) do
         if type(jar) == "table" and jar.characterId == characterId then
-            if not className or className == "" or className == JAR_CLASS then
-                total = total + 1
-            end
+            total = total + 1
         end
     end
     return total
@@ -209,13 +205,13 @@ end
 -- Main logic
 -- =========================================================================================================
 
-local function countOwnedJars(characterId, item)
-    return countOwned(characterId, item)
+local function countOwnedJars(characterId)
+    return countOwned(characterId)
 end
 
 local function placePurchased(actor, characterId, item, price, requestId)
     local maxOwned = U.ToInt(item.max_owned, 1, 99) or 1
-    if countOwned(characterId, item) >= maxOwned then
+    if countOwned(characterId) >= maxOwned then
         Shared.throw("owned_limit", "You already have a donation jar.")
     end
 
@@ -228,7 +224,7 @@ local function placePurchased(actor, characterId, item, price, requestId)
 
     local jar = {
         id = Shared.Storage.GenerateId("jar"),
-        className = item.place_class,
+        className = JAR_CLASS,
         characterId = characterId,
         steamid = Shared.steamidOf(actor),
         ownerName = character.name or "Unknown",
@@ -481,6 +477,15 @@ DonationJar.Start(function()
         forgetJar(ent.LifeRPDonationJarId)
     end)
 
+    local catalog = Core.Service("catalog")
+    catalog.RegisterPurchaseInterceptor("donation_jar", {
+        purchase = function(ctx)
+            return placePurchased(ctx.actor, ctx.characterId, ctx.item, ctx.price, ctx.requestId)
+        end,
+        replay = function(data)
+            if data.jarId then ensureSpawned(data.jarId) end
+        end,
+    })
     local configService = Core.Service("Config")
     configService.OnChange("economy.donation_jar", function()
         local title = jarDisplayName()
@@ -489,6 +494,7 @@ DonationJar.Start(function()
         end
     end)
     DonationJar.OnCleanup(function()
+        catalog.UnregisterPurchaseInterceptor("donation_jar")
         local live = Core.Service("Config")
         live.OnChange("economy.donation_jar", nil)
     end)

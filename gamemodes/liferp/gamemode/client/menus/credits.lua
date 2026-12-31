@@ -146,7 +146,7 @@ local function entryModel(entry)
     if type(entry.model) == "string" and entry.model ~= "" then return entry.model end
     if entry.kind == "weapon_skin" then
         for _, item in ipairs(LifeRP.Catalog.Items()) do
-            if item.weapon_class == entry.weapon_class then return item.model end
+            if LifeRP.Catalog.WeaponClass(item) == entry.weapon_class then return item.model end
         end
         return FALLBACK_MODEL
     end

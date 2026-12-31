@@ -190,7 +190,7 @@ local function fillInspectorActions(actions, chosen)
     end
     local inCarried = chosen.location == Enums.InventoryLocation.GRID
         and Shared.containerById(Shared.Inv.snapshot, chosen.containerId) ~= nil
-    if inCarried and (chosen.usable == "heal" or chosen.usable == "place") then
+    if inCarried and chosen.canUse then
         addAction(actions, "Use", function()
             Core.Request("inventory.use", { itemId = itemId, requestId = UI.RequestId() }, function(result)
                 Shared.afterOperation(result, "Item used.")

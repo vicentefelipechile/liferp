@@ -507,11 +507,11 @@ function ENT:MenuData(actor)
     if type(armorCooldowns) ~= "table" then armorCooldowns = {} end
     local armor = {}
     for _, item in ipairs(LifeRP.Catalog.Items()) do
-        if item.usable == "armor" then
+        if LifeRP.Catalog.ArmorValue(item) > 0 then
             armor[#armor + 1] = {
                 id = item.id,
                 name = item.name or item.id,
-                value = math.floor(tonumber(item.use_armor) or 0),
+                value = math.floor(LifeRP.Catalog.ArmorValue(item)),
                 model = item.model or "",
                 cooldownLeft = character and math.max(0, (tonumber(armorCooldowns[character.id .. "|" .. item.id]) or 0) - now()) or 0,
             }
@@ -741,13 +741,13 @@ function ENT:TakeArmor(ply, itemId)
 
     local definition
     for _, item in ipairs(LifeRP.Catalog.Items()) do
-        if item.id == itemId and item.usable == "armor" then definition = item break end
+        if item.id == itemId and LifeRP.Catalog.ArmorValue(item) > 0 then definition = item break end
     end
     if not definition then
         LifeRP.Core.Notify(ply, "Unknown armor.", "error")
         return
     end
-    local value = math.floor(tonumber(definition.use_armor) or 0)
+    local value = math.floor(LifeRP.Catalog.ArmorValue(definition))
     if value <= 0 then
         LifeRP.Core.Notify(ply, "That armor has no value.", "error")
         return

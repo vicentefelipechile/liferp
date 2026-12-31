@@ -151,7 +151,7 @@ local function validatePayload(payload, checkResources)
 
     local domains = {
         { "Jobs", "ValidateConfig" },
-        { "Inventory", "ValidateConfig" },
+        { "Catalog", "ValidateConfig" },
         { "Economy", "ValidateConfig" },
     }
     for _, domain in ipairs(domains) do

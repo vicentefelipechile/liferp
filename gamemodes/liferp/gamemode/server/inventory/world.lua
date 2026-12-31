@@ -13,6 +13,7 @@ local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
 Enums.Define("OperationKind", { "drop", "pickup" })
 local A = LifeRP.Internal.Admin
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -607,7 +608,7 @@ end
 local function storePlacedEntity(ply, characterId, pocket, entity)
     local definitionId = entity.LifeRPItemDefinition
     local def = definitionId and Shared.definition(definitionId)
-    if not def or def.usable ~= Enums.ItemUse.PLACE then
+    if not def or not CatalogInternal.CanStorePlacedEntity(def) then
         Shared.throw("item_not_found", "That entity has no inventory item.")
     end
     if entity.LifeRPCharacterId ~= characterId then

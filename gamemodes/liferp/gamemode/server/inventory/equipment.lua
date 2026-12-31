@@ -11,6 +11,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -20,7 +21,6 @@ local Equipment = LifeRP.Core.Extend("inventory").To("equipment")
 local Shared = Equipment.Category().Shared
 
 local LOCATION = Enums.InventoryLocation
-local ITEM_USE = Enums.ItemUse
 local POCKET_DEFINITION = "pocket"
 
 -- =========================================================================================================
@@ -183,7 +183,7 @@ local function serializeItem(item)
         description = def and def.description
             or "Definition missing from active configuration. Restore the item definition or return this instance from the admin panel.",
         model = Shared.itemModel(def),
-        usable = def and def.usable or ITEM_USE.NONE,
+        canUse = CatalogInternal.CanUseItem(def),
         weaponClass = Shared.weaponClassFor(item, def),
         width = item.w,
         height = item.h,

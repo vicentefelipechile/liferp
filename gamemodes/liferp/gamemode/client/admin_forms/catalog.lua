@@ -239,14 +239,14 @@ local function buildFieldCard(content, field, value, existing, payload, editable
             for _, job in ipairs(payload.jobs or {}) do choices[#choices + 1] = { job.id, job.name or job.id } end
         elseif source == "weapons" then
             for _, item in ipairs(payloadItems(payload)) do
-                if type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+                if LifeRP.Catalog.WeaponClass(item, payload) ~= "" then
                     choices[#choices + 1] = { item.id, item.name or item.id }
                 end
             end
         elseif source == "entities" then
             local seen = {}
             for _, item in ipairs(payloadItems(payload)) do
-                if not (type(item.weapon_class) == "string" and item.weapon_class ~= "") then
+                if LifeRP.Catalog.WeaponClass(item, payload) == "" then
                     seen[item.id] = true
                     choices[#choices + 1] = { item.id, item.name or item.id }
                 end
@@ -652,8 +652,8 @@ local function buildJobsPanel(sheet, payload, editable, changed)
 
         local weaponChoices, seenClass = {}, {}
         for _, item in ipairs(payloadItems(payload)) do
-            local class = item.weapon_class
-            if type(class) == "string" and class ~= "" and not seenClass[class] then
+            local class = LifeRP.Catalog.WeaponClass(item, payload)
+            if class ~= "" and not seenClass[class] then
                 seenClass[class] = true
                 weaponChoices[#weaponChoices + 1] = { class, item.name or class }
             end

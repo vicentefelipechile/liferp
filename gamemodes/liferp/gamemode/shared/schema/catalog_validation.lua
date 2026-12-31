@@ -116,13 +116,13 @@ local function validateJobs(jobs, errors, payload)
             if job.description ~= nil and (type(job.description) ~= "string" or #job.description > 256) then
                 Internal.failure(errors, prefix .. ".description", "Description must be text (maximum 256).")
             end
-            if not U.IsInteger(job.salary) or job.salary < 0 or job.salary > 1000000 then
+            if not U.IsInteger(job.salary).Between(0, 1000000) then
                 Internal.failure(errors, prefix .. ".salary", "Salary must be an integer between 0 and 1,000,000.")
             end
-            if not U.IsInteger(job.max) or job.max < 0 or job.max > 500 then
+            if not U.IsInteger(job.max).Between(0, 500) then
                 Internal.failure(errors, prefix .. ".max", "Slot limit must be an integer between 0 and 500.")
             end
-            if job.sort ~= nil and (not U.IsInteger(job.sort) or job.sort < 0 or job.sort > 100000) then
+            if job.sort ~= nil and not U.IsInteger(job.sort).Between(0, 100000) then
                 Internal.failure(errors, prefix .. ".sort", "Sort must be a non-negative integer.")
             end
             if job.color ~= nil then
@@ -131,7 +131,7 @@ local function validateJobs(jobs, errors, payload)
                 else
                     for channel = 1, 3 do
                         local value = job.color[channel]
-                        if not U.IsInteger(value) or value < 0 or value > 255 then
+                        if not U.IsInteger(value).Between(0, 255) then
                             Internal.failure(errors, prefix .. ".color", "Color channels must be integers from 0 to 255.")
                             break
                         end
@@ -322,25 +322,23 @@ local function validateCategories(categories, payload, errors)
             if type(category.name) ~= "string" or #U.Trim(category.name) < 1 or #category.name > 48 then
                 Internal.failure(errors, prefix .. ".name", "Name must be 1-48 characters.")
             end
-            if type(category.color) ~= "table" or not U.IsInteger(category.color[1]) or not U.IsInteger(category.color[2])
-                or not U.IsInteger(category.color[3]) then
+            if type(category.color) ~= "table" then
                 Internal.failure(errors, prefix .. ".color", "Color must be three integers.")
             else
-                for channel = 1, 3 do
-                    if category.color[channel] < 0 or category.color[channel] > 255 then
-                        Internal.failure(errors, prefix .. ".color", "Color channels must be 0-255.")
-                        break
-                    end
+                local color = category.color
+                if not (U.IsInteger(color[1]).Between(0, 255) and U.IsInteger(color[2]).Between(0, 255)
+                    and U.IsInteger(color[3]).Between(0, 255)) then
+                    Internal.failure(errors, prefix .. ".color", "Color channels must be integers from 0 to 255.")
                 end
             end
             if category.enabled ~= nil and type(category.enabled) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
             end
-            if category.sort ~= nil and (not U.IsInteger(category.sort) or category.sort < 0 or category.sort > 100000) then
+            if category.sort ~= nil and not U.IsInteger(category.sort).Between(0, 100000) then
                 Internal.failure(errors, prefix .. ".sort", "Sort must be a non-negative integer.")
             end
-            if category.min_playtime_minutes ~= nil and (not U.IsInteger(category.min_playtime_minutes)
-                or category.min_playtime_minutes < 0 or category.min_playtime_minutes > 525600) then
+            if category.min_playtime_minutes ~= nil
+                and not U.IsInteger(category.min_playtime_minutes).Between(0, 525600) then
                 Internal.failure(errors, prefix .. ".min_playtime_minutes", "Minimum playtime must be 0-525600 minutes.")
             end
             validateIdList(category.jobs, "jobs", jobSet, "job", errors, prefix, false)
@@ -428,7 +426,7 @@ local function creditColor(entry, prefix, errors)
         return
     end
     for channel = 1, 3 do
-        if not U.IsInteger(color[channel]) or color[channel] < 0 or color[channel] > 255 then
+        if not U.IsInteger(color[channel]).Between(0, 255) then
             Internal.failure(errors, prefix .. ".color", "Color channels must be integers from 0 to 255.")
             break
         end
@@ -441,7 +439,7 @@ local function creditNumber(entry, field, prefix, errors, fallback, minValue, ma
         entry[field] = fallback
         return fallback
     end
-    local valid = integer and U.IsInteger(value) or U.IsFiniteNumber(value)
+    local valid = integer and U.IsInteger(value).IsValid() or U.IsFiniteNumber(value)
     if not valid or value < minValue or value > maxValue then
         Internal.failure(errors, prefix .. "." .. field, "Value must be between " .. tostring(minValue) .. " and " .. tostring(maxValue) .. ".")
     end
@@ -461,11 +459,14 @@ local function validateCreditShop(creditShop, errors, payload, options)
     end
     if #entries > 500 then Internal.failure(errors, "credit_shop.entries", "Too many credit shop entries (maximum 500).") end
 
-    local itemById, jobSet, weaponClasses = {}, {}, {}
-    for _, item in ipairs(CatalogInternal.ItemsFromPayload(payload)) do
+    local itemById, itemWeaponClass, jobSet, weaponClasses = {}, {}, {}, {}
+    for _, entry in ipairs(CatalogInternal.ItemsWithPaths(payload)) do
+        local item, category = entry.item, entry.category
         if type(item.id) == "string" then
             itemById[item.id] = item
-            if type(item.weapon_class) == "string" and item.weapon_class ~= "" then weaponClasses[item.weapon_class] = true end
+            local weaponClass = category.weaponClass and category.weaponClass(item) or ""
+            itemWeaponClass[item.id] = weaponClass
+            if weaponClass ~= "" then weaponClasses[weaponClass] = true end
         end
     end
     for _, job in ipairs((payload and type(payload.jobs) == "table") and payload.jobs or {}) do
@@ -495,7 +496,7 @@ local function validateCreditShop(creditShop, errors, payload, options)
             if not creditEntryKinds[entry.kind] then
                 Internal.failure(errors, prefix .. ".kind", "Unknown credit shop entry kind: " .. tostring(entry.kind))
             end
-            if not U.IsInteger(entry.price) or entry.price < 0 or entry.price > 1000000000 then
+            if not U.IsInteger(entry.price).Between(0, 1000000000) then
                 Internal.failure(errors, prefix .. ".price", "Price must be a non-negative integer.")
             end
             creditNumber(entry, "promo_percent", prefix, errors, 0, 0, 90, true)
@@ -571,7 +572,7 @@ local function validateCreditShop(creditShop, errors, payload, options)
                 local item = itemById[entry.item_id]
                 if not item then
                     Internal.failure(errors, prefix .. ".item_id", "Unknown item: " .. tostring(entry.item_id))
-                elseif type(item.weapon_class) ~= "string" or item.weapon_class == "" then
+                elseif itemWeaponClass[entry.item_id] == nil or itemWeaponClass[entry.item_id] == "" then
                     Internal.failure(errors, prefix .. ".item_id", "Special weapons must reference a weapon item.")
                 elseif item.purchasable ~= false then
                     Internal.failure(errors, prefix .. ".item_id", "Special weapons must reference an item that is not purchasable with money.")
@@ -595,7 +596,7 @@ local function validateCreditShop(creditShop, errors, payload, options)
                             Internal.failure(errors, prefix .. ".contents", "Duplicate bundle entry: " .. content.entry_id)
                         else
                             contentSeen[content.entry_id] = true
-                            if not U.IsInteger(content.quantity) or content.quantity < 1 or content.quantity > 99 then
+                            if not U.IsInteger(content.quantity).Between(1, 99) then
                                 Internal.failure(errors, prefix .. ".contents", "Bundle quantities must be 1-99.")
                             end
                         end
@@ -614,10 +615,10 @@ local function validateCreditShop(creditShop, errors, payload, options)
                             Internal.failure(errors, prefix .. ".drops", "Duplicate case drop: " .. drop.entry_id)
                         else
                             dropSeen[drop.entry_id] = true
-                            if not U.IsInteger(drop.weight) or drop.weight < 1 or drop.weight > 100000 then
+                            if not U.IsInteger(drop.weight).Between(1, 100000) then
                                 Internal.failure(errors, prefix .. ".drops", "Case weights must be 1-100000.")
                             end
-                            if not U.IsInteger(drop.quantity) or drop.quantity < 1 or drop.quantity > 99 then
+                            if not U.IsInteger(drop.quantity).Between(1, 99) then
                                 Internal.failure(errors, prefix .. ".drops", "Case quantities must be 1-99.")
                             end
                         end

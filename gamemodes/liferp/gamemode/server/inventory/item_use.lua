@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / server/inventory/item_use.lua
--- Item use for the inventory category: consuming usable items from carried containers.
+-- Item use entry point for the inventory category: delegates usable items to their catalog category module.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -19,27 +20,10 @@ local ItemUse = LifeRP.Core.Extend("inventory").To("item_use")
 local Shared = ItemUse.Category().Shared
 
 local LOCATION = Enums.InventoryLocation
-local ITEM_USE = Enums.ItemUse
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
-
-local function playUseSound(actor, def)
-    -- use_sound is an optional catalog field; an empty or missing value stays silent.
-    if type(def) == "table" and type(def.use_sound) == "string" and def.use_sound ~= "" then
-        actor:EmitSound(def.use_sound)
-    end
-end
-
--- =========================================================================================================
--- Main logic
--- =========================================================================================================
-
-local function placementClass(def)
-    if type(def.place_class) == "string" and def.place_class ~= "" then return def.place_class end
-    return nil
-end
 
 local function spawnPlacedEntity(actor, className, definitionId, characterId, trace)
     local stored = scripted_ents.GetStored(className)
@@ -65,11 +49,14 @@ local function spawnPlacedEntity(actor, className, definitionId, characterId, tr
     return ent
 end
 
-local function placeGenericEntity(actor, item, className, requestId)
+local function placeInventoryItem(actor, item, entityClass, requestId, sound)
+    if type(entityClass) ~= "string" or entityClass == "" then
+        Shared.throw("not_usable", "That item cannot be placed.")
+    end
     local characterId = Shared.currentCharacter(actor)
-    local stored = scripted_ents.GetStored(className)
+    local stored = scripted_ents.GetStored(entityClass)
     if not stored then
-        local probe = ents.Create(className)
+        local probe = ents.Create(entityClass)
         if not IsValid(probe) then Shared.throw("spawn_failed", "Could not create the entity.") end
         probe:Remove()
     end
@@ -77,7 +64,7 @@ local function placeGenericEntity(actor, item, className, requestId)
     Shared.Storage.Transaction(function()
         Shared.takeFromBagTx(characterId, item.id, 1)
         Shared.storeRequest(requestId, "inventory.use", actor, characterId, {
-            itemId = item.id, entityClass = className, definitionId = item.definitionId,
+            itemId = item.id, entityClass = entityClass, definitionId = item.definitionId,
         })
     end)
 
@@ -88,13 +75,18 @@ local function placeGenericEntity(actor, item, className, requestId)
         filter = actor,
         mask = MASK_SOLID,
     })
-    if not spawnPlacedEntity(actor, className, item.definitionId, characterId, trace) then
+    if not spawnPlacedEntity(actor, entityClass, item.definitionId, characterId, trace) then
         Shared.throw("spawn_failed", "Could not create the entity.")
     end
+    if type(sound) == "string" and sound ~= "" then actor:EmitSound(sound) end
     Shared.notifyCharacter(characterId)
     Core.Notify(actor, "Placed.", "success")
-    return U.Ok({ itemId = item.id, entityClass = className })
+    return U.Ok({ itemId = item.id, entityClass = entityClass })
 end
+
+-- =========================================================================================================
+-- Main logic
+-- =========================================================================================================
 
 local function useItem(actor, itemId, requestId)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
@@ -111,51 +103,22 @@ local function useItem(actor, itemId, requestId)
             Shared.throw("item_unavailable", "The item is not in a carried container.")
         end
         local def = Shared.definition(item.definitionId)
-        if def and def.usable == ITEM_USE.PLACE then
-            local placedEntityClass = placementClass(def)
-            if not placedEntityClass then Shared.throw("not_usable", "That item cannot be placed.") end
-            local placedGeneric = placeGenericEntity(actor, item, placedEntityClass, requestId)
-            if placedGeneric.ok then playUseSound(actor, def) end
-            return placedGeneric
+        if not def then Shared.throw("not_usable", "That item cannot be used.") end
+        local category = CatalogInternal.CategoryOfItem(def)
+        if not category or not category.useItem then
+            Shared.throw("not_usable", "That item cannot be used.")
         end
-        if def and def.usable == "armor" then
-            local armorValue = math.max(0, tonumber(def.use_armor) or 0)
-            if armorValue <= 0 then Shared.throw("not_usable", "That item cannot be used.") end
-            if actor:Armor() >= armorValue then
-                Shared.throw("armor_full", "You already have better armor.")
-            end
-            Shared.Storage.Transaction(function()
-                Shared.takeFromBagTx(characterId, item.id, 1)
-                Shared.storeRequest(requestId, "inventory.use", actor, characterId, {
-                    itemId = item.id, armor = armorValue, definitionId = item.definitionId,
-                })
-            end)
-            actor:SetArmor(armorValue)
-            playUseSound(actor, def)
-            Shared.notifyCharacter(characterId)
-            Core.Notify(actor, string.format("Equipped %s armor (%d).", def.name or "Kevlar", armorValue), "success")
-            return U.Ok({ itemId = item.id, armor = armorValue })
-        end
-        if def and def.usable == "letter" then
-            if not LifeRP.Config.Get("features.letter_enabled") then Shared.throw("disabled", "Letters are disabled on this server.") end
-            net.Start("liferp_letter_open")
-            net.Send(actor)
-            return U.Ok({ itemId = item.id, letter = true })
-        end
-        if not def or def.usable ~= ITEM_USE.HEAL then Shared.throw("not_usable", "That item cannot be used.") end
-        local heal = math.max(0, tonumber(def.use_health) or 0)
-        Shared.Storage.Transaction(function()
-            Shared.takeFromBagTx(characterId, item.id, 1)
-            Shared.storeRequest(requestId, "inventory.use", actor, characterId, {
-                itemId = item.id, health = heal, definitionId = item.definitionId,
-            })
-        end)
-        actor:SetHealth(math.min(actor:GetMaxHealth(), actor:Health() + heal))
-        playUseSound(actor, def)
-        Shared.notifyCharacter(characterId)
-        return U.Ok({ itemId = item.id, health = heal })
+        return category.useItem({
+            actor = actor,
+            item = item,
+            def = def,
+            characterId = characterId,
+            requestId = requestId,
+        })
     end)
 end
+
+Shared.PlaceInventoryItem = placeInventoryItem
 
 -- =========================================================================================================
 -- Registration
@@ -165,6 +128,6 @@ ItemUse.Api("Use", useItem)
 
 ItemUse.Start(function()
     ItemUse.Action("inventory.use", function(ply, data)
-        return useItem(ply, data.itemId, data.requestId)
+        return useItem(ply, data and data.itemId, data and data.requestId)
     end, { rate = { max = 8, window = 10 } })
 end)

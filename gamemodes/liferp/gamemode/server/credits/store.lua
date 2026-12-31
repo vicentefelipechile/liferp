@@ -427,7 +427,7 @@ local function permanentWeaponClasses(ply)
                 end
             end
         end
-        local class = def and def.weapon_class
+        local class = def and Core.Service("catalog").WeaponClass(def) or ""
         if type(class) == "string" and class ~= "" and not seen[class] then
             seen[class] = true
             classes[#classes + 1] = class
@@ -561,9 +561,10 @@ local function claim(actor, entryId)
             local inventory = Core.Service("Inventory")
             local def = inventory.GetDefinition and inventory.GetDefinition(entry.item_id) or nil
             if not def then Shared.throw("item_unavailable", "The weapon item is not available.") end
+            local catalog = Core.Service("catalog")
             local metadata = {
-                adapter = def.adapter or "",
-                weapon_class = def.weapon_class or "",
+                adapter = catalog.Adapter(def),
+                weapon_class = catalog.WeaponClass(def),
                 single_use = true,
                 credit_entry = entry.id,
             }

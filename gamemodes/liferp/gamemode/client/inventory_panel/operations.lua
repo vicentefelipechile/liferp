@@ -175,7 +175,7 @@ local function showItemMenu(item, x, y)
         return
     end
 
-    if inCarried and (item.usable == "heal" or item.usable == "place") then
+    if inCarried and item.canUse then
         menu:AddOption("Use", function()
             Core.Request("inventory.use", { itemId = item.id, requestId = UI.RequestId() }, function(result)
                 Shared.afterOperation(result, "Item used.")

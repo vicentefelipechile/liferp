@@ -603,7 +603,7 @@ local function migrateMergeOffersIntoItems(payload)
                 chosen = chosen or offers[1]
             end
             local fallback = CatalogInternal.DefaultItem(item.id)
-            local fallbackCategory = CatalogInternal.DefaultCategoryId(item.id)
+            local fallbackCategory = CatalogInternal.LegacyCategoryId(item)
             if item.price == nil then
                 if chosen then
                     item.price = U.ToInt(chosen.price, 0, 1000000000) or 0
@@ -641,13 +641,7 @@ local function migrateMergeOffersIntoItems(payload)
                 end
             end
             if item.shop_tab == nil then
-                if fallbackCategory then
-                    item.shop_tab = fallbackCategory
-                elseif type(item.weapon_class) == "string" and item.weapon_class ~= "" then
-                    item.shop_tab = "shipment"
-                else
-                    item.shop_tab = "entity"
-                end
+                item.shop_tab = fallbackCategory or "entity"
             end
         end
     end
@@ -694,86 +688,6 @@ local function migrateCleanupRemovedSystems(payload)
             if job.id == "radio_host" and job.description == "Broadcasts to nearby radios and runs the city screens." then
                 job.description = "Reports the news with live TV cameras and screens."
             end
-        end
-    end
-    return payload
-end
-
-local LIVE_NEWS_ITEMS = {
-    { id = "live_news_tv", name = "Live News TV", model = "models/live_news/tv.mdl", price = 200,
-        description = "Place a TV that shows Live News channels." },
-    { id = "live_news_screen", name = "Live News Big Screen TV", model = "models/live_news/screen.mdl", price = 1500,
-        description = "Place a big screen that shows Live News channels." },
-    { id = "live_news_wall_tv", name = "Live News Wall TV", model = "models/live_news/wall_tv.mdl", price = 300,
-        description = "Place a wall-mounted TV for Live News channels." },
-    { id = "live_news_billboard", name = "Live News Billboard", model = "models/live_news/billboard.mdl", price = 5000,
-        description = "Place a billboard that shows Live News channels." },
-    { id = "live_news_operator", name = "Live News Camera Operator", model = "models/player/Group01/male_05.mdl", price = 1000,
-        description = "Hire a camera operator who follows you with a live camera." },
-}
-
-local LIVE_NEWS_WORKSHOP_ID = "3861464507"
-
-local function hasLiveNewsAddon()
-    if not SERVER then return false end
-    if file.Exists("entities/live_news_tv.lua", "LUA") then return true end
-    if file.Exists("weapons/weapon_live_news.lua", "LUA") then return true end
-    if file.Exists("lua/entities/live_news_tv.lua", "GAME") then return true end
-    if file.Exists("lua/autorun/live_news.lua", "GAME") then return true end
-    local ok, addons = pcall(engine.GetAddons)
-    if ok and type(addons) == "table" then
-        for _, addon in ipairs(addons) do
-            if tostring(addon.wsid or "") == LIVE_NEWS_WORKSHOP_ID then return true end
-        end
-    end
-    return false
-end
-
-local function addUnique(list, value)
-    if type(list) ~= "table" then return end
-    for _, existing in ipairs(list) do
-        if existing == value then return end
-    end
-    list[#list + 1] = value
-end
-
--- When the Live News addon is installed, expose its entities for the Radio Host job.
-local function migrateLiveNewsAddon(payload)
-    if not hasLiveNewsAddon() then return payload end
-    payload.catalog = type(payload.catalog) == "table" and payload.catalog or {}
-    local entity = type(payload.catalog.entity) == "table" and payload.catalog.entity or {}
-    payload.catalog.entity = entity
-    entity.items = type(entity.items) == "table" and entity.items or {}
-    local items = entity.items
-    payload.jobs = type(payload.jobs) == "table" and payload.jobs or {}
-    for index, definition in ipairs(LIVE_NEWS_ITEMS) do
-        local existing
-        for _, item in ipairs(items) do
-            if type(item) == "table" and item.id == definition.id then existing = item break end
-        end
-        if not existing then
-            existing = {
-                id = definition.id, name = definition.name, category = "Live News",
-                description = definition.description, model = definition.model,
-                width = 2, height = 2, stackable = false, max_stack = 1,
-                weapon_class = "", adapter = "", usable = "place", use_health = 0,
-                use_sound = "ui/buttonclickrelease.wav", sell_price = math.floor(definition.price / 2),
-                sellable = true, purchasable = true, enabled = true, sort = 300 + index,
-                place_class = definition.id, price = definition.price, quantity = 1, jobs = { "radio_host" },
-            }
-            items[#items + 1] = existing
-        else
-            existing.shop_tab = nil
-            if existing.price == nil then existing.price = definition.price end
-            if existing.quantity == nil then existing.quantity = 1 end
-            existing.jobs = type(existing.jobs) == "table" and existing.jobs or {}
-            addUnique(existing.jobs, "radio_host")
-        end
-    end
-    for _, job in ipairs(payload.jobs) do
-        if type(job) == "table" and job.id == "radio_host" then
-            job.weapons = type(job.weapons) == "table" and job.weapons or {}
-            addUnique(job.weapons, "weapon_live_news")
         end
     end
     return payload
@@ -1069,7 +983,7 @@ function Schema.Normalize(payload)
         normalized = migrateCleanupRemovedSystems(normalized)
     end
     normalized = migrateCatalogShape(normalized)
-    normalized = migrateLiveNewsAddon(normalized)
+    normalized = CatalogInternal.MigratePayload(normalized)
     normalized = CatalogInternal.NormalizePayload(normalized)
     return normalized
 end

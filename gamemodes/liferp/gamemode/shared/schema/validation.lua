@@ -34,7 +34,7 @@ local function validateBasic(value, definition, errors)
         if definition.min and #value == 0 and definition.min > 0 then failure(errors, definition.key, "Required.") end
         if U.HasControlCharacters(value) and kind ~= Enums.SchemaFieldKind.TEXT then failure(errors, definition.key, "Contains control characters.") end
     elseif kind == Enums.SchemaFieldKind.INT then
-        if not U.IsInteger(value) then failure(errors, definition.key, "Must be an integer.") return end
+        if not U.IsInteger(value).IsValid() then failure(errors, definition.key, "Must be an integer.") return end
         if definition.min ~= nil and value < definition.min then failure(errors, definition.key, "Below minimum.") end
         if definition.max ~= nil and value > definition.max then failure(errors, definition.key, "Above maximum.") end
     elseif kind == Enums.SchemaFieldKind.NUMBER then

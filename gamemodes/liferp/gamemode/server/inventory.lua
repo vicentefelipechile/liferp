@@ -290,8 +290,8 @@ end
 
 local function metadataForDefinition(def)
     return {
-        adapter = def.adapter or "",
-        weapon_class = def.weapon_class or "",
+        adapter = CatalogInternal.Adapter(def),
+        weapon_class = CatalogInternal.WeaponClass(def),
     }
 end
 
@@ -317,14 +317,8 @@ local function insertItemTx(characterId, def, quantity, location, fields)
     return instanceId
 end
 
--- Catalog flag decides batch behavior so addons do not need gamemode id checks.
 local function isWeaponBatch(def)
-    if type(def) ~= "table" then return false end
-    if type(def.weapon_class) ~= "string" or def.weapon_class == "" then return false end
-    if def.weapon_batch == false then return false end
-    if def.weapon_batch == true then return true end
-    -- Older catalogs omit the flag: shop weapons are batches; loadout-only tools are not.
-    return def.purchasable ~= false or def.sellable ~= false
+    return CatalogInternal.IsWeaponBatch(def)
 end
 
 local function isStackable(def)
@@ -372,15 +366,16 @@ local function findWeaponByInstance(ply, instanceId)
 end
 
 local function adapterFor(item, def)
-    local adapterId = (def and def.adapter) or (item.metadata and item.metadata.adapter) or ""
+    local adapterId = def and CatalogInternal.Adapter(def) or ""
+    if adapterId == "" then adapterId = item.metadata and item.metadata.adapter or "" end
     if adapterId == "" then adapterId = "swep" end
     return Shared.adapters[adapterId], adapterId
 end
 
 local function weaponClassFor(item, def)
-    local class = def and def.weapon_class or nil
+    local class = def and CatalogInternal.WeaponClass(def) or ""
     if type(class) ~= "string" or class == "" then
-        class = item.metadata and item.metadata.weapon_class
+        class = item.metadata and item.metadata.weapon_class or ""
     end
     return class
 end
@@ -531,55 +526,8 @@ local function registerWeaponAdapter(adapterId, contract)
     return U.Ok(true)
 end
 
-local function validateConfig(payload)
-    local errors = {}
-    for _, entry in ipairs(CatalogInternal.ItemsWithPaths(payload)) do
-        local item, path = entry.item, entry.path
-        if not util.IsValidModel(item.model) then
-            errors[#errors + 1] = {
-                key = path .. ".model",
-                message = "Installed model not found: " .. tostring(item.model),
-            }
-        end
-        local adapterId = item.adapter
-        if adapterId == nil or adapterId == "" then adapterId = "swep" end
-        if not Shared.adapters[adapterId] then
-            errors[#errors + 1] = {
-                key = path .. ".adapter",
-                message = "No weapon adapter is registered as " .. tostring(adapterId) .. ".",
-            }
-        end
-        local containerCols = item.container_cols == nil and 0 or item.container_cols
-        local containerRows = item.container_rows == nil and 0 or item.container_rows
-        if not U.IsInteger(containerCols) or containerCols < 0 or containerCols > 12 then
-            errors[#errors + 1] = {
-                key = path .. ".container_cols",
-                message = "Container columns must be 0-12 (0 = not a container).",
-            }
-        end
-        if not U.IsInteger(containerRows) or containerRows < 0 or containerRows > 12 then
-            errors[#errors + 1] = {
-                key = path .. ".container_rows",
-                message = "Container rows must be 0-12 (0 = not a container).",
-            }
-        end
-        if ((tonumber(containerCols) or 0) > 0) ~= ((tonumber(containerRows) or 0) > 0) then
-            errors[#errors + 1] = {
-                key = path .. ".container_cols",
-                message = "Container columns and rows must both be set or both be 0.",
-            }
-        end
-        if item.weapon_class and item.weapon_class ~= "" then
-            if not U.HasWeaponClass(item.weapon_class) then
-                errors[#errors + 1] = {
-                    key = path .. ".weapon_class",
-                    message = "Installed weapon class not found: " .. tostring(item.weapon_class),
-                }
-            end
-        end
-    end
-    if #errors > 0 then return U.Err("invalid_config", "Inventory configuration is invalid.", errors) end
-    return U.Ok(true)
+Shared.HasAdapter = function(adapterId)
+    return Shared.adapters[adapterId] ~= nil
 end
 
 local function canReload()
@@ -656,7 +604,6 @@ Shared.NotifyInventory = notifyInventory
 Inventory.RawApi("GetDefinition")
 Inventory.Api("GetDefinition", getDefinition)
 Inventory.Api("RegisterWeaponAdapter", registerWeaponAdapter)
-Inventory.Api("ValidateConfig", validateConfig)
 
 Inventory.Init(function(ctx)
     Shared.Storage = ctx.Service("Storage")

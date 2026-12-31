@@ -281,7 +281,7 @@ local function addField(content, definition)
         control.OnValueChanged = function(_, raw)
             local number = tonumber(raw)
             local valid = U.IsFiniteNumber(number) and number >= definition.min and number <= definition.max
-                and (definition.type ~= "int" or U.IsInteger(number))
+                and (definition.type ~= "int" or U.IsInteger(number).IsValid())
             if valid then
                 update(number)
             else

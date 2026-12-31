@@ -309,7 +309,7 @@ end
 local function validateConfig(payload)
     for _, entry in ipairs(LifeRP.Internal.Catalog.ItemsWithPaths(payload)) do
         local item = entry.item
-        if item.sell_price ~= nil and (not U.IsInteger(item.sell_price) or item.sell_price < 0) then
+        if item.sell_price ~= nil and not U.IsInteger(item.sell_price).AtLeast(0) then
             return U.Err("invalid_config", "Invalid sell price.", {
                 { key = entry.path .. ".sell_price", message = "Sell price must be a non-negative integer." },
             })

@@ -9,7 +9,6 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
-local Enums = LifeRP.Enums
 
 -- =========================================================================================================
 -- Constants
@@ -28,24 +27,12 @@ local BASE_ITEM_FIELDS = {
     { "category", "Category", "string", nil, "Shop grouping label for this item." },
     { "description", "Description", "text", nil, "Text shown to players in menus." },
     { "model", "World model", "string", nil, "World model path (.mdl) of the item." },
-    { "width", "Bag width (cells)", "number", nil, "Width inside the bag grid." },
-    { "height", "Bag height (cells)", "number", nil, "Height inside the bag grid." },
-    { "container_cols", "Container columns granted while equipped (0 = none)", "number", nil, "Extra storage columns while equipped." },
-    { "container_rows", "Container rows granted while equipped (0 = none)", "number", nil, "Extra storage rows while equipped." },
-    { "stackable", "Allow stacking", "bool", nil, "Whether copies stack into one pile." },
-    { "max_stack", "Maximum items per stack (1 if stacking is off)", "number", nil, "Units per stack." },
-    { "weapon_class", "Installed weapon class (optional)", "string", nil, "Weapon class given while equipped (empty = no weapon)." },
-    { "weapon_batch", "Deliver and store as a weapon batch", "bool", nil, "Drops as a shipment instead of a loose weapon." },
-    { "adapter", "Weapon adapter", "choice", { { "", "None" }, { "swep", "Native / scripted weapon" } }, "How the equipped weapon object is created." },
-    { "usable", "Use action", "choice", { { "none", "No use action" }, { "heal", "Restore health" }, { "place", "Place in the world" }, { "armor", "Equip armor" }, { "letter", "Read letter" } }, "Action when the item is used." },
-    { "use_health", "Health restored", "number", nil, "Health restored on use (0 = none)." },
-    { "use_sound", "Sound played on use (path under sound/, empty for none)", "string", nil, "Sound played when the item is used." },
     { "price", "Shop price", "number", nil, "Price paid in the shop, in server currency." },
     { "quantity", "Shop quantity", "number", nil, "Units delivered per purchase." },
     { "jobs", "Allowed jobs (empty = everyone)", "list", "jobs", "Jobs allowed to buy this item." },
     { "sellable", "Allow selling", "bool", nil, "Whether players can sell it back." },
-    { "purchasable", "Allow buying in the shop", "bool", nil, "Whether it appears in the shop." },
     { "sell_price", "Sell value (buyback)", "number", nil, "Paid to the player when selling this item." },
+    { "purchasable", "Allow buying in the shop", "bool", nil, "Whether it appears in the shop." },
     { "enabled", "Available", "bool", nil, "Whether the item exists in game." },
     { "sort", "Display order", "number", nil, "Lower shows first." },
 }
@@ -57,6 +44,8 @@ local ERROR_BAD_PRICE = "That item has an invalid price."
 
 Shared.categories = Shared.categories or {}
 Shared.byId = Shared.byId or {}
+Shared.purchaseInterceptors = Shared.purchaseInterceptors or {}
+Shared.itemCategories = Shared.itemCategories or {}
 
 -- =========================================================================================================
 -- Helpers
@@ -121,19 +110,12 @@ local function baseShopRow(category, item)
 end
 
 local function normalizeItem(category, item, payload)
-    local default = type(item.id) == "string" and findDefaultItem(category, item.id) or nil
-    if default then
-        for key, value in pairs(default) do
-            if item[key] == nil then item[key] = U.Copy(value) end
-        end
-    end
     if item.price == nil then item.price = 0 end
     if item.quantity == nil then item.quantity = 1 end
     if item.jobs == nil then item.jobs = {} end
     if item.enabled == nil then item.enabled = true end
     if item.sort == nil then item.sort = 100 end
-    if item.usable == "" then item.usable = "none" end
-    item.shop_tab = nil
+    if item.shop_tab ~= nil then item.shop_tab = nil end
     if category.normalize then category.normalize(item, { category = category, payload = payload }) end
 end
 
@@ -180,7 +162,7 @@ local function defaultPurchase(ctx)
     end)
 
     economy.notifyCharacter(characterId)
-    Core.Service("Inventory").NotifyCharacter(characterId)
+    if category.afterPurchase then category.afterPurchase(ctx, stored) end
     return U.Ok(stored)
 end
 
@@ -273,15 +255,34 @@ function Shared.DefaultCategoryId(itemId)
     return nil
 end
 
+function Shared.LegacyCategoryId(item)
+    if type(item) ~= "table" then return nil end
+    if type(item.shop_tab) == "string" and Shared.byId[item.shop_tab] then return item.shop_tab end
+    local defaultCategory = type(item.id) == "string" and Shared.DefaultCategoryId(item.id) or nil
+    if defaultCategory then return defaultCategory end
+    for _, category in ipairs(orderedCategories()) do
+        if not category.legacyFallback and category.matchLegacy and category.matchLegacy(item) then
+            return category.id
+        end
+    end
+    for _, category in ipairs(orderedCategories()) do
+        if category.legacyFallback and category.matchLegacy and category.matchLegacy(item) then
+            return category.id
+        end
+    end
+    for _, category in ipairs(orderedCategories()) do
+        if category.legacyFallback then return category.id end
+    end
+    local categories = orderedCategories()
+    return categories[1] and categories[1].id or nil
+end
+
 function Shared.NewItem(categoryId)
     local category = Shared.byId[categoryId]
     if not category then return nil end
     local record = category.newItem and category.newItem() or {}
     local defaults = {
-        id = "", name = "", category = "Gear", description = "", model = "",
-        width = 1, height = 1, container_cols = 0, container_rows = 0,
-        stackable = false, max_stack = 1, weapon_class = "", adapter = "",
-        weapon_batch = false, usable = "none", use_health = 0, use_armor = 0, use_sound = "",
+        id = "", name = "", category = "", description = "", model = "",
         price = 0, quantity = 1, jobs = {}, sellable = true, sell_price = 0,
         purchasable = true, enabled = true, sort = 100,
     }
@@ -375,6 +376,73 @@ function Shared.FindItem(itemId)
     return nil
 end
 
+function Shared.CategoryOfItem(item, payload)
+    local itemId = type(item) == "table" and item.id or item
+    if type(itemId) ~= "string" then return nil end
+    if type(payload) == "table" then
+        local _, declared = Shared.FindItemInPayload(payload, itemId)
+        if declared then return declared end
+    end
+    local category = Shared.itemCategories[itemId]
+    if category then return category end
+    for _, candidate in ipairs(orderedCategories()) do
+        for _, entry in ipairs(runtimeCategoryItems(candidate)) do
+            if type(entry) == "table" and entry.id == itemId then
+                Shared.itemCategories[itemId] = candidate
+                return candidate
+            end
+        end
+    end
+    return nil
+end
+
+local function resolveItemArgument(item, payload)
+    if type(item) ~= "string" then return item end
+    if type(payload) == "table" then
+        local found = Shared.FindItemInPayload(payload, item)
+        if found then return found end
+    end
+    return Shared.FindItem(item) or item
+end
+
+function Shared.WeaponClass(item, payload)
+    local category = Shared.CategoryOfItem(item, payload)
+    if category and category.weaponClass then return category.weaponClass(resolveItemArgument(item, payload)) or "" end
+    return ""
+end
+
+function Shared.Adapter(item, payload)
+    local category = Shared.CategoryOfItem(item, payload)
+    if category and category.adapter then return category.adapter(resolveItemArgument(item, payload)) or "" end
+    return ""
+end
+
+function Shared.IsWeaponBatch(item, payload)
+    local category = Shared.CategoryOfItem(item, payload)
+    if category and category.isWeaponBatch then return category.isWeaponBatch(resolveItemArgument(item, payload)) == true end
+    return false
+end
+
+function Shared.CanUseItem(item, payload)
+    local category = Shared.CategoryOfItem(item, payload)
+    if category and category.canUseItem then return category.canUseItem(resolveItemArgument(item, payload)) == true end
+    return false
+end
+
+function Shared.ArmorValue(item, payload)
+    local category = Shared.CategoryOfItem(item, payload)
+    if category and category.armorValue then return tonumber(category.armorValue(resolveItemArgument(item, payload))) or 0 end
+    return 0
+end
+
+function Shared.CanStorePlacedEntity(item, payload)
+    local category = Shared.CategoryOfItem(item, payload)
+    if category and category.canStorePlacedEntity then
+        return category.canStorePlacedEntity(resolveItemArgument(item, payload)) == true
+    end
+    return false
+end
+
 function Shared.CanBuyItem(item, character)
     return canBuyItem(item, character)
 end
@@ -433,17 +501,46 @@ function Shared.ResolvePurchase(itemId, character)
     return { item = item, decl = category, price = price, quantity = quantity }
 end
 
+function Shared.RegisterPurchaseInterceptor(itemId, interceptor)
+    if type(itemId) ~= "string" or itemId == "" then error("RegisterPurchaseInterceptor requires an item id", 2) end
+    if type(interceptor) ~= "table" then error("RegisterPurchaseInterceptor requires a handler table", 2) end
+    Shared.purchaseInterceptors[itemId] = interceptor
+end
+
+function Shared.UnregisterPurchaseInterceptor(itemId)
+    Shared.purchaseInterceptors[itemId] = nil
+end
+
 function Shared.CompletePurchase(offer, ctx)
     ctx.decl = offer.decl
     ctx.item = offer.item
     ctx.price = offer.price
     ctx.quantity = offer.quantity
-    if offer.decl.purchase then return offer.decl.purchase(ctx) end
-    return defaultPurchase(ctx)
+    local interceptor = Shared.purchaseInterceptors[offer.item.id]
+    local result
+    if interceptor and interceptor.purchase then
+        result = interceptor.purchase(ctx)
+    elseif offer.decl.purchase then
+        result = offer.decl.purchase(ctx)
+    else
+        result = defaultPurchase(ctx)
+    end
+    if type(result) == "table" and result.ok and type(result.data) == "table" then
+        result.data.category = offer.decl.id
+    end
+    return result
 end
 
 function Shared.ReplayPurchase(data)
-    if type(data) ~= "table" or type(data.category) ~= "string" then return end
+    if type(data) ~= "table" then return end
+    if type(data.itemId) == "string" then
+        local interceptor = Shared.purchaseInterceptors[data.itemId]
+        if interceptor and interceptor.replay then
+            interceptor.replay(data)
+            return
+        end
+    end
+    if type(data.category) ~= "string" then return end
     local category = Shared.byId[data.category]
     if category and category.onReplay then category.onReplay(data) end
 end
@@ -463,22 +560,24 @@ function Shared.MigrateLegacyItems(payload)
     local legacy = type(payload.items) == "table" and payload.items or {}
     for _, item in ipairs(legacy) do
         if type(item) == "table" then
-            local category = type(item.shop_tab) == "string" and Shared.byId[item.shop_tab] or nil
-            if not category then
-                local defaultCategoryId = type(item.id) == "string" and Shared.DefaultCategoryId(item.id) or nil
-                category = defaultCategoryId and Shared.byId[defaultCategoryId] or nil
-            end
-            if not category then
-                local weapon = type(item.weapon_class) == "string" and item.weapon_class ~= ""
-                category = Shared.byId[weapon and "shipment" or "entity"] or orderedCategories()[1]
-            end
+            local categoryId = Shared.LegacyCategoryId(item)
+            local category = categoryId and Shared.byId[categoryId] or orderedCategories()[1]
             item.shop_tab = nil
-            local bucket = catalog[category.id]
-            bucket.items[#bucket.items + 1] = item
+            if category then
+                local bucket = catalog[category.id]
+                bucket.items[#bucket.items + 1] = item
+            end
         end
     end
     payload.items = nil
     payload.offers = nil
+    return payload
+end
+
+function Shared.MigratePayload(payload)
+    for _, category in ipairs(orderedCategories()) do
+        if category.migrate then category.migrate(payload, category) end
+    end
     return payload
 end
 
@@ -543,68 +642,10 @@ function Shared.ValidatePayload(payload, errors, options)
                         if type(item.model) ~= "string" or item.model == "" or #item.model > 256 then
                             failure(errors, prefix .. ".model", "Model path is required.")
                         end
-                        if not U.IsInteger(item.width) or item.width < 1 or item.width > 8 then
-                            failure(errors, prefix .. ".width", "Width must be 1-8.")
-                        end
-                        if not U.IsInteger(item.height) or item.height < 1 or item.height > 8 then
-                            failure(errors, prefix .. ".height", "Height must be 1-8.")
-                        end
-                        if type(item.stackable) ~= "boolean" then
-                            failure(errors, prefix .. ".stackable", "Stackable must be true or false.")
-                        end
-                        local maxStack = U.ToInt(item.max_stack, 1, 999)
-                        if not maxStack then
-                            failure(errors, prefix .. ".max_stack", "Max stack must be 1-999.")
-                        elseif item.stackable == false and maxStack ~= 1 then
-                            failure(errors, prefix .. ".max_stack", "Non-stackable items must use max_stack 1.")
-                        end
-                        if item.weapon_class ~= nil and type(item.weapon_class) ~= "string" then
-                            failure(errors, prefix .. ".weapon_class", "Weapon class must be text.")
-                        elseif type(item.weapon_class) == "string" and item.weapon_class ~= "" and options.hasWeapon
-                            and not options.hasWeapon(item.weapon_class) then
-                            failure(errors, prefix .. ".weapon_class", "Installed weapon class not found: " .. item.weapon_class)
-                        end
-                        if item.weapon_batch ~= nil and type(item.weapon_batch) ~= "boolean" then
-                            failure(errors, prefix .. ".weapon_batch", "Weapon batch must be true or false.")
-                        end
-                        if item.weapon_batch == true and (type(item.weapon_class) ~= "string" or item.weapon_class == "") then
-                            failure(errors, prefix .. ".weapon_batch", "Weapon batches require a weapon class.")
-                        end
-                        if item.adapter ~= nil and type(item.adapter) ~= "string" then
-                            failure(errors, prefix .. ".adapter", "Adapter must be text.")
-                        end
-                        if item.usable ~= nil and not Enums.Is(Enums.ItemUse, item.usable) then
-                            failure(errors, prefix .. ".usable", "Invalid use action.")
-                        end
-                        if item.use_health ~= nil and (not U.IsInteger(item.use_health) or item.use_health < 0 or item.use_health > 1000) then
-                            failure(errors, prefix .. ".use_health", "Healing amount must be 0-1000.")
-                        end
-                        if item.use_armor ~= nil and (not U.IsInteger(item.use_armor) or item.use_armor < 0 or item.use_armor > 1000) then
-                            failure(errors, prefix .. ".use_armor", "Armor amount must be 0-1000.")
-                        end
-                        if item.use_sound ~= nil and (type(item.use_sound) ~= "string" or #item.use_sound > 160) then
-                            failure(errors, prefix .. ".use_sound", "Use sound must be text up to 160 characters.")
-                        end
-                        if item.sell_price ~= nil and (not U.IsInteger(item.sell_price) or item.sell_price < 0 or item.sell_price > 1000000000) then
-                            failure(errors, prefix .. ".sell_price", "Sell price must be a non-negative integer.")
-                        end
-                        if item.sellable ~= nil and type(item.sellable) ~= "boolean" then
-                            failure(errors, prefix .. ".sellable", "Sellable must be true or false.")
-                        end
-                        if item.purchasable ~= nil and type(item.purchasable) ~= "boolean" then
-                            failure(errors, prefix .. ".purchasable", "Purchasable must be true or false.")
-                        end
-                        if item.place_class ~= nil and (type(item.place_class) ~= "string"
-                            or (item.place_class ~= "" and not item.place_class:match("^[a-z][a-z0-9_]*$"))) then
-                            failure(errors, prefix .. ".place_class", "Place class must be a lowercase entity class.")
-                        end
-                        if item.max_owned ~= nil and (not U.IsInteger(item.max_owned) or item.max_owned < 0 or item.max_owned > 99) then
-                            failure(errors, prefix .. ".max_owned", "Max owned must be 0-99.")
-                        end
-                        if item.price ~= nil and (not U.IsInteger(item.price) or item.price < 0 or item.price > 1000000000) then
+                        if item.price == nil or not U.IsInteger(item.price).Between(0, 1000000000) then
                             failure(errors, prefix .. ".price", "Shop price must be a non-negative integer.")
                         end
-                        if item.quantity ~= nil and (not U.IsInteger(item.quantity) or item.quantity < 1 or item.quantity > 100) then
+                        if item.quantity == nil or not U.IsInteger(item.quantity).Between(1, 100) then
                             failure(errors, prefix .. ".quantity", "Shop quantity must be an integer from 1 to 100.")
                         end
                         if item.jobs ~= nil then
@@ -626,22 +667,20 @@ function Shared.ValidatePayload(payload, errors, options)
                                 end
                             end
                         end
+                        if item.sell_price ~= nil and not U.IsInteger(item.sell_price).Between(0, 1000000000) then
+                            failure(errors, prefix .. ".sell_price", "Sell price must be a non-negative integer.")
+                        end
+                        if item.sellable ~= nil and type(item.sellable) ~= "boolean" then
+                            failure(errors, prefix .. ".sellable", "Sellable must be true or false.")
+                        end
+                        if item.purchasable ~= nil and type(item.purchasable) ~= "boolean" then
+                            failure(errors, prefix .. ".purchasable", "Purchasable must be true or false.")
+                        end
                         if item.enabled ~= nil and type(item.enabled) ~= "boolean" then
                             failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
                         end
-                        if item.sort ~= nil and (not U.IsInteger(item.sort) or item.sort < 0 or item.sort > 100000) then
+                        if item.sort ~= nil and not U.IsInteger(item.sort).Between(0, 100000) then
                             failure(errors, prefix .. ".sort", "Sort must be a non-negative integer.")
-                        end
-                        local containerCols = item.container_cols == nil and 0 or item.container_cols
-                        local containerRows = item.container_rows == nil and 0 or item.container_rows
-                        if not U.IsInteger(containerCols) or containerCols < 0 or containerCols > 12 then
-                            failure(errors, prefix .. ".container_cols", "Container columns must be 0-12 (0 = not a container).")
-                        end
-                        if not U.IsInteger(containerRows) or containerRows < 0 or containerRows > 12 then
-                            failure(errors, prefix .. ".container_rows", "Container rows must be 0-12 (0 = not a container).")
-                        end
-                        if (containerCols > 0) ~= (containerRows > 0) then
-                            failure(errors, prefix .. ".container_cols", "Container columns and rows must both be set or both be 0.")
                         end
                         if category.validate then
                             category.validate(item, {
@@ -657,6 +696,19 @@ function Shared.ValidatePayload(payload, errors, options)
             end
         end
     end
+end
+
+local function refreshItemCategories()
+    local index = {}
+    for _, category in ipairs(orderedCategories()) do
+        local list = LifeRP.Config.Get(category.configKey)
+        if type(list) == "table" then
+            for _, item in ipairs(list) do
+                if type(item) == "table" and type(item.id) == "string" then index[item.id] = category end
+            end
+        end
+    end
+    Shared.itemCategories = index
 end
 
 -- =========================================================================================================
@@ -687,7 +739,27 @@ Catalog.RawApi("DefaultItem")
 Catalog.Api("DefaultItem", Shared.DefaultItem)
 Catalog.RawApi("NeedsBagSpace")
 Catalog.Api("NeedsBagSpace", Shared.NeedsBagSpace)
+Catalog.RawApi("WeaponClass")
+Catalog.Api("WeaponClass", Shared.WeaponClass)
+Catalog.RawApi("Adapter")
+Catalog.Api("Adapter", Shared.Adapter)
+Catalog.RawApi("IsWeaponBatch")
+Catalog.Api("IsWeaponBatch", Shared.IsWeaponBatch)
+Catalog.RawApi("CanUseItem")
+Catalog.Api("CanUseItem", Shared.CanUseItem)
+Catalog.RawApi("CanStorePlacedEntity")
+Catalog.Api("CanStorePlacedEntity", Shared.CanStorePlacedEntity)
+Catalog.RawApi("ArmorValue")
+Catalog.Api("ArmorValue", Shared.ArmorValue)
 
 Catalog.Init(function(ctx)
     ctx.SetService(Shared)
+end)
+
+Catalog.Start(function(ctx)
+    refreshItemCategories()
+    LifeRP.Config.OnChange("catalog.item_categories", refreshItemCategories)
+    ctx.OnCleanup(function()
+        LifeRP.Config.OnChange("catalog.item_categories", nil)
+    end)
 end)

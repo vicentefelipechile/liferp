@@ -127,8 +127,83 @@ function U.IsFiniteNumber(value)
     return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
 
+local function makeNumberCheck(value, valid)
+    local check = { _numberCheck = true, value = value, valid = valid }
+
+    local function oneArg(a, b)
+        if a == check then return b end
+        return a
+    end
+
+    local function twoArgs(a, b, c)
+        if a == check then return b, c end
+        return a, b
+    end
+
+    local function isValid()
+        return valid == true
+    end
+
+    local function greaterThan(a, b)
+        local limit = oneArg(a, b)
+        return valid and U.IsFiniteNumber(limit) and value > limit
+    end
+
+    local function greaterOrEqual(a, b)
+        local limit = oneArg(a, b)
+        return valid and U.IsFiniteNumber(limit) and value >= limit
+    end
+
+    local function lessThan(a, b)
+        local limit = oneArg(a, b)
+        return valid and U.IsFiniteNumber(limit) and value < limit
+    end
+
+    local function lessOrEqual(a, b)
+        local limit = oneArg(a, b)
+        return valid and U.IsFiniteNumber(limit) and value <= limit
+    end
+
+    local function between(a, b, c)
+        local min, max = twoArgs(a, b, c)
+        return valid and U.IsFiniteNumber(min) and U.IsFiniteNumber(max)
+            and value >= min and value <= max
+    end
+
+    local function equals(a, b)
+        local target = oneArg(a, b)
+        return valid and value == target
+    end
+
+    local function multipleOf(a, b)
+        local divisor = oneArg(a, b)
+        return valid and U.IsFiniteNumber(divisor) and divisor ~= 0 and value % divisor == 0
+    end
+
+    check.IsValid = isValid
+    check.Valid = isValid
+    check.GreaterThan = greaterThan
+    check.AtLeast = greaterOrEqual
+    check.GreaterThanOrEqual = greaterOrEqual
+    check.LessThan = lessThan
+    check.AtMost = lessOrEqual
+    check.LessThanOrEqual = lessOrEqual
+    check.Between = between
+    check.InRange = between
+    check.Equals = equals
+    check.Equal = equals
+    check.MultipleOf = multipleOf
+    check.Positive = function() return valid and value > 0 end
+    check.NonNegative = function() return valid and value >= 0 end
+    check.Negative = function() return valid and value < 0 end
+    check.NonPositive = function() return valid and value <= 0 end
+    check.NonZero = function() return valid and value ~= 0 end
+    return check
+end
+
 function U.IsInteger(value)
-    return U.IsFiniteNumber(value) and value == math.floor(value)
+    local valid = U.IsFiniteNumber(value) and value == math.floor(value)
+    return makeNumberCheck(value, valid)
 end
 
 function U.Clamp(value, min, max)
@@ -139,7 +214,7 @@ end
 
 function U.ToInt(value, min, max)
     local number = tonumber(value)
-    if not U.IsFiniteNumber(number) or number ~= math.floor(number) then return nil end
+    if not U.IsInteger(number).IsValid() then return nil end
     if min ~= nil and number < min then return nil end
     if max ~= nil and number > max then return nil end
     return number

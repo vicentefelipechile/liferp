@@ -21,6 +21,40 @@ local Catalog = CatalogRoot.Shared
 local SPAWN_DISTANCE = 120
 local SPAWN_HEIGHT = 32
 
+-- =========================================================================================================
+-- Helpers
+-- =========================================================================================================
+
+local function normalize(item)
+    if item.vehicle_class == nil then item.vehicle_class = "" end
+    if item.vehicle_script == nil then item.vehicle_script = "" end
+    item.usable = nil
+    item.use_health = nil
+    item.use_armor = nil
+    item.use_sound = nil
+    item.place_class = nil
+    item.max_owned = nil
+    item.direct_purchase = nil
+    item.weapon_class = nil
+    item.weapon_batch = nil
+    item.adapter = nil
+    item.width = nil
+    item.height = nil
+    item.stackable = nil
+    item.max_stack = nil
+    item.container_cols = nil
+    item.container_rows = nil
+end
+
+local function validate(item, ctx)
+    if type(item.vehicle_class) ~= "string" or not item.vehicle_class:match("^[%a][%w_]*$") then
+        ctx.fail("vehicle_class", "Vehicle class must be a valid entity class.")
+    end
+    if item.vehicle_script ~= nil and (type(item.vehicle_script) ~= "string" or #item.vehicle_script > 160) then
+        ctx.fail("vehicle_script", "Vehicle script must be text up to 160 characters.")
+    end
+end
+
 local DECLARATION = {
     id = "vehicle",
     order = 40,
@@ -42,37 +76,14 @@ local DECLARATION = {
     newItem = function()
         return {
             category = "Vehicles",
-            usable = "none",
-            weapon_class = "",
-            adapter = "",
-            weapon_batch = false,
-            vehicle_class = "",
-            vehicle_script = "",
-            container_cols = 0,
-            container_rows = 0,
-            stackable = false,
-            max_stack = 1,
-            sellable = false,
-            sell_price = 0,
+            vehicle_class = "", vehicle_script = "",
+            sellable = false, sell_price = 0,
         }
     end,
-    normalize = function(item)
-        if item.width == nil then item.width = 1 end
-        if item.height == nil then item.height = 1 end
-        if item.stackable == nil then item.stackable = false end
-        if item.max_stack == nil then item.max_stack = 1 end
-        if item.container_cols == nil then item.container_cols = 0 end
-        if item.container_rows == nil then item.container_rows = 0 end
-        if item.usable == nil then item.usable = "none" end
-        if item.category == nil then item.category = "Vehicles" end
-    end,
-    validate = function(item, ctx)
-        if type(item.vehicle_class) ~= "string" or not item.vehicle_class:match("^[%a][%w_]*$") then
-            ctx.fail("vehicle_class", "Vehicle class must be a valid entity class.")
-        end
-        if item.vehicle_script ~= nil and (type(item.vehicle_script) ~= "string" or #item.vehicle_script > 160) then
-            ctx.fail("vehicle_script", "Vehicle script must be text up to 160 characters.")
-        end
+    normalize = normalize,
+    validate = validate,
+    matchLegacy = function(item)
+        return type(item.vehicle_class) == "string" and item.vehicle_class ~= ""
     end,
     needsBagSpace = function()
         return false

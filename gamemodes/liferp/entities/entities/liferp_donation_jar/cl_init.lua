@@ -9,10 +9,11 @@ local DRAW_RANGE = 400
 local ANIM_SPEED = 0.35
 local ANIM_RISE = 80
 local JAR_CLASS = "liferp_donation_jar"
+local ITEM_ID = "donation_jar"
 
 local function catalogTitle()
     for _, item in ipairs(LifeRP.Catalog.Items()) do
-        if type(item) == "table" and item.place_class == JAR_CLASS and type(item.name) == "string" and item.name ~= "" then
+        if type(item) == "table" and item.id == ITEM_ID and type(item.name) == "string" and item.name ~= "" then
             return item.name
         end
     end

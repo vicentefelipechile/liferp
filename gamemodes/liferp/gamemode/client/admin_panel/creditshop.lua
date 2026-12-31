@@ -111,9 +111,10 @@ local function summaryFor(entry)
 end
 
 local function firstEligibleItemId()
-    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
-        if item.purchasable == false and item.id ~= "pocket" and item.weapon_class ~= "liferp_pocket"
-            and type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+    local data = payload() or {}
+    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(data)) do
+        local class = LifeRP.Catalog.WeaponClass(item, data)
+        if item.purchasable == false and class ~= "" and class ~= "liferp_pocket" then
             return item.id
         end
     end
@@ -121,8 +122,10 @@ local function firstEligibleItemId()
 end
 
 local function firstWeaponClass()
-    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
-        if type(item.weapon_class) == "string" and item.weapon_class ~= "" then return item.weapon_class end
+    local data = payload() or {}
+    for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(data)) do
+        local class = LifeRP.Catalog.WeaponClass(item, data)
+        if class ~= "" then return class end
     end
     return "weapon_pistol"
 end
@@ -647,19 +650,22 @@ local function buildCreditShop(sheet)
             addText("sound", "Sound on kill (optional)", record.sound)
         elseif record.kind == "weapon_skin" then
             local classes, seen = {}, {}
-            for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
-                if type(item.weapon_class) == "string" and item.weapon_class ~= "" and not seen[item.weapon_class] then
-                    seen[item.weapon_class] = true
-                    classes[#classes + 1] = { item.weapon_class, (item.name or item.weapon_class) .. " (" .. item.weapon_class .. ")" }
+            local draft = payload() or {}
+            for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(draft)) do
+                local class = LifeRP.Catalog.WeaponClass(item, draft)
+                if class ~= "" and not seen[class] then
+                    seen[class] = true
+                    classes[#classes + 1] = { class, (item.name or class) .. " (" .. class .. ")" }
                 end
             end
             addChoice("weapon_class", "Weapon class", record.weapon_class, classes)
             addText("material", "Skin material path", record.material)
         elseif record.kind == "special_weapon" or record.kind == "permanent_weapon" then
             local choices = {}
-            for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(payload() or {})) do
-                if item.purchasable == false and item.id ~= "pocket" and item.weapon_class ~= "liferp_pocket"
-                    and type(item.weapon_class) == "string" and item.weapon_class ~= "" then
+            local draft = payload() or {}
+            for _, item in ipairs(LifeRP.Catalog.ItemsFromPayload(draft)) do
+                local class = LifeRP.Catalog.WeaponClass(item, draft)
+                if item.purchasable == false and class ~= "" and class ~= "liferp_pocket" then
                     choices[#choices + 1] = { item.id, item.name or item.id }
                 end
             end

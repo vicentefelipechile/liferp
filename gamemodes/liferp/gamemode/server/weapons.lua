@@ -194,9 +194,9 @@ end
 local function catalogWeapons()
     local byClass = {}
     local ordered = {}
-    local items = LifeRP.Config.GetAll().items
-    for _, item in ipairs(items) do
-        local class = item.weapon_class
+    local catalog = Core.Service("catalog")
+    for _, item in ipairs(catalog.Items()) do
+        local class = catalog.WeaponClass(item)
         if class ~= nil and class ~= "" and not Shared.EXCLUDED[class] and not byClass[class] then
             byClass[class] = item
             ordered[#ordered + 1] = class

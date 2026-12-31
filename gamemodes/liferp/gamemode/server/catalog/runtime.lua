@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / server/catalog/runtime.lua
--- Server authority for catalog shop queries and per-category purchase listing.
+-- Server authority for catalog shop queries, category validation and per-category purchase listing.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -9,6 +9,7 @@
 
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -16,7 +17,7 @@ local U = LifeRP.Internal.Util
 
 local Runtime = Core.Extend("catalog").To("runtime")
 
-Runtime.Requires("Players")
+Runtime.Requires("Players", "Inventory")
 
 -- =========================================================================================================
 -- Main logic
@@ -37,9 +38,38 @@ local function catalogItems(ply, categoryId)
     return U.Ok({ items = catalog.ShopRows(categoryId, character) or {} })
 end
 
+local function validateConfig(payload)
+    local errors = {}
+    local inventory = Core.Service("Inventory")
+    for _, entry in ipairs(CatalogInternal.ItemsWithPaths(payload)) do
+        local item, path, category = entry.item, entry.path, entry.category
+        if not util.IsValidModel(item.model) then
+            errors[#errors + 1] = {
+                key = path .. ".model",
+                message = "Installed model not found: " .. tostring(item.model),
+            }
+        end
+        if category.validateServer then
+            category.validateServer(item, {
+                fail = function(field, message)
+                    errors[#errors + 1] = { key = path .. "." .. tostring(field), message = message }
+                end,
+                hasWeapon = function(class) return U.HasWeaponClass(class) end,
+                hasAdapter = function(adapterId) return inventory.HasAdapter(adapterId) end,
+            })
+        end
+    end
+    if #errors > 0 then
+        return U.Err("invalid_config", "Catalog configuration is invalid.", errors)
+    end
+    return U.Ok(true)
+end
+
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================
+
+Runtime.Api("ValidateConfig", validateConfig)
 
 Runtime.Start(function()
     Runtime.Action("catalog.items", function(ply, data)

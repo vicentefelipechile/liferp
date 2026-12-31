@@ -10,6 +10,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
+local CatalogInternal = LifeRP.Internal.Catalog
 
 -- =========================================================================================================
 -- Constants
@@ -286,7 +287,7 @@ local function takeFromWorldWeapon(ply, instanceId)
     local def = Shared.definition(item.definitionId)
     if not isWeaponBatch(def) then Shared.throw("not_weapon", "That is not a weapon batch.") end
     local entity = requireNearWorldItem(ply, item)
-    local class = def.weapon_class
+    local class = CatalogInternal.WeaponClass(def)
     local alreadyHas = ply:HasWeapon(class) or equippedWeaponItem(characterId, class)
     local remaining = item.quantity - 1
     local equipmentId = nil
