@@ -176,9 +176,7 @@ Ui.Start(function(ctx)
 
         Ui.OnPush("ui.open", function(data)
             if type(data) ~= "table" or type(data.menu) ~= "string" then return end
-            if data.menu == "bank" then
-                UI.OpenBank(data.data or {})
-            elseif UI.IsWorkPanel(data.menu) then
+            if UI.IsWorkPanel(data.menu) then
                 UI.OpenWorkPanel(data.menu, data.data or {})
             else
                 UI.Open(data.menu, data.data)

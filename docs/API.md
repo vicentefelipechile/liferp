@@ -203,15 +203,13 @@ Core:
 | `ValidateConfig(payload)` | Domain checks. |
 | `SendState(actor)` | Raw. Pushes balances. |
 
-Bank (terminal-gated: `economy.bank_range`, error `not_at_bank`):
+Bank (headless server API; no world terminal, entity or chat command):
 
 | Function | Notes |
 | --- | --- |
-| `Deposit(actor, amount, requestId)` | Cash → bank. |
-| `Withdraw(actor, amount, requestId)` | Bank → cash. |
+| `Deposit(actor, amount, requestId)` | Cash → bank; callable by server addons or the `economy.deposit` request. |
+| `Withdraw(actor, amount, requestId)` | Bank → cash; callable by server addons or the `economy.withdraw` request. |
 | `BankHistory(actor, limit)` | Signed entries with counterparty, resulting cash/bank and ledger id. |
-| `BankTerminals()` | Placed bank terminal definitions for the map. |
-| `PlaceBankTerminal(actor, name, requestId)` / `RemoveBankTerminal(actor, terminalId, requestId)` | Admin placement (audited). |
 
 Death penalty (cash only, never bank; arrest alone never charges):
 
@@ -520,10 +518,10 @@ persisted, so existing data needs no migration.
 
 ## Network actions
 
-125 client→server actions are registered (counted 2026-12-18). Grouped
+122 client→server actions are registered (updated 2026-12-31). Grouped
 complete list; payloads and rejections are defined by the owning module.
 
-- `admin.*` (33): audit, bankTerminalPlace, bankTerminalRemove, buyerPlace,
+- `admin.*` (31): audit, buyerPlace,
   buyerRemove, clandestinePointPlace, clandestinePointRemove,
   collectionPlace, collectionRemove, craftStationPlace, craftStationRemove,
   economyAdjust, entityClasses, health, inspectItem, open, policeRelease,
@@ -535,7 +533,7 @@ complete list; payloads and rejections are defined by the owning module.
 - `collection.*` (4): cancel, finish, list, start.
 - `config.*` (9): capturePosition, discardDraft, history, importDraft,
   panel, public, publish, revert, saveDraft.
-- `economy.*` (42): balance, balances, bankHistory, bankTerminals, buyers,
+- `economy.*` (41): balance, balances, bankHistory, buyers,
   clandestineInfo, clandestineSell, computeDeathPenalty, contractAccept,
   contractCancel, contractCreate, contractDeliver, contractList, craftClaim,
   craftStart, craftStatus, deathPenaltyQuote, deposit, firstIncome,
@@ -558,7 +556,7 @@ Chat commands (27): `/help`, `/ooc`, `/me`, `/ano`, `/character`, `/inventory`,
 `/properties`, `/doorinfo`, `/arrest`, `/release`, `/heal`, `/cleanupprops`,
 `/shareprops`, `/unshareprops`, `/propfriends`, `/shareprop`, `/unshareprop`,
 `/propowner`,
-plus the proximity work-panel commands `/bank`, `/pay`, `/trade`,
+plus the proximity work-panel commands `/pay`, `/trade`,
 `/contracts`, `/market`, `/craft`, `/clandestine`, `/collect`, `/sell`.
 Console commands: `liferp_health`, `liferp_modules`, `liferp_reload`,
 `liferp_privileges`, `liferp_admin`; client-side `liferp_menu`,
@@ -643,7 +641,7 @@ The main groups:
 - `players`: respawn delay, idle threshold.
 - `inventory`: bag grid, confiscated grid, pocket grid, pocketable entities, pickup/drop range.
 - `inventory.max_world_items`: global limit of live LifeRP world items, default 256 (16–1024). Manual drops reject before mutation at capacity; death overflow moves to recovery.
-- `economy`: max balance, sell percentage, salary toggle/interval/AFK/arrest rules, currency, death-penalty percent/rounding/min/max, and the proximity ranges (`bank_range` 150, `direct_pay_range` 160, `trade_range` 180, `contract_range` 200, `craft_range` 180, `service_range` 180, `clandestine_range` 180).
+- `economy`: max balance, sell percentage, salary toggle/interval/AFK/arrest rules, currency, death-penalty percent/rounding/min/max, and the proximity ranges (`direct_pay_range` 160, `trade_range` 180, `contract_range` 200, `craft_range` 180, `service_range` 180, `clandestine_range` 180).
 - `properties`: enable, default door price, doors per account, access entries, resale percent (default 60), rental price/duration.
 - `police`: enable, arrest duration, range.
 - `protection`: enable, prop limit per player, global prop limit (default 200), disconnect grace seconds (default 120), damage, physgun, allowed tools.

@@ -29,7 +29,6 @@ local COMMANDS = {
     { "buy", "Buy the door you are looking at" },
     { "door", "Lock or unlock your door" },
     { "inventory", "Open inventory" },
-    { "bank", "Open a nearby bank terminal" },
     { "pay", "Open a nearby pay terminal" },
     { "trade", "Open a nearby trade terminal" },
     { "market", "Open a nearby market terminal" },

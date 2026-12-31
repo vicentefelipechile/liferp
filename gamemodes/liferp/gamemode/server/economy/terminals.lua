@@ -10,7 +10,7 @@
 local Core = LifeRP.Core
 local U = LifeRP.Internal.Util
 local Enums = LifeRP.Enums
-Enums.Define("TerminalKind", { "bank", "pay", "trade", "contracts", "market" })
+Enums.Define("TerminalKind", { "pay", "trade", "contracts", "market" })
 local A = LifeRP.Internal.Admin
 
 -- =========================================================================================================

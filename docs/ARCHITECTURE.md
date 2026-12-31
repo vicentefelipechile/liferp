@@ -41,7 +41,7 @@ Infrastructure categories `base` (util, grid, enums, privileges) and
 `shared/loader.lua` discovers every Lua script at boot; there is no
 hand-written script manifest for scripts or addons.
 
-- `shared/<domain>/`, `server/<domain>/` and `client/<domain>/` are module folder trees. Hierarchy is expressed by dotted module names that mirror the path: `server/economy/bank/terminals.lua` defines `economy.bank.terminals`, enforced at load (exactly one declaration, name must match the path, otherwise boot fails). Each file is an independent chunk in the global environment (like `include()`): it declares its own imports (`local Core = LifeRP.Core`, …), keeps file-private helpers as plain `local function`, and shares only what it explicitly publishes — category-shared state/helpers live on the category root's `Shared` table, cross-module calls go through `ctx.Service("categoria.sub")` at call time. There are no `context.lua`/`api.lua` dump files and no bound order beyond parents-before-children at boot.
+- `shared/<domain>/`, `server/<domain>/` and `client/<domain>/` are module folder trees. Hierarchy is expressed by dotted module names that mirror the path: `server/economy/terminals.lua` defines `economy.terminals`, enforced at load (exactly one declaration, name must match the path, otherwise boot fails). Each file is an independent chunk in the global environment (like `include()`): it declares its own imports (`local Core = LifeRP.Core`, …), keeps file-private helpers as plain `local function`, and shares only what it explicitly publishes — category-shared state/helpers live on the category root's `Shared` table, cross-module calls go through `ctx.Service("categoria.sub")` at call time. There are no `context.lua`/`api.lua` dump files and no bound order beyond parents-before-children at boot.
 - Standalone files directly under `shared/`, `server/` and `client/` load the same way (single-file modules such as `server/storage.lua`, `server/jobs.lua`, `client/theme.lua`; category roots such as `server/economy.lua`).
 - Shared boot order is fixed: `shared/core/modules.lua` first (`Core.Extend`), then `shared/base.lua` and `shared/base/*`, then the rest of `shared/core/*`, then the remaining shared files and folders. Alphabetical order alone would load `shared/base.lua` before `Extend` exists.
 - Reload is per defining file: the loader records which file defined each module, so reloading a submodule re-executes only its file. Legacy single-file modules keep their declared `reload` path.
@@ -242,7 +242,7 @@ paint. No dashboard sidebar, rounded decoration, DHTML or external assets.
 
 ### Player workspace
 
-- **F1** Help, **F2** Characters, **F4** main menu: Jobs, Shop, Properties, Character, Help and Admin tabs only (horizontal `LifeRP.TabSheet`). F4 toggles (`gm_showspare2`). **Hard rule (AGENTS.md §6): no gameplay feature may be added as an F4 tab.** Banking, payments, trade, contracts, crafting, market, collection, selling, clandestine sales and similar are opened from world entities/work objects (crafting stations, bank/service terminals, buyer points, collection nodes, clandestine points, player shops) via dedicated work panels (`UI.RegisterWorkPanel`), plus their proximity commands (`/bank`, `/craft`, `/pay`, `/trade`, `/contracts`, `/market`, `/collect`, `/sell`, `/clandestine`).
+- **F1** Help, **F2** Characters, **F4** main menu: Jobs, Shop, Properties, Character, Help and Admin tabs only (horizontal `LifeRP.TabSheet`). F4 toggles (`gm_showspare2`). **Hard rule (AGENTS.md §6): no gameplay feature may be added as an F4 tab.** Payments, trade, contracts, crafting, market, collection, selling, clandestine sales and similar are opened from world entities/work objects (crafting stations, service terminals, buyer points, collection nodes, clandestine points, player shops) via dedicated work panels (`UI.RegisterWorkPanel`), plus their proximity commands (`/craft`, `/pay`, `/trade`, `/contracts`, `/market`, `/collect`, `/sell`, `/clandestine`). The bank account system is headless and exposed through `LifeRP.Economy` for addons.
 - **Jobs / shop:** compact searchable rows grouped by category, job color swatches, salary/slots or prices, explicit empty results. A category the player does not qualify for is omitted entirely. Purchases show an in-flight state to prevent repeated clicks.
 - **Inventory:** full-screen panel opened by `/inventory` or the pocket weapon's toggle (the pocket item must be present in the loadout; it cannot be dropped, sold or confiscated). It shows all carried grids together: bag, pocket and worn holders. Left-click selects/deselects (resolved on release — presses bubble to parents); right-click opens contextual actions; only drag/drop moves items, with a full-footprint ghost, validity preview, `R` rotate while dragging or in place, and drag-out-to-drop. Moves are server-authoritative with optimistic redraw and server resync. A closed inventory does not reopen for a late snapshot reply.
 - **Characters:** compact selection rows, Continue for the current character, slot availability, name validation and creation progress.
@@ -413,9 +413,9 @@ panel), register a client menu instead:
 `LifeRP.UI.RegisterMenu("bounty_stats", function(data) ... end)` and open
 it through the same `Core.OpenMenu` channel. The built-in world panels
 (pay, trade, contracts, craft, market, clandestine, collect, sell) use
-the same registry; the bank ATM panel is special-cased in `client/ui.lua`.
-Keep the additive rule for the F4 menu: gameplay features belong in world
-objects/entities with their own work panels, not as new F4 tabs.
+the same registry. Keep the additive rule for the F4 menu: gameplay
+features belong in world objects/entities with their own work panels,
+not as new F4 tabs.
 Compatibility with DarkRP internals or its Lua API is not a goal.
 
 ## Operations

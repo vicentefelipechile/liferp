@@ -28,7 +28,7 @@ See [Architecture — operations](docs/ARCHITECTURE.md#operations) for the full 
 
 ## Interface in this pilot
 
-- **F1** opens Help, **F2** opens Characters, and **F4** toggles the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. No gameplay feature opens as an F4 tab: banking, payments, trade, contracts, crafting, market, collection and clandestine sales open work panels from world entities (terminals, stations, points) or their proximity commands.
+- **F1** opens Help, **F2** opens Characters, and **F4** toggles the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. No gameplay feature opens as an F4 tab: payments, trade, contracts, crafting, market, collection and clandestine sales open work panels from world entities (terminals, stations, points) or their proximity commands. Banking is headless and provided through the public `LifeRP.Economy` API for addons.
 - **Inventory** is not an F4 tab. The full-screen inventory opens from chat `/inventory` or with the equipped pocket weapon; it requires the pocket weapon to be present.
 - The client commands `liferp_menu`, `liferp_character`, `liferp_inventory` and `liferp_admin` exist as console equivalents.
 
@@ -84,7 +84,6 @@ All of these are operational configuration and can be edited in-game, validated 
 | `/release <player>` | Release (police job). |
 | `/heal <player>` | Heal (medical job). |
 | `/cleanupprops` | Remove your props; administrators remove all. |
-| `/bank` | Open the bank terminal you are near. |
 | `/pay` | Open the pay terminal you are near. |
 | `/trade` | Open the trade terminal you are near. |
 | `/contracts` | Open the contracts terminal you are near. |

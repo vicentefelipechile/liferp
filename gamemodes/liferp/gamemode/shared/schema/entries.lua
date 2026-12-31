@@ -213,10 +213,6 @@ entry("economy.death_penalty_max", "Economy", "Death penalty maximum", "int", {
     default = 0, min = 0, max = 1000000000, public = true,
     description = "Maximum cash penalty. Zero means uncapped.",
 })
-entry("economy.bank_range", "Economy", "Bank terminal range", "int", {
-    default = 150, min = 32, max = 500, public = true,
-    description = "Maximum distance from a bank terminal to deposit, withdraw or open its panel.",
-})
 entry("economy.direct_pay_range", "Economy", "Direct payment range", "int", {
     default = 160, min = 32, max = 500, public = true,
     description = "Maximum distance between two characters for a direct cash or bank payment.",

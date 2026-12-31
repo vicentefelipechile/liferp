@@ -67,7 +67,6 @@ local defaults = {
         death_penalty_rounding = "floor",
         death_penalty_min = 0,
         death_penalty_max = 0,
-        bank_range = 150,
         direct_pay_range = 160,
         trade_range = 180,
         contract_range = 200,
@@ -656,7 +655,10 @@ local function migrateCleanupRemovedSystems(payload)
     payload.dimensions = nil
     payload.radio = nil
     payload.offers = nil
-    if type(payload.economy) == "table" then payload.economy.clandestine_range = nil end
+    if type(payload.economy) == "table" then
+        payload.economy.clandestine_range = nil
+        payload.economy.bank_range = nil
+    end
     if type(payload.credits) == "table" then payload.credits.activity_collect = nil end
     if oldDoorPrice ~= nil then
         payload.doors = type(payload.doors) == "table" and payload.doors or {}

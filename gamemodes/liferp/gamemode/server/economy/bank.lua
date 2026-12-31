@@ -1,7 +1,7 @@
 -- =========================================================================================================
 -- LifeRP / server/economy/bank.lua
 -- Bank ledger operations for the economy category: reconcile, death penalty,
--- deposit, withdraw and history. Terminals live in economy.bank.terminals.
+-- deposit, withdraw and history, exposed through the public Economy API.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -69,11 +69,6 @@ local function computePenaltyAmount(cash, config)
     end
     amount = math.max(0, math.min(cash, amount))
     return amount, { config = config, cash = cash, raw = raw, rounded = rounded, capped = capped }
-end
-
-local function nearestTerminal(actor)
-    local terminals = Core.Service("economy.bank.terminals")
-    return terminals.Nearest(actor)
 end
 
 -- =========================================================================================================
@@ -201,8 +196,6 @@ local function deposit(actor, amount, requestId)
         local characterId = Shared.currentCharacter(actor)
         amount = U.ToInt(amount, 1, 1000000000)
         if not amount then Shared.throw("invalid_amount", "Amount must be a positive integer.") end
-        local terminal = nearestTerminal(actor)
-        if not terminal then Shared.throw("not_at_bank", "You must be at a bank terminal to deposit.") end
         local receipt
         Shared.Storage.Transaction(function()
             local cash = Shared.balanceOf(characterId)
@@ -217,7 +210,6 @@ local function deposit(actor, amount, requestId)
                 kind = "deposit", characterId = characterId, amount = amount,
                 counterparty = "cash:" .. characterId, cash = newCash, bank = newBank,
                 total = newCash + newBank, ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id")),
-                terminalId = terminal.id, terminalLabel = terminal.label,
                 requestId = requestId, at = Shared.now(),
             }
             Shared.storeRequest(requestId, kind, actor, characterId, receipt)
@@ -239,8 +231,6 @@ local function withdraw(actor, amount, requestId)
         local characterId = Shared.currentCharacter(actor)
         amount = U.ToInt(amount, 1, 1000000000)
         if not amount then Shared.throw("invalid_amount", "Amount must be a positive integer.") end
-        local terminal = nearestTerminal(actor)
-        if not terminal then Shared.throw("not_at_bank", "You must be at a bank terminal to withdraw.") end
         local receipt
         Shared.Storage.Transaction(function()
             local cash = Shared.balanceOf(characterId)
@@ -255,7 +245,6 @@ local function withdraw(actor, amount, requestId)
                 kind = "withdraw", characterId = characterId, amount = amount,
                 counterparty = "bank:" .. characterId, cash = newCash, bank = newBank,
                 total = newCash + newBank, ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id")),
-                terminalId = terminal.id, terminalLabel = terminal.label,
                 requestId = requestId, at = Shared.now(),
             }
             Shared.storeRequest(requestId, kind, actor, characterId, receipt)
