@@ -211,10 +211,10 @@ end
 -- Addon discovery ---------------------------------------------------------------------------------------
 
 local function classifyAddonPath(rel)
-    local ext, realm = rel:match("^([^/]+)/(shared|server|client)%.lua$")
-    if ext then return ext, realm end
-    ext, realm = rel:match("^([^/]+)/(shared|server|client)/.+%.lua$")
-    if ext then return ext, realm end
+    local ext, realm = rel:match("^([^/]+)/([^/]+)%.lua$")
+    if ext and (realm == "shared" or realm == "server" or realm == "client") then return ext, realm end
+    ext, realm = rel:match("^([^/]+)/([^/]+)/.+%.lua$")
+    if ext and (realm == "shared" or realm == "server" or realm == "client") then return ext, realm end
     return nil, nil
 end
 
