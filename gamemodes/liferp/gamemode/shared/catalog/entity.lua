@@ -22,21 +22,6 @@ local ACTIONS = {
     none = true, heal = true, place = true, armor = true, letter = true,
 }
 
-local LIVE_NEWS_ITEMS = {
-    { id = "live_news_tv", name = "Live News TV", model = "models/live_news/tv.mdl", price = 200,
-        description = "Place a TV that shows Live News channels." },
-    { id = "live_news_screen", name = "Live News Big Screen TV", model = "models/live_news/screen.mdl", price = 1500,
-        description = "Place a big screen that shows Live News channels." },
-    { id = "live_news_wall_tv", name = "Live News Wall TV", model = "models/live_news/wall_tv.mdl", price = 300,
-        description = "Place a wall-mounted TV for Live News channels." },
-    { id = "live_news_billboard", name = "Live News Billboard", model = "models/live_news/billboard.mdl", price = 5000,
-        description = "Place a billboard that shows Live News channels." },
-    { id = "live_news_operator", name = "Live News Camera Operator", model = "models/player/Group01/male_05.mdl", price = 1000,
-        description = "Hire a camera operator who follows you with a live camera." },
-}
-
-local LIVE_NEWS_WORKSHOP_ID = "3861464507"
-
 local DEFAULT_ITEMS = {
     {
         id = "bread", name = "Bread", category = "Food", description = "A simple meal.",
@@ -224,29 +209,6 @@ local function playUseSound(actor, def)
     end
 end
 
-local function hasLiveNewsAddon()
-    if not SERVER then return false end
-    if file.Exists("entities/live_news_tv.lua", "LUA") then return true end
-    if file.Exists("weapons/weapon_live_news.lua", "LUA") then return true end
-    if file.Exists("lua/entities/live_news_tv.lua", "GAME") then return true end
-    if file.Exists("lua/autorun/live_news.lua", "GAME") then return true end
-    local ok, addons = pcall(engine.GetAddons)
-    if ok and type(addons) == "table" then
-        for _, addon in ipairs(addons) do
-            if tostring(addon.wsid or "") == LIVE_NEWS_WORKSHOP_ID then return true end
-        end
-    end
-    return false
-end
-
-local function addUnique(list, value)
-    if type(list) ~= "table" then return end
-    for _, existing in ipairs(list) do
-        if existing == value then return end
-    end
-    list[#list + 1] = value
-end
-
 local function normalize(item)
     local default = DEFAULT_BY_ID[item.id]
     if default then
@@ -387,47 +349,6 @@ local function useItem(ctx)
     return U.Ok({ itemId = item.id, health = heal })
 end
 
-local function migrateLiveNews(payload, category)
-    if not hasLiveNewsAddon() then return end
-    local catalog = payload.catalog
-    local bucket = type(catalog) == "table" and catalog[category.id] or nil
-    if type(bucket) ~= "table" or type(bucket.items) ~= "table" then return end
-    local items = bucket.items
-    payload.jobs = type(payload.jobs) == "table" and payload.jobs or {}
-    for index, definition in ipairs(LIVE_NEWS_ITEMS) do
-        local existing
-        for _, item in ipairs(items) do
-            if type(item) == "table" and item.id == definition.id then existing = item break end
-        end
-        if not existing then
-            existing = {
-                id = definition.id, name = definition.name, category = "Live News",
-                description = definition.description, model = definition.model,
-                width = 2, height = 2, container_cols = 0, container_rows = 0,
-                stackable = false, max_stack = 1, weapon_class = "", adapter = "",
-                usable = "place", use_health = 0, use_armor = 0,
-                use_sound = "ui/buttonclickrelease.wav", place_class = definition.id,
-                max_owned = 0, direct_purchase = false,
-                sell_price = math.floor(definition.price / 2),
-                sellable = true, purchasable = true, enabled = true, sort = 300 + index,
-                price = definition.price, quantity = 1, jobs = { "radio_host" },
-            }
-            items[#items + 1] = existing
-        else
-            if existing.price == nil then existing.price = definition.price end
-            if existing.quantity == nil then existing.quantity = 1 end
-            existing.jobs = type(existing.jobs) == "table" and existing.jobs or {}
-            addUnique(existing.jobs, "radio_host")
-        end
-    end
-    for _, job in ipairs(payload.jobs) do
-        if type(job) == "table" and job.id == "radio_host" then
-            job.weapons = type(job.weapons) == "table" and job.weapons or {}
-            addUnique(job.weapons, "weapon_live_news")
-        end
-    end
-end
-
 local DECLARATION = {
     id = "entity",
     order = 10,
@@ -517,7 +438,6 @@ local DECLARATION = {
             ctx.fail("weapon_class", "Installed weapon class not found: " .. item.weapon_class)
         end
     end,
-    migrate = migrateLiveNews,
 }
 
 -- =========================================================================================================

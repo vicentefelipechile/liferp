@@ -467,7 +467,8 @@ Si el PR se abre o se actualiza con cualquiera de esos puntos, el cambio **no es
 - Viven en addons normales de Garry's Mod bajo `lua/liferp_addons/<extension>/{shared,server,client}/`. Nunca editar el fuente del gamemode para agregarlos.
 - Consumen solo APIs públicas: `LifeRP.Extensions` (Module/Action/Command/Ready), `LifeRP.UI.RegisterWorkPanel/RegisterMenu`, servicios y fachadas documentados en `docs/API.md`.
 - Un addon roto no debe tumbar el gamemode: registrar errores vía diagnósticos, no `error()` pelado en tiempo de carga ajeno.
-- Un addon declara sus weapons y entities en configuración o en su propio catálogo. **Prohibido** añadir `if item.id == "..."` en el gamemode para un objeto de addon.
+- Un addon declara sus weapons, entities y contenido en configuración o usando las APIs públicas del proyecto; nunca se registra a mano en el gamemode.
+- **Prohibido** en el gamemode cualquier excepción, detección o lógica hardcodeada para un addon concreto: comprobar archivos, workshop IDs, entidades, armas, modelos, ítems, jobs o categorías de un addon, migraciones condicionadas a él o listas de objetos suyos. El gamemode no conoce addons de terceros; toda integración vive en el addon o en configuración administrable ingame.
 
 ## 8. Estilo y límites duros
 

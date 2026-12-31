@@ -299,21 +299,33 @@ Internal services other domains use (via `ctx.Service("economy")`):
 `CreateCharacterAccount`, `PaySalary`, `Debit`, `Credit`, `AdminAdjust`,
 `GetBalance`. Not network endpoints.
 
-## LifeRP.Categories
+## LifeRP.Catalog
 
-Permission and grouping layer between catalog records and players. Categories live in configuration (`categories`) and are edited from Admin → Advanced → Catalog. Members are jobs, weapons and entities: a catalog entry with `weapon_class` is a weapon, otherwise it is an entity. Empty job, rank or playtime lists mean no restriction. Criteria never spend money.
+Catalog framework with one module per category: `catalog.entity`, `catalog.shipment`, `catalog.ammo`, `catalog.vehicle`. Each category owns its config list under `catalog.<id>.items`, item schema, validation, normalization, purchase delivery and F4/admin presentation. Adding a category requires only a new module under `shared/catalog/`; the base, admin, F4, purchase flow and validation discover it automatically.
+
+Raw functions: `Categories`, `Category`, `CategoryEnabled`, `Items`, `ItemIndex`, `FindItem`, `ItemsFromPayload`, `ItemsForCategory`, `NewItem`, `DefaultItems`, `DefaultItem`, `NeedsBagSpace`, `WeaponClass`, `Adapter`, `IsWeaponBatch`, `CanUseItem`, `CanStorePlacedEntity`, `ArmorValue`.
 
 | Function | Notes |
 | --- | --- |
-| `List()` / `Get(categoryId)` | Raw copies of configured categories. |
-| `CanAccess(category, context)` | Raw. `context` is `{ jobId, rank, playtimeMinutes }`. |
-| `IsVisible(kind, memberId, context)` | Raw. `kind` is `weapon`, `entity` or `job`. Uncategorized records stay visible; categorized records need one accessible category. |
-| `ResolvePrice(basePrice, category)` | Raw. Applies `price_percent` (100 = full price). |
-| `ShopCatalog(actor)` / `JobsCatalog(actor)` | Player-visible grouped shop and job lists. Hidden categories are omitted. |
-| `CanTakeJob(actor, jobId)` | Raw. Self-service job assignment uses this; staff assignment of another player does not. |
-| `ResolvePurchase(actor, itemId, categoryId, offerPrice)` | Server price and access check used by shop purchases. |
+| `RegisterItem(actor, categoryId, definition)` | Adds one item to a category by publishing a new config revision. Requires `liferp.config.publish`; returns `{ item, categoryId, registered, revision }` (`registered=false` when the id already exists). |
+| `RegisterItems(actor, categoryId, definitions)` | Adds a batch of items in one published revision. Returns `{ items, categoryId, registered, count, revision }`. |
+| `ValidateConfig(payload)` | Server checks for models, adapters and weapon classes through the category validators. |
 
-Player actions: `categories.shop`, `categories.jobs`. Admin actions: `admin.categoryOrphans`, `admin.categoryPurge` (the purge is offered only when the item belongs to no category). Playtime is stored per Steam account.
+Network action: `catalog.items` (`{ categoryId }`) returns the shop rows for an enabled category. Donation jar direct placement is registered as a purchase interceptor by its owning feature, not by the catalog base.
+
+## LifeRP.Categories
+
+Job categories only: grouping, visibility and access criteria for jobs. Configured in `categories` and edited from Admin → Catalog → Job Categories. Empty job, rank or playtime lists mean no restriction.
+
+| Function | Notes |
+| --- | --- |
+| `List()` / `Get(categoryId)` | Raw copies of configured job categories. |
+| `CanAccess(category, context)` | Raw. `context` is `{ jobId, rank, playtimeMinutes }`. |
+| `IsVisible(kind, memberId, context)` | Raw. `kind` is `job`; uncategorized jobs stay visible; categorized jobs need one accessible category. |
+| `CanTakeJob(actor, jobId)` | Raw. Self-service job assignment uses this; staff assignment of another player does not. |
+| `JobsCatalog(actor)` | Player-visible grouped job list. Hidden categories are omitted. |
+
+Network action: `categories.jobs`. Playtime is stored per Steam account.
 
 ## LifeRP.Jobs
 

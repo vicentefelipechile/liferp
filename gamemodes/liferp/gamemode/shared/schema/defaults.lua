@@ -664,19 +664,25 @@ local function migrateCleanupRemovedSystems(payload)
     end
     if type(payload.doors) == "table" then payload.doors.overrides = nil end
     for _, list in ipairs(eachItemList(payload)) do removeRecordById(list, "portable_radio") end
-    for _, category in ipairs(type(payload.categories) == "table" and payload.categories or {}) do
-        if type(category) == "table" then
-            removeIdFromList(category.weapons, "portable_radio")
-            removeIdFromList(category.entities, "portable_radio")
-            removeIdFromList(category.member_jobs, "portable_radio")
-            category.weapons = nil
-            category.entities = nil
-            category.price_percent = nil
+    if type(payload.categories) == "table" then
+        for index = #payload.categories, 1, -1 do
+            local category = payload.categories[index]
+            if type(category) == "table" then
+                local legacyProducts = type(category.weapons) == "table" or type(category.entities) == "table"
+                    or type(category.price_percent) == "number"
+                local members = category.member_jobs
+                if legacyProducts and (type(members) ~= "table" or #members == 0) then
+                    table.remove(payload.categories, index)
+                else
+                    removeIdFromList(category.weapons, "portable_radio")
+                    removeIdFromList(category.entities, "portable_radio")
+                    removeIdFromList(category.member_jobs, "portable_radio")
+                    category.weapons = nil
+                    category.entities = nil
+                    category.price_percent = nil
+                end
+            end
         end
-    end
-    for index = #(payload.categories or {}), 1, -1 do
-        local category = payload.categories[index]
-        if type(category) == "table" and category.id == "live_news" then table.remove(payload.categories, index) end
     end
     for _, job in ipairs(type(payload.jobs) == "table" and payload.jobs or {}) do
         if type(job) == "table" then
@@ -915,35 +921,12 @@ local function migrateEmptyItemUse(payload)
     return payload
 end
 
-local RETIRED_PRODUCT_CATEGORIES = {
-    weapons = true, items = true, armor = true, devices = true, tools = true, live_news = true,
-}
-
--- Category records are job groups only now; drop legacy product-only categories and fields.
+-- Category records are job groups only now; product-only cleanup already ran in the legacy pass.
 local function migrateCatalogShape(payload)
     payload.catalog = type(payload.catalog) == "table" and payload.catalog or {}
     if type(payload.features) == "table" then payload.features.vehicles_enabled = nil end
     payload.items = nil
     payload.offers = nil
-    if type(payload.categories) == "table" then
-        for index = #payload.categories, 1, -1 do
-            local category = payload.categories[index]
-            if type(category) == "table" and RETIRED_PRODUCT_CATEGORIES[category.id] then
-                local members = category.member_jobs
-                if type(members) ~= "table" or #members == 0 then
-                    table.remove(payload.categories, index)
-                end
-            end
-        end
-        for _, category in ipairs(payload.categories) do
-            if type(category) == "table" then
-                category.weapons = nil
-                category.entities = nil
-                category.price_percent = nil
-                category.items = nil
-            end
-        end
-    end
     return payload
 end
 
