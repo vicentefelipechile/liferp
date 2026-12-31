@@ -424,12 +424,34 @@ function TABS:AddAction(name, callback)
     end
     return tab
 end
+function TABS:SetSheetVisible(name, visible)
+    for _, item in ipairs(self.Items) do
+        if item.Name == name then
+            visible = visible == true
+            item.Hidden = not visible
+            item.Tab:SetVisible(visible)
+            if not visible and self.activeName == name then
+                for _, candidate in ipairs(self.Items) do
+                    if not candidate.Hidden then
+                        self:SetActiveTab(candidate.Name)
+                        break
+                    end
+                end
+            end
+            self:InvalidateLayout(true)
+            return
+        end
+    end
+end
 function TABS:SetActiveTab(target)
     local name = target
     if type(target) ~= "string" then
         for _, item in ipairs(self.Items) do
             if item.Tab == target then name = item.Name end
         end
+    end
+    for _, item in ipairs(self.Items) do
+        if item.Name == name and item.Hidden then return end
     end
     local previous = self.activeName
     self.activeName = name
@@ -447,7 +469,7 @@ function TABS:SetActiveTab(target)
 end
 function TABS:GetActiveTab()
     for _, item in ipairs(self.Items) do
-        if item.Name == self.activeName then return item.Tab end
+        if item.Name == self.activeName and not item.Hidden then return item.Tab end
     end
 end
 function TABS:PerformLayout(w, h)
@@ -457,16 +479,20 @@ function TABS:PerformLayout(w, h)
     end
     local total = 0
     for _, item in ipairs(self.Items) do
-        total = total + (item.Tab.LifeRPBaseWide or item.Tab:GetWide()) + UI.Spacing.xs
+        if not item.Hidden then
+            total = total + (item.Tab.LifeRPBaseWide or item.Tab:GetWide()) + UI.Spacing.xs
+        end
     end
     if total > w then
         local scale = w / total
         for _, item in ipairs(self.Items) do
-            item.Tab:SetWide(math.max(52, math.floor((item.Tab.LifeRPBaseWide or item.Tab:GetWide()) * scale)))
+            if not item.Hidden then
+                item.Tab:SetWide(math.max(52, math.floor((item.Tab.LifeRPBaseWide or item.Tab:GetWide()) * scale)))
+            end
         end
     else
         for _, item in ipairs(self.Items) do
-            if item.Tab.LifeRPBaseWide then item.Tab:SetWide(item.Tab.LifeRPBaseWide) end
+            if not item.Hidden and item.Tab.LifeRPBaseWide then item.Tab:SetWide(item.Tab.LifeRPBaseWide) end
         end
     end
 end

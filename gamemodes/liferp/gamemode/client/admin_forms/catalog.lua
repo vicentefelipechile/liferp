@@ -912,18 +912,11 @@ function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed)
     end
     local category = categoryForSection(key)
     if category then
-        if not LifeRP.Catalog.CategoryEnabled(category.id, payload) then
-            local label = UI.Label(parent, (category.adminTitle or category.title) .. " catalog is disabled in Configuration > Features.",
-                "LifeRP.Body", UI.Theme.muted)
-            label:Dock(TOP)
-            label:SetTall(32)
-            return
-        end
         buildRecordList(parent, category.adminTitle or category.title, key, category.fields, payload, editable, changed)
         return
     end
     if key == "categories" then
-        buildRecordList(parent, "Job Categories", key, Shared.CATEGORY_FIELDS, payload, editable, changed)
+        buildRecordList(parent, "Categories", key, Shared.CATEGORY_FIELDS, payload, editable, changed)
         return
     end
     if key == "positions" then
@@ -934,14 +927,17 @@ function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed)
 end
 
 function UI.CatalogSections(payload)
-    local sections = { { "jobs", "Jobs", "jobs" } }
+    local sections = { { "jobs", "Jobs", "jobs", true } }
     for _, category in ipairs(LifeRP.Catalog.Categories()) do
-        if LifeRP.Catalog.CategoryEnabled(category.id, payload) then
-            sections[#sections + 1] = { "catalog." .. category.id, category.adminTitle or category.title, category.configKey }
-        end
+        sections[#sections + 1] = {
+            "catalog." .. category.id,
+            category.adminTitle or category.title,
+            category.configKey,
+            LifeRP.Catalog.CategoryEnabled(category.id, payload),
+        }
     end
-    sections[#sections + 1] = { "categories", "Job Categories", "categories" }
-    sections[#sections + 1] = { "positions", "Map positions", "positions.maps" }
+    sections[#sections + 1] = { "categories", "Categories", "categories", true }
+    sections[#sections + 1] = { "positions", "Map positions", "positions.maps", true }
     return sections
 end
 

@@ -118,6 +118,7 @@ local function buildPanel()
     Shared.Admin.fieldErrorRefreshers = {}
     Shared.Admin.refreshCounts = nil
     Shared.Admin.refreshStatus = nil
+    Shared.Admin.onFieldChanged = nil
 
     local frame = UI.Frame("LifeRP Administration", 1000, 700)
     Shared.Admin.frame = frame
@@ -183,11 +184,12 @@ local function buildPanel()
 
     if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then
         Shared.buildSettings(sheet)
+        Shared.buildCatalogTabs(sheet)
     end
     if Shared.can(Priv.AUDIT_VIEW) then Shared.buildAudit(sheet) end
     if Shared.can(Priv.CONFIG_VIEW) and Shared.Admin.payload then Shared.buildLocker(sheet) end
     for _, item in ipairs(sheet.Items) do
-        if item.Name == previousTab then sheet:SetActiveTab(item.Tab) end
+        if item.Name == previousTab and not item.Hidden then sheet:SetActiveTab(item.Tab) end
     end
 end
 

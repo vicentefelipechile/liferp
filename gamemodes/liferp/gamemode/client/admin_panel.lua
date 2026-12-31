@@ -54,16 +54,20 @@ local function can(privilege)
     return Shared.Admin.caps[privilege] == true
 end
 
-local function markInvalid(key, valid, reason)
+local function markDraftDirty()
     Shared.Admin.draftId = nil
+    if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
+    if Shared.Admin.refreshStatus then Shared.Admin.refreshStatus() end
+end
+
+local function markInvalid(key, valid, reason)
     if valid then
         Shared.Admin.invalid[key] = nil
     else
         Shared.Admin.invalid[key] = reason or "Invalid value."
     end
     if Shared.Admin.refreshFieldErrors then Shared.Admin.refreshFieldErrors() end
-    if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
-    if Shared.Admin.refreshStatus then Shared.Admin.refreshStatus() end
+    markDraftDirty()
 end
 
 local function createContent(scroll)
@@ -161,6 +165,7 @@ local function addField(content, definition)
     local function update(newValue)
         U.SetPath(Shared.Admin.payload, definition.key, U.Copy(newValue))
         markInvalid(definition.key, true)
+        if Shared.Admin.onFieldChanged then Shared.Admin.onFieldChanged(definition.key, newValue) end
     end
 
     local applyValue
@@ -394,6 +399,7 @@ end
 -- =========================================================================================================
 
 Shared.can = can
+Shared.markDraftDirty = markDraftDirty
 Shared.markInvalid = markInvalid
 Shared.createContent = createContent
 Shared.addCategory = addCategory

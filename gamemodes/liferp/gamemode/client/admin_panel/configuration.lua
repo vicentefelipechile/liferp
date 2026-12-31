@@ -1,6 +1,6 @@
 -- =========================================================================================================
 -- LifeRP / client/admin_panel/configuration.lua
--- Configuration tab: category rail, search, settings fields, catalog sections and draft actions.
+-- Configuration tab: category rail, search, settings fields and draft actions.
 -- =========================================================================================================
 
 -- =========================================================================================================
@@ -10,7 +10,6 @@
 local Core = LifeRP.Core
 local UI = LifeRP.UI
 local U = LifeRP.Internal.Util
-local Enums = LifeRP.Enums
 local Schema = LifeRP.ConfigSchema
 
 -- =========================================================================================================
@@ -19,16 +18,12 @@ local Schema = LifeRP.ConfigSchema
 
 local Configuration = LifeRP.Core.Extend("admin_panel").To("configuration")
 local Shared = Configuration.Category().Shared
-local Priv = Enums.Privilege
 
 local RAIL_WIDTH = 240
 local HEADER_HEIGHT = 36
 local DRAWER_HEIGHT = 180
 local IMPORT_LABEL_HEIGHT = 36
 local IMPORT_BUTTON_WIDTH = 220
-local CATALOG_ROOTS = {
-    credit_shop = "credit_shop.entries",
-}
 
 -- =========================================================================================================
 -- Helpers
@@ -171,7 +166,6 @@ local function buildSettings(sheet)
         local section = registerSection({
             id = "settings." .. category,
             title = category,
-            kind = "settings",
             category = category,
             panel = panel,
             rows = {},
@@ -182,77 +176,14 @@ local function buildSettings(sheet)
         end
     end
 
-    addRailHeading("Catalog")
-    local function catalogChanged()
-        Shared.Admin.draftId = nil
-        if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
-        if Shared.Admin.refreshStatus then Shared.Admin.refreshStatus() end
-    end
-    for _, catalog in ipairs(UI.CatalogSections(Shared.Admin.payload)) do
-        local panel = buildSectionPanel()
-        local holder = vgui.Create("DPanel", panel)
-        holder.Paint = function() end
-        holder:Dock(FILL)
-        registerSection({
-            id = "catalog." .. catalog[1],
-            title = catalog[2],
-            kind = "catalog",
-            key = catalog[1],
-            root = catalog[3] or CATALOG_ROOTS[catalog[1]],
-            panel = panel,
-        })
-        UI.BuildAdminCatalogSection(holder, catalog[1], Shared.Admin.payload, Shared.can(Priv.CONFIG_EDIT), catalogChanged)
-    end
-    do
-        local panel = buildSectionPanel()
-        local holder = vgui.Create("DPanel", panel)
-        holder.Paint = function() end
-        holder:Dock(FILL)
-        registerSection({
-            id = "catalog.credit_shop",
-            title = "Credits",
-            kind = "catalog",
-            root = CATALOG_ROOTS.credit_shop,
-            panel = panel,
-        })
-        Shared.buildCreditShop(holder)
-    end
-    do
-        local panel = buildSectionPanel()
-        local holder = vgui.Create("DPanel", panel)
-        holder.Paint = function() end
-        holder:Dock(FILL)
-        registerSection({
-            id = "catalog.pocket",
-            title = "Pocket",
-            kind = "pocket",
-            panel = panel,
-        })
-        Shared.buildPocketTab(holder)
-    end
-
     local function changedKeysFor(section)
         local changed = {}
-        if section.kind == "settings" then
-            for _, rowData in ipairs(section.rows) do
-                local definition = rowData.definition
-                local before = U.GetPath(Shared.Admin.activePayload, definition.key)
-                local after = U.GetPath(Shared.Admin.payload, definition.key)
-                if not U.DeepEqual(before, after) then
-                    changed[#changed + 1] = { section = section, rowData = rowData, definition = definition, before = before, after = after }
-                end
-            end
-        elseif section.kind == "catalog" then
-            local before = U.GetPath(Shared.Admin.activePayload, section.root)
-            local after = U.GetPath(Shared.Admin.payload, section.root)
+        for _, rowData in ipairs(section.rows) do
+            local definition = rowData.definition
+            local before = U.GetPath(Shared.Admin.activePayload, definition.key)
+            local after = U.GetPath(Shared.Admin.payload, definition.key)
             if not U.DeepEqual(before, after) then
-                changed[#changed + 1] = { section = section, before = before, after = after }
-            end
-        elseif section.kind == "pocket" then
-            local beforePocket = U.GetPath(Shared.Admin.activePayload, "inventory.pocketable_entities")
-            local afterPocket = U.GetPath(Shared.Admin.payload, "inventory.pocketable_entities")
-            if not U.DeepEqual(beforePocket, afterPocket) then
-                changed[#changed + 1] = { section = section, before = beforePocket, after = afterPocket }
+                changed[#changed + 1] = { section = section, rowData = rowData, definition = definition, before = before, after = after }
             end
         end
         return changed
@@ -264,14 +195,11 @@ local function buildSettings(sheet)
         local allChanged = {}
         for _, section in ipairs(sections) do
             local changed = changedKeysFor(section)
-            section.changed = #changed
             totalChanged = totalChanged + #changed
             for _, entry in ipairs(changed) do allChanged[#allChanged + 1] = entry end
             local invalid = 0
-            if section.kind == "settings" then
-                for _, rowData in ipairs(section.rows) do
-                    if Shared.Admin.invalid[rowData.definition.key] then invalid = invalid + 1 end
-                end
+            for _, rowData in ipairs(section.rows) do
+                if Shared.Admin.invalid[rowData.definition.key] then invalid = invalid + 1 end
             end
             local text = section.title
             if #changed > 0 then text = text .. " (" .. #changed .. ")" end
@@ -289,18 +217,8 @@ local function buildSettings(sheet)
             end
             for _, entry in ipairs(allChanged) do
                 local section = entry.section
-                local text
-                if entry.definition then
-                    text = entry.definition.label .. ": " .. formatValue(entry.definition, entry.before)
-                        .. " → " .. formatValue(entry.definition, entry.after)
-                elseif section.kind == "pocket" then
-                    local pseudo = { type = "stringlist" }
-                    text = "Pocket & Entities: " .. formatValue(pseudo, entry.before) .. " → " .. formatValue(pseudo, entry.after)
-                else
-                    local beforeCount = type(entry.before) == "table" and #entry.before or 0
-                    local afterCount = type(entry.after) == "table" and #entry.after or 0
-                    text = section.title .. ": " .. beforeCount .. " records → " .. afterCount .. " records"
-                end
+                local text = entry.definition.label .. ": " .. formatValue(entry.definition, entry.before)
+                    .. " → " .. formatValue(entry.definition, entry.after)
                 local row = UI.Card(drawerList)
                 row:Dock(TOP)
                 row:SetTall(36)
@@ -326,15 +244,13 @@ local function buildSettings(sheet)
         local query = string.lower(string.Trim(searchEntry:GetValue() or ""))
         for _, section in ipairs(sections) do
             section.matches = 0
-            if section.kind == "settings" then
-                for _, rowData in ipairs(section.rows) do
-                    local definition = rowData.definition
-                    local haystack = string.lower(definition.label .. " " .. definition.key .. " " .. (definition.description or ""))
-                    local matched = query == "" or string.find(haystack, query, 1, true) ~= nil
-                    if matched then section.matches = section.matches + 1 end
-                    if section == activeSection then
-                        rowData.row:SetVisible(matched)
-                    end
+            for _, rowData in ipairs(section.rows) do
+                local definition = rowData.definition
+                local haystack = string.lower(definition.label .. " " .. definition.key .. " " .. (definition.description or ""))
+                local matched = query == "" or string.find(haystack, query, 1, true) ~= nil
+                if matched then section.matches = section.matches + 1 end
+                if section == activeSection then
+                    rowData.row:SetVisible(matched)
                 end
             end
         end
@@ -348,9 +264,7 @@ local function buildSettings(sheet)
             candidate.panel:SetVisible(candidate == section)
             candidate.button.LifeRPActive = candidate == section
         end
-        local countText = ""
-        if section.kind == "settings" then countText = " · " .. #section.rows .. " settings" end
-        title:SetText(section.title .. countText)
+        title:SetText(section.title .. " · " .. #section.rows .. " settings")
         applySearch()
     end
     searchEntry.OnValueChange = applySearch
