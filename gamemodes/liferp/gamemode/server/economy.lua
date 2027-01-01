@@ -22,6 +22,9 @@ local Shared = Economy.Shared
 
 Economy.Requires("Storage", "Config", "Catalog", "Inventory")
 
+local ADD_MONEY_REASON = "Administrative balance add"
+local SET_MONEY_REASON = "Administrative balance set"
+
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
@@ -488,6 +491,137 @@ local function adminAdjust(actor, characterId, delta, reason, requestId)
     return U.Try(function() return adminAdjustService(actor, characterId, delta, reason, requestId) end)
 end
 
+local function findOnlinePlayer(query)
+    query = string.lower(U.Trim(query or ""))
+    if query == "" then return nil, "Write a player name." end
+    local exact, partial = {}, {}
+    for _, target in ipairs(player.GetAll()) do
+        if IsValid(target) then
+            local nick = string.lower(target:Nick())
+            local character = string.lower(target:GetNWString("LifeRP.Character", ""))
+            local steamid = string.lower(target:SteamID64())
+            if nick == query or character == query or steamid == query then
+                exact[#exact + 1] = target
+            elseif nick:find(query, 1, true) or character:find(query, 1, true) then
+                partial[#partial + 1] = target
+            end
+        end
+    end
+    if #exact == 1 then return exact[1] end
+    if #exact > 1 then return nil, "That name is ambiguous." end
+    if #partial == 1 then return partial[1] end
+    if #partial > 1 then return nil, "That name is ambiguous." end
+    return nil, "Player not found."
+end
+
+local function parseAdminMoneyArgs(ply, args, minAmount)
+    args = args or {}
+    if #args == 0 then return nil, nil, nil, "missing_arguments" end
+    local target, amount, amountIndex = ply, U.ToInt(args[1], minAmount, maxBalance()), 1
+    if amount == nil then
+        target = nil
+        for index, token in ipairs(args) do
+            local parsed = U.ToInt(token, minAmount, maxBalance())
+            if parsed ~= nil then
+                amount = parsed
+                amountIndex = index
+                break
+            end
+        end
+        if amount == nil then return nil, nil, nil, "invalid_amount" end
+        local name = U.Trim(table.concat(args, " ", 1, amountIndex - 1))
+        if name ~= "" then
+            local message
+            target, message = findOnlinePlayer(name)
+            if not target then return nil, nil, nil, message or "Player not found." end
+        else
+            target = ply
+        end
+    end
+    local reasonParts = {}
+    for index = amountIndex + 1, #args do reasonParts[#reasonParts + 1] = args[index] end
+    local reason = #reasonParts > 0 and table.concat(reasonParts, " ") or nil
+    return target, amount, reason
+end
+
+local function requireAdminMoneyCommand(ply)
+    if A.Can(ply, Enums.Privilege.ECONOMY_ADJUST) then return true end
+    Core.Notify(ply, "You are not allowed to adjust balances.", "error")
+    return false
+end
+
+local function applyAdminMoneyAdjustment(ply, targetPly, targetCharacter, delta, reason, prefix)
+    local result = adminAdjustService(ply, targetCharacter.id, delta, reason, Shared.Storage.GenerateId(prefix))
+    if not result.ok then
+        Core.Notify(ply, result.error.message or "Could not adjust the balance.", "error")
+        return
+    end
+    local symbol = currency()
+    local deltaText = U.FormatMoney(math.abs(delta), symbol)
+    local balanceText = U.FormatMoney(result.data.balance or 0, symbol)
+    if delta > 0 then
+        Core.Notify(ply, string.format("Added %s to %s. Balance: %s.", deltaText, targetCharacter.name, balanceText), "success")
+        if targetPly ~= ply then
+            Core.Notify(targetPly, string.format("An administrator added %s to your balance.", deltaText), "success")
+        end
+    else
+        Core.Notify(ply, string.format("Removed %s from %s. Balance: %s.", deltaText, targetCharacter.name, balanceText), "success")
+        if targetPly ~= ply then
+            Core.Notify(targetPly, string.format("An administrator removed %s from your balance.", deltaText), "warning")
+        end
+    end
+end
+
+local function commandAddMoney(ply, args)
+    if not requireAdminMoneyCommand(ply) then return end
+    local targetPly, amount, reason, parseError = parseAdminMoneyArgs(ply, args, 1)
+    if not targetPly then
+        if parseError == "invalid_amount" or parseError == "missing_arguments" then
+            Core.Notify(ply, "Write /addmoney [player] <amount> [reason].", "error")
+        else
+            Core.Notify(ply, parseError or "Write /addmoney [player] <amount> [reason].", "error")
+        end
+        return
+    end
+    local players = Core.Service("Players")
+    local targetCharacter = players.GetCharacter(targetPly)
+    if not targetCharacter then
+        Core.Notify(ply, targetPly == ply and "Select a character first." or "That player has no active character.", "error")
+        return
+    end
+    applyAdminMoneyAdjustment(ply, targetPly, targetCharacter, amount, reason or ADD_MONEY_REASON, "addmoney")
+end
+
+local function commandSetMoney(ply, args)
+    if not requireAdminMoneyCommand(ply) then return end
+    local targetPly, amount, reason, parseError = parseAdminMoneyArgs(ply, args, 0)
+    if not targetPly then
+        if parseError == "invalid_amount" or parseError == "missing_arguments" then
+            Core.Notify(ply, "Write /setmoney [player] <amount> [reason].", "error")
+        else
+            Core.Notify(ply, parseError or "Write /setmoney [player] <amount> [reason].", "error")
+        end
+        return
+    end
+    local players = Core.Service("Players")
+    local targetCharacter = players.GetCharacter(targetPly)
+    if not targetCharacter then
+        Core.Notify(ply, targetPly == ply and "Select a character first." or "That player has no active character.", "error")
+        return
+    end
+    local balance = balanceOf(targetCharacter.id)
+    if balance == nil then
+        Core.Notify(ply, "That character has no account.", "error")
+        return
+    end
+    local delta = amount - balance
+    if delta == 0 then
+        Core.Notify(ply, "The balance is already " .. U.FormatMoney(balance, currency()) .. ".", "info")
+        return
+    end
+    applyAdminMoneyAdjustment(ply, targetPly, targetCharacter, delta, reason or SET_MONEY_REASON, "setmoney")
+end
+
 -- =========================================================================================================
 -- Registration
 -- =========================================================================================================
@@ -539,4 +673,12 @@ Economy.Start(function()
             end)
         end
     end, { rate = { max = 4, window = 10 } })
+
+    Economy.Command("addmoney", "Add cash to your character or another online player. Usage: /addmoney [player] <amount> [reason].", function(ply, args)
+        commandAddMoney(ply, args)
+    end)
+
+    Economy.Command("setmoney", "Set the cash balance of your character or another online player. Usage: /setmoney [player] <amount> [reason].", function(ply, args)
+        commandSetMoney(ply, args)
+    end)
 end)

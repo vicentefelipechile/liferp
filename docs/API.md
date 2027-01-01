@@ -209,7 +209,10 @@ Bank (headless server API; no world terminal, entity or chat command):
 | --- | --- |
 | `Deposit(actor, amount, requestId)` | Cash → bank; callable by server addons or the `economy.deposit` request. |
 | `Withdraw(actor, amount, requestId)` | Bank → cash; callable by server addons or the `economy.withdraw` request. |
-| `BankHistory(actor, limit)` | Signed entries with counterparty, resulting cash/bank and ledger id. |
+| `BankTransfer(actor, request)` | `{requestId,toCharacterId,amount,reason}`; atomic bank-to-bank transfer with ledger and idempotent receipt. |
+| `BankCredit(actor, characterId, amount, reason, requestId)` | Server addon/system credit into a character's bank balance; writes ledger and request receipt. |
+| `BankDebit(actor, characterId, amount, reason, requestId)` | Server addon/system debit from a character's bank balance; fails on insufficient bank funds. |
+| `BankHistory(actor, limit)` | Signed bank entries (deposit, withdraw, transfer, credit, debit) with counterparty, resulting cash/bank and ledger id. |
 
 Death penalty (cash only, never bank; arrest alone never charges):
 

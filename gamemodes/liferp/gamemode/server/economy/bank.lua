@@ -71,6 +71,69 @@ local function computePenaltyAmount(cash, config)
     return amount, { config = config, cash = cash, raw = raw, rounded = rounded, capped = capped }
 end
 
+local function bankHistoryKind(row, bankId, characterId)
+    if row.kind == "economy.bank.withdraw" then return "withdraw" end
+    if row.kind == "economy.bank.deposit" then return "deposit" end
+    if row.kind == "economy.bank.transfer" then return "transfer" end
+    if row.kind == "economy.bank.credit" then return "credit" end
+    if row.kind == "economy.bank.debit" then return "debit" end
+    if row.from_id == characterId and row.to_id == bankId then return "deposit" end
+    if row.from_id == bankId and row.to_id == characterId then return "withdraw" end
+    if row.to_id == bankId then return "credit" end
+    return "debit"
+end
+
+local function bankHistoryEntry(row, bankId, characterId)
+    local kind = bankHistoryKind(row, bankId, characterId)
+    local amount = tonumber(row.amount) or 0
+    local signed = row.to_id == bankId and amount or -amount
+    local receipt = {}
+    if row.result then receipt = Shared.Storage.JsonDecode(row.result, {}) end
+    local ledgerId = tonumber(row.ledger_id)
+    local counterparty = row.from_id == bankId and row.to_id or row.from_id
+    if kind == "deposit" then
+        counterparty = "cash:" .. characterId
+    elseif kind == "withdraw" then
+        counterparty = "bank:" .. characterId
+    end
+    local cash, bank = tonumber(receipt.cash), tonumber(receipt.bank)
+    local reconciled = false
+    if kind == "deposit" or kind == "withdraw" then
+        local expectedFrom = kind == "deposit" and characterId or bankId
+        local expectedTo = kind == "deposit" and bankId or characterId
+        reconciled = row.from_id == expectedFrom and row.to_id == expectedTo
+            and tonumber(row.amount) == tonumber(receipt.amount)
+            and cash ~= nil and bank ~= nil
+    elseif kind == "transfer" then
+        local sourceBank = "bank:" .. tostring(receipt.characterId)
+        local targetBank = "bank:" .. tostring(receipt.toCharacterId)
+        if row.from_id == sourceBank and row.to_id == targetBank then
+            if row.from_id == bankId then
+                cash, bank = tonumber(receipt.cash), tonumber(receipt.bank)
+            else
+                cash, bank = tonumber(receipt.targetCash), tonumber(receipt.targetBank)
+            end
+        end
+        reconciled = row.from_id == sourceBank and row.to_id == targetBank
+            and tonumber(row.amount) == tonumber(receipt.amount)
+            and tonumber(receipt.ledgerId) == ledgerId
+    elseif kind == "credit" then
+        reconciled = row.from_id == "system:bank" and row.to_id == bankId
+            and tonumber(row.amount) == tonumber(receipt.amount)
+            and tonumber(receipt.ledgerId) == ledgerId
+    else
+        reconciled = row.from_id == bankId and row.to_id == "system:bank"
+            and tonumber(row.amount) == tonumber(receipt.amount)
+            and tonumber(receipt.ledgerId) == ledgerId
+    end
+    return {
+        ledgerId = ledgerId, ts = tonumber(row.ts), kind = kind,
+        counterparty = counterparty, amount = amount, signedAmount = signed, reason = row.reason,
+        requestId = row.request_id, cash = cash, bank = bank,
+        fromId = row.from_id, toId = row.to_id, reconciled = reconciled,
+    }
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -256,33 +319,138 @@ local function withdraw(actor, amount, requestId)
     end)
 end
 
-local function bankHistory(actor)
+local function bankTransfer(actor, request)
+    if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
+    if type(request) ~= "table" then return U.Err("invalid_request", "Invalid request.") end
+    if not U.ValidateRequestId(request.requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "economy.bank.transfer"
+        local existing = Shared.requestResult(request.requestId, kind)
+        if existing then return existing end
+        if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
+        Shared.ensureTradingAllowed(actor)
+        local sourceId = Shared.currentCharacter(actor)
+        local targetId = request.toCharacterId
+        if type(targetId) ~= "string" or targetId == "" or #targetId > 64 then
+            Shared.throw("invalid_target", "Invalid target character.")
+        end
+        if sourceId == targetId then Shared.throw("same_account", "You cannot transfer to the same character.") end
+        if not Shared.characterExists(targetId) then Shared.throw("target_not_found", "The target character does not exist.") end
+        local amount = U.ToInt(request.amount, 1, 1000000000)
+        if not amount then Shared.throw("invalid_amount", "Invalid amount.") end
+        local reason = U.SanitizeChat(request.reason or "Bank transfer", 120) or "Bank transfer"
+        local receipt
+        Shared.Storage.Transaction(function()
+            local sourceBank = Shared.bankOf(sourceId)
+            if sourceBank == nil then Shared.throw("account_not_found", "Your character has no account.") end
+            if sourceBank < amount then Shared.throw("insufficient_bank_funds", "You do not have enough bank balance.") end
+            local targetBank = Shared.bankOf(targetId)
+            if targetBank == nil then Shared.throw("target_account_not_found", "The target character has no account.") end
+            local newSourceBank, newTargetBank = sourceBank - amount, targetBank + amount
+            Shared.setBank(sourceId, newSourceBank)
+            Shared.setBank(targetId, newTargetBank)
+            Shared.ledger(actor, "bank:" .. sourceId, "bank:" .. targetId, amount, reason, request.requestId)
+            local ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
+            local sourceCash = Shared.balanceOf(sourceId) or 0
+            local targetCash = Shared.balanceOf(targetId) or 0
+            receipt = {
+                kind = "transfer", characterId = sourceId, toCharacterId = targetId, amount = amount,
+                counterparty = "bank:" .. targetId, cash = sourceCash, bank = newSourceBank,
+                targetCash = targetCash, targetBank = newTargetBank,
+                total = sourceCash + newSourceBank, ledgerId = ledgerId, requestId = request.requestId,
+                reason = reason, at = Shared.now(),
+            }
+            Shared.storeRequest(request.requestId, kind, actor, sourceId, receipt)
+        end)
+        Shared.notifyCharacter(sourceId)
+        Shared.notifyCharacter(targetId)
+        return U.Ok(receipt)
+    end)
+end
+
+local function bankCredit(actor, characterId, amount, reason, requestId)
+    if type(characterId) ~= "string" or not Shared.characterExists(characterId) then
+        return U.Err("target_not_found", "The character does not exist.")
+    end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "economy.bank.credit"
+        local existing = Shared.requestResult(requestId, kind)
+        if existing then return existing end
+        local value = U.ToInt(amount, 1, 1000000000)
+        if not value then Shared.throw("invalid_amount", "Amount must be a positive integer.") end
+        local safeReason = U.SanitizeChat(reason or "Bank credit", 120) or "Bank credit"
+        local receipt
+        Shared.Storage.Transaction(function()
+            local bank = Shared.bankOf(characterId)
+            if bank == nil then Shared.throw("account_not_found", "The character has no account.") end
+            local newBank = bank + value
+            Shared.setBank(characterId, newBank)
+            Shared.ledger(actor, "system:bank", "bank:" .. characterId, value, safeReason, requestId)
+            local ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
+            local cash = Shared.balanceOf(characterId) or 0
+            receipt = {
+                kind = "credit", characterId = characterId, amount = value,
+                counterparty = "system:bank", cash = cash, bank = newBank,
+                total = cash + newBank, ledgerId = ledgerId, requestId = requestId,
+                reason = safeReason, at = Shared.now(),
+            }
+            Shared.storeRequest(requestId, kind, actor, characterId, receipt)
+        end)
+        Shared.notifyCharacter(characterId)
+        return U.Ok(receipt)
+    end)
+end
+
+local function bankDebit(actor, characterId, amount, reason, requestId)
+    if type(characterId) ~= "string" or not Shared.characterExists(characterId) then
+        return U.Err("target_not_found", "The character does not exist.")
+    end
+    if not U.ValidateRequestId(requestId) then return U.Err("invalid_request", "Invalid request id.") end
+    return U.Try(function()
+        local kind = "economy.bank.debit"
+        local existing = Shared.requestResult(requestId, kind)
+        if existing then return existing end
+        local value = U.ToInt(amount, 1, 1000000000)
+        if not value then Shared.throw("invalid_amount", "Amount must be a positive integer.") end
+        local safeReason = U.SanitizeChat(reason or "Bank debit", 120) or "Bank debit"
+        local receipt
+        Shared.Storage.Transaction(function()
+            local bank = Shared.bankOf(characterId)
+            if bank == nil then Shared.throw("account_not_found", "The character has no account.") end
+            if bank < value then Shared.throw("insufficient_bank_funds", "The character does not have enough bank balance.") end
+            local newBank = bank - value
+            Shared.setBank(characterId, newBank)
+            Shared.ledger(actor, "bank:" .. characterId, "system:bank", value, safeReason, requestId)
+            local ledgerId = tonumber(Shared.Storage.Scalar("SELECT last_insert_rowid() AS id"))
+            local cash = Shared.balanceOf(characterId) or 0
+            receipt = {
+                kind = "debit", characterId = characterId, amount = value,
+                counterparty = "system:bank", cash = cash, bank = newBank,
+                total = cash + newBank, ledgerId = ledgerId, requestId = requestId,
+                reason = safeReason, at = Shared.now(),
+            }
+            Shared.storeRequest(requestId, kind, actor, characterId, receipt)
+        end)
+        Shared.notifyCharacter(characterId)
+        return U.Ok(receipt)
+    end)
+end
+
+local function bankHistory(actor, limit)
     if not IsValid(actor) then return U.Err("invalid_actor", "Invalid player.") end
     return U.Try(function()
         local characterId = Shared.currentCharacter(actor)
         local bankId = "bank:" .. characterId
+        local maxEntries = U.ToInt(limit, 1, 500) or 100
         local rows = Shared.Storage.Query(
             "SELECT l.id AS ledger_id, l.ts, l.amount, l.from_id, l.to_id, l.reason, l.request_id, r.kind, r.result "
-            .. "FROM liferp_ledger l JOIN liferp_requests r ON r.id = l.request_id "
+            .. "FROM liferp_ledger l LEFT JOIN liferp_requests r ON r.id = l.request_id "
             .. "WHERE (l.from_id = " .. Shared.Storage.Escape(bankId) .. " OR l.to_id = " .. Shared.Storage.Escape(bankId) .. ") "
-            .. "AND r.kind IN ('economy.bank.deposit','economy.bank.withdraw') ORDER BY l.id DESC LIMIT 100")
+            .. "ORDER BY l.id DESC LIMIT " .. maxEntries)
         local entries = {}
         for _, row in ipairs(rows) do
-            local receipt = Shared.Storage.JsonDecode(row.result, {})
-            local kind = row.kind == "economy.bank.withdraw" and "withdraw" or "deposit"
-            local signed = kind == "deposit" and tonumber(row.amount) or -tonumber(row.amount)
-            local expectedFrom = kind == "deposit" and characterId or bankId
-            local expectedTo = kind == "deposit" and bankId or characterId
-            local reconciled = row.from_id == expectedFrom and row.to_id == expectedTo
-                and tonumber(row.amount) == tonumber(receipt.amount)
-                and tonumber(receipt.cash) ~= nil and tonumber(receipt.bank) ~= nil
-            entries[#entries + 1] = {
-                ledgerId = tonumber(row.ledger_id), ts = tonumber(row.ts), kind = kind,
-                counterparty = kind == "deposit" and ("cash:" .. characterId) or ("bank:" .. characterId),
-                amount = tonumber(row.amount), signedAmount = signed, reason = row.reason,
-                requestId = row.request_id, cash = tonumber(receipt.cash), bank = tonumber(receipt.bank),
-                reconciled = reconciled,
-            }
+            entries[#entries + 1] = bankHistoryEntry(row, bankId, characterId)
         end
         local reconcileResult = reconcile(characterId)
         return U.Ok({
@@ -329,6 +497,9 @@ Bank.Api("DeathPenaltyQuote", deathPenaltyQuote)
 Bank.Api("ApplyDeathPenalty", applyDeathPenalty)
 Bank.Api("Deposit", deposit)
 Bank.Api("Withdraw", withdraw)
+Bank.Api("BankTransfer", bankTransfer)
+Bank.Api("BankCredit", bankCredit)
+Bank.Api("BankDebit", bankDebit)
 Bank.Api("BankHistory", bankHistory)
 Bank.Api("ValidateConfig", validateConfig)
 
