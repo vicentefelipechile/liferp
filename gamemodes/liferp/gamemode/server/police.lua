@@ -343,7 +343,7 @@ end
 
 local CHECKER_LEGAL_WEAPONS = {
     gmod_tool = true, weapon_physgun = true, weapon_physcannon = true,
-    gmod_camera = true, liferp_pocket = true, weapon_empty_hands = true, fesi_moneygiver = true,
+    gmod_camera = true, liferp_pocket = true, liferp_keys = true, weapon_empty_hands = true, fesi_moneygiver = true,
     liferp_weaponchecker = true, liferp_inventory_inspector = true,
 }
 

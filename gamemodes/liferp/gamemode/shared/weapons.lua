@@ -90,6 +90,7 @@ Shared.AUTOMATIC_UNSET = AUTOMATIC_UNSET
 -- Tools that are never combat weapons: excluded from tuning and from usage tracking.
 Shared.EXCLUDED = {
     liferp_pocket = true,
+    liferp_keys = true,
     fesi_moneygiver = true,
     gmod_tool = true,
     weapon_physgun = true,

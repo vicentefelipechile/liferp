@@ -20,12 +20,14 @@ local RULES_HEIGHT = 72
 local ROW_HEIGHT = 64
 local KEYS = {
     { "F1", "Help" },
-    { "F2", "Characters" },
+    { "F2", "Door menu while aiming at a door" },
     { "F4", "Menu" },
     { "Pocket", "Left-click stores an aimed item. R opens inventory" },
+    { "Keys", "Left-click locks or knocks, right-click unlocks or knocks, R opens the door menu" },
 }
 local COMMANDS = {
     { "job", "Show your current job" },
+    { "gestures", "Open the gestures menu" },
     { "buy", "Buy the door you are looking at" },
     { "door", "Lock or unlock your door" },
     { "inventory", "Open inventory" },

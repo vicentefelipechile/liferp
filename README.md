@@ -19,7 +19,7 @@ If CAMI is missing, LifeRP falls back to Garry's Mod's `IsAdmin`/`IsSuperAdmin` 
 1. Place this repository at `garrysmod/addons/liferp` (or package it as a gamemode addon).
 2. Install CAMI and your admin mod on the server and clients.
 3. Start the server with `+gamemode liferp +map <map>`.
-4. Connect, open the character menu (F2) and create/select a character.
+4. Connect, open the character menu (F4 → Character) and create/select a character.
 5. Open the administration panel with the console command `liferp_admin` (or F4 → Admin). CAMI decides whether you can open it.
 6. Configure `positions.maps` for the current map before using arrests: `spawn`, `jail` and `release`.
 7. Configure jobs, items, offers and door overrides as needed and publish a revision.
@@ -28,7 +28,7 @@ See [Architecture — operations](docs/ARCHITECTURE.md#operations) for the full 
 
 ## Interface in this pilot
 
-- **F1** opens Help, **F2** opens Characters, and **F4** toggles the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. No gameplay feature opens as an F4 tab: payments, trade, contracts, crafting, market, collection and clandestine sales open work panels from world entities (terminals, stations, points) or their proximity commands. Banking is headless and provided through the public `LifeRP.Economy` API for addons.
+- **F1** opens Help, **F2** opens the aimed door menu, and **F4** toggles the main menu with Jobs, Shop, Properties, Character, Help and Admin tabs. No gameplay feature opens as an F4 tab: payments, trade, contracts, crafting, market, collection and clandestine sales open work panels from world entities (terminals, stations, points) or their proximity commands. Banking is headless and provided through the public `LifeRP.Economy` API for addons.
 - **Inventory** is not an F4 tab. The full-screen inventory opens from chat `/inventory` or with the equipped pocket weapon; it requires the pocket weapon to be present.
 - The client commands `liferp_menu`, `liferp_character`, `liferp_inventory` and `liferp_admin` exist as console equivalents.
 
@@ -57,6 +57,10 @@ All of these are operational configuration and can be edited in-game, validated 
 - On arrest, inventory is confiscated into the character's confiscated container and returned on release when there is space.
 - On disconnect, inventory is preserved.
 - On map change, world items from the previous map are moved to the character's recovery state instead of being deleted.
+- Every active character spawns with the Keys weapon: left-click locks an owned door (or knocks on a door you do not own), right-click unlocks an owned door (or knocks), and R opens the door menu on the aimed door. The gestures menu is available through `/gestures`.
+- Aiming at a protected prop shows its ownership on the left edge of the HUD, vertically centered: the owner character name, `World` for unowned world props, or `Name (Disconnected)` while the owner is offline.
+- Aiming at a door shows a HUD indicator: `Unowned` with the key prompt (`F2` or `R` with Keys) and door price, or `Owned by` with the owner character name (`(Disconnected)` while the owner is offline). `F2` or `R` with Keys opens the door menu: unowned doors can be bought; owners can lock/unlock, add or remove co-owners, set a door title and sell the door for the configured `doors.sell_percent` refund (`doors.max_access` limits co-owners).
+- Sandbox constraint, physics, render and posing tools (Axis, Ball socket, Elastic, Hydraulic, Motor, Muscle, Pulley, Rope, Slider, Weld, Winch, Balloons, Dynamite, Emitter, Lamps, Lights, Thruster, Wheel, Eye Poser, Face Poser, Finger Poser, Inflator, Paint, Trails) are disabled by default through their `toolmode_allow_*` ConVars; add the tool mode id to `protection.allowed_tools` in Admin → Configuration → Protection to enable one.
 - The inventory is a server-authoritative grid. `/inventory` or the pocket weapon opens it full-screen with bag, pocket and worn-holder grids; it requires the pocket weapon. Equipped weapons are listed separately, without fixed primary/secondary/melee slots; the engine still allows only one instance of each weapon class.
 - Bag moves use drag-and-drop or the right-click context menu; clicking selects/deselects without moving, and an empty-cell click clears the selection. `R` rotates while dragging or through the context menu; dragging an item out drops it into the world.
 - Weapon ammo and attachments are not persisted in this pilot; weapon ownership and equip state are.

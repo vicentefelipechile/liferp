@@ -85,14 +85,14 @@ entry("players.idle_seconds", "Players", "Idle threshold", "int", {
     description = "Seconds without activity before salary is withheld.",
 })
 entry("players.default_weapons", "Players", "Default weapons", "stringlist", {
-    default = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver" },
+    default = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_fists", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver", "liferp_keys" },
     minItems = 0, maxItems = 32, itemMin = 1, itemMax = 64,
     editor = { presets = {
-        { "Default set", { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver" } },
-        { "Tools only", { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera" } },
+        { "Default set", { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_fists", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver", "liferp_keys" } },
+        { "Tools only", { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_fists", "gmod_camera" } },
         { "None", {} },
     } },
-    description = "Weapon classes every character receives on spawn, independent of job (toolgun, physgun, gravity gun, camera). Classes that do not exist on the server are skipped.",
+    description = "Weapon classes every character receives on spawn, independent of job (toolgun, physgun, gravity gun, fists, camera, keys). Classes that do not exist on the server are skipped.",
 })
 entry("features.billboard_enabled", "Features", "Billboards enabled", "bool", {
     default = true, public = true,
@@ -237,6 +237,16 @@ entry("doors.price", "Doors", "Door price", "int", {
     default = 300, min = 0, max = 10000000, public = true,
     editor = { presets = { { "150", 150 }, { "300", 300 }, { "1,000", 1000 } } },
     description = "Price to buy the door you are looking at with /buy.",
+})
+entry("doors.sell_percent", "Doors", "Door resale percent", "int", {
+    default = 60, min = 0, max = 100, public = true, unit = "%",
+    editor = { presets = { { "0%", 0 }, { "50%", 50 }, { "60%", 60 }, { "100%", 100 } } },
+    description = "Percentage of the purchase price refunded when selling an owned door.",
+})
+entry("doors.max_access", "Doors", "Co-owners per door", "int", {
+    default = 10, min = 0, max = 100, public = true,
+    editor = { presets = { { "0", 0 }, { "5", 5 }, { "10", 10 }, { "25", 25 } } },
+    description = "Maximum players on one door access list. Zero disables sharing.",
 })
 
 entry("heists.enabled", "Heists", "Heists enabled", "bool", {
@@ -404,13 +414,13 @@ entry("protection.allow_physgun", "Protection", "Allow physgun", "bool", {
     description = "Allow basic construction tools (physgun, spawner) for all non-arrested characters.",
 })
 entry("protection.allowed_tools", "Protection", "Allowed tools", "stringlist", {
-    default = { "spawner", "paint", "colour", "material", "remover" },
+    default = { "spawner", "colour", "material", "remover" },
     minItems = 0, maxItems = 50, itemMin = 1, itemMax = 48, public = true,
     editor = { presets = {
-        { "Default tools", { "spawner", "paint", "colour", "material", "remover" } },
-        { "Appearance only", { "paint", "colour", "material" } }, { "None", {} },
+        { "Default tools", { "spawner", "colour", "material", "remover" } },
+        { "Appearance only", { "colour", "material" } }, { "None", {} },
     } },
-    description = "Sandbox tools permitted for basic construction by all characters.",
+    description = "Sandbox tools permitted for basic construction by all characters. Constraint, physics, render and posing tools are disabled by default; add their tool mode id (for example paint, rope or weld) here to enable one.",
 })
 entry("protection.own_props", "Protection", "Protect props", "bool", {
     default = true, public = true,

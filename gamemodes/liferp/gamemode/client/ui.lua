@@ -313,6 +313,8 @@ Ui.Start(function(ctx)
                 Shared.drawHUD()
                 Shared.drawAmmo(player)
                 Shared.drawCrosshair(player)
+                Shared.drawOwnerHint(player)
+                Shared.drawDoorHint(player)
             else
                 Shared.drawHUD()
             end
@@ -340,10 +342,6 @@ Ui.Start(function(ctx)
                 else
                     UI.OpenMain(UI.CurrentMainTab)
                 end
-                return true
-            elseif bind == "gm_showteam" then
-                if IsValid(UI.InventoryFrame) then UI.Close(UI.InventoryFrame) end
-                UI.OpenMain("character")
                 return true
             end
         end)

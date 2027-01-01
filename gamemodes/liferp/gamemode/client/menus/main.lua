@@ -248,9 +248,6 @@ function UI.OpenMain(initialTab)
         elseif key == KEY_F4 then
             UI.Close(self)
             return
-        elseif key == KEY_F2 then
-            selectPage("character")
-            return
         end
     end
 

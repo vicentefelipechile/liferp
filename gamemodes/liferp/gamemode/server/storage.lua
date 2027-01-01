@@ -532,6 +532,11 @@ migrations[10] = function()
     execStatement("DELETE FROM liferp_meta WHERE key LIKE " .. Service.Escape("collection_nodes:%"))
 end
 
+migrations[11] = function()
+    execStatement("ALTER TABLE liferp_doors ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+    execStatement("ALTER TABLE liferp_doors ADD COLUMN access TEXT NOT NULL DEFAULT '[]'")
+end
+
 -- Job is session-only state (AGENTS.md §6.2.3): characters carry no stored job.
 migrations[8] = function()
     execStatement([[

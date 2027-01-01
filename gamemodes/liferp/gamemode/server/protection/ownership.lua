@@ -23,6 +23,12 @@ local SHARE_FLAG_TOKENS = {
     move = true, tools = true, tool = true, use = true, all = true, physgun = true,
 }
 
+local SANDBOX_TOOLS_DISABLED_BY_DEFAULT = {
+    "axis", "ballsocket", "elastic", "hydraulic", "motor", "muscle", "pulley", "rope",
+    "slider", "weld", "winch", "balloon", "dynamite", "emitter", "lamp", "light",
+    "thruster", "wheel", "eyeposer", "faceposer", "finger", "inflator", "paint", "trails",
+}
+
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
@@ -61,6 +67,19 @@ local function refreshTools()
     for tool in pairs(Shared.allowedTools) do Shared.allowedTools[tool] = nil end
     for _, tool in ipairs(LifeRP.Config.Get("protection.allowed_tools")) do
         Shared.allowedTools[tool] = true
+    end
+    local enabledModes = {}
+    for tool in pairs(Shared.allowedTools) do enabledModes[tool] = true end
+    for _, job in ipairs(LifeRP.Config.Get("jobs")) do
+        if type(job.tools) == "table" then
+            for _, tool in ipairs(job.tools) do enabledModes[tool] = true end
+        end
+    end
+    for _, mode in ipairs(SANDBOX_TOOLS_DISABLED_BY_DEFAULT) do
+        local cvar = CreateConVar("toolmode_allow_" .. mode, "0",
+            bit.bor(FCVAR_NOTIFY, FCVAR_REPLICATED), "Allowed by LifeRP protection configuration.")
+        local enabled = enabledModes[mode] ~= nil
+        if cvar:GetBool() ~= enabled then cvar:SetBool(enabled) end
     end
 end
 
@@ -220,11 +239,15 @@ local function claim(ply, ent)
         end
     end
 
-    Shared.owned[ent] = {
+    local ownerName = character and character.name or ply:Nick()
+    local record = {
         steamid = Shared.steamidOf(ply),
         characterId = character and character.id,
         createdAt = os.time(),
+        name = ownerName,
     }
+    Shared.owned[ent] = record
+    Core.Service("ownership").SetOwner(ent, record.steamid, ownerName)
     return true
 end
 
@@ -252,8 +275,17 @@ end
 
 local function jobToolSet(ply)
     local job = jobFor(ply)
-    if not job or type(job.tools) ~= "table" then return nil end
+    if not job then return nil end
     local set = {}
+    if Core.Service("categories").IsAdminJob(job) then
+        for tool in pairs(Shared.allowedTools) do set[tool] = true end
+        for _, anyJob in ipairs(LifeRP.Config.Get("jobs")) do
+            for _, tool in ipairs(anyJob.tools or {}) do set[tool] = true end
+        end
+        set.physgun = true
+        return set
+    end
+    if type(job.tools) ~= "table" then return nil end
     for _, tool in ipairs(job.tools) do set[tool] = true end
     return set
 end
@@ -290,7 +322,12 @@ end
 local function getOwner(ent)
     local record = ownerRecord(ent)
     if not record then return nil end
-    return { steamid = record.steamid, characterId = record.characterId, createdAt = record.createdAt }
+    return {
+        steamid = record.steamid,
+        characterId = record.characterId,
+        createdAt = record.createdAt,
+        name = record.name,
+    }
 end
 
 local function cleanup(actor, targetSteamID)
@@ -726,7 +763,12 @@ Ownership.Start(function()
         if not ent then Core.Notify(ply, "Look at an object first.", "error") return end
         local record = ownerRecord(ent)
         if not record then Core.Notify(ply, "That object belongs to the world.", "info") return end
-        Core.Notify(ply, "Owner: " .. tostring(record.steamid), "info")
+        local players = Core.Service("Players")
+        local character = record.characterId and players.GetCharacterById(record.characterId)
+        local ownerName = record.name or (character and character.name) or record.steamid
+        local ownerPly = player.GetBySteamID64(record.steamid)
+        local state = IsValid(ownerPly) and "" or " (Disconnected)"
+        Core.Notify(ply, "Owner: " .. tostring(ownerName) .. state, "info")
     end)
 
     Ownership.Command("cleanupprops", "Remove your protected props.", function(ply)

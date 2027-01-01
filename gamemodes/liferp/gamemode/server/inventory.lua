@@ -43,7 +43,7 @@ local UNLINKED_WEAPON_CLASSES = {
     weapon_empty_hands = true, fesi_moneygiver = true, gmod_camera = true,
     liferp_stunstick = true, liferp_arreststick = true, liferp_unarreststick = true,
     liferp_weaponchecker = true, liferp_inventory_inspector = true,
-    liferp_medkit = true, liferp_keypadcracker = true,
+    liferp_medkit = true, liferp_keypadcracker = true, liferp_keys = true,
 }
 
 -- State lives on the stable category holder so reloads keep table identity.

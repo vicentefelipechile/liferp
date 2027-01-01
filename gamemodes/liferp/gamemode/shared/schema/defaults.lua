@@ -18,6 +18,11 @@ LifeRP.ConfigSchema = Schema
 local OLD_FULL_CHANNELS = { ic = true, ooc = true, me = true }
 local OLD_FULL_CHANNEL_COUNT = 3
 local ANONYMOUS_CHANNEL = "ano"
+local LEGACY_DEFAULT_WEAPONS = {
+    "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver",
+}
+local LEGACY_ALLOWED_TOOLS = { "spawner", "paint", "colour", "material", "remover" }
+local DEFAULT_ALLOWED_TOOLS = { "spawner", "colour", "material", "remover" }
 
 -- Editor controls and presets live on each entry in entries.lua; this file owns only payload defaults.
 -- =========================================================================================================
@@ -37,7 +42,7 @@ local defaults = {
     players = {
         death_respawn_delay = 5,
         idle_seconds = 900,
-        default_weapons = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver" },
+        default_weapons = { "gmod_tool", "weapon_physgun", "weapon_physcannon", "weapon_fists", "gmod_camera", "weapon_empty_hands", "fesi_moneygiver", "liferp_keys" },
     },
     features = {
         billboard_enabled = true,
@@ -75,6 +80,8 @@ local defaults = {
     },
     doors = {
         price = 300,
+        sell_percent = 60,
+        max_access = 10,
     },
     police = {
         enabled = true,
@@ -106,7 +113,7 @@ local defaults = {
         disconnect_grace_seconds = 120,
         allow_prop_damage = false,
         allow_physgun = true,
-        allowed_tools = { "spawner", "paint", "colour", "material", "remover" },
+        allowed_tools = { "spawner", "colour", "material", "remover" },
         own_props = true,
         own_entities = true,
         own_vehicles = true,
@@ -522,6 +529,40 @@ local function migrateProtectionGrace(payload)
     if type(payload.protection) ~= "table" then return payload end
     local grace = tonumber(payload.protection.disconnect_grace_seconds)
     if grace and grace > 300 then payload.protection.disconnect_grace_seconds = 300 end
+    return payload
+end
+
+local function listMatches(list, expected)
+    if #list ~= #expected then return false end
+    for index = 1, #expected do
+        if list[index] ~= expected[index] then return false end
+    end
+    return true
+end
+
+-- Legacy defaults enabled Paint; keep custom allowed-tool lists untouched.
+local function migrateSandboxAllowedTools(payload)
+    if type(payload.protection) ~= "table" then return payload end
+    local list = payload.protection.allowed_tools
+    if type(list) ~= "table" or not listMatches(list, LEGACY_ALLOWED_TOOLS) then return payload end
+    payload.protection.allowed_tools = U.Copy(DEFAULT_ALLOWED_TOOLS)
+    return payload
+end
+
+-- Legacy default loadouts predate the keys utility; keep custom or empty lists untouched.
+local function migrateDefaultKeys(payload)
+    if type(payload.players) ~= "table" then return payload end
+    local list = payload.players.default_weapons
+    if type(list) ~= "table" then return payload end
+    local present = {}
+    for _, class in ipairs(list) do
+        if class == "liferp_keys" then return payload end
+        present[class] = true
+    end
+    for _, class in ipairs(LEGACY_DEFAULT_WEAPONS) do
+        if not present[class] then return payload end
+    end
+    list[#list + 1] = "liferp_keys"
     return payload
 end
 
@@ -945,6 +986,8 @@ function Schema.Normalize(payload)
     end
     local legacyItems = type(payload.items) == "table" or type(payload.offers) == "table"
     local normalized = merge(defaults, payload)
+    normalized = migrateSandboxAllowedTools(normalized)
+    normalized = migrateDefaultKeys(normalized)
     normalized = migrateEnabledChannels(normalized)
     normalized = migrateRadioHost(normalized)
     normalized = migrateJobModels(normalized)

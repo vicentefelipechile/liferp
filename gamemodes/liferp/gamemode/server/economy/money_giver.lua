@@ -690,7 +690,7 @@ local function searchPlayer(actor, targetPly)
         for _, weapon in ipairs(targetPly:GetWeapons()) do
             if IsValid(weapon) and not isUtilityWeapon(weapon) then
                 local class = weapon:GetClass()
-                if class ~= "liferp_pocket" and class ~= "gmod_tool" and class ~= "weapon_physgun"
+                if class ~= "liferp_pocket" and class ~= "liferp_keys" and class ~= "gmod_tool" and class ~= "weapon_physgun"
                     and class ~= "weapon_physcannon" and class ~= "weapon_empty_hands" and class ~= "fesi_moneygiver" then
                     weaponsFound[#weaponsFound + 1] = weapon:GetPrintName() ~= "" and weapon:GetPrintName() or class
                 end

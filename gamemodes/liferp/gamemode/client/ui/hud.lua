@@ -17,6 +17,20 @@ local UI = LifeRP.UI
 local Hud = LifeRP.Core.Extend("ui").To("hud")
 local Shared = Hud.Category().Shared
 local SHADOW = Color(0, 0, 0, 210)
+local WEAPON_HINTS = {
+    liferp_pocket = "POCKET  LMB store · RMB take out · R inventory",
+    liferp_keys = "KEYS  LMB lock · RMB unlock · R door menu",
+}
+local OWNER_HINT_RANGE = 200
+local OWNER_HINT_RANGE_SQR = OWNER_HINT_RANGE * OWNER_HINT_RANGE
+local DOOR_HINT_RANGE = 250
+local DOOR_HINT_RANGE_SQR = DOOR_HINT_RANGE * DOOR_HINT_RANGE
+local DOOR_HINT_OFFSET = 26
+local DOOR_CLASSES = {
+    prop_door_rotating = true,
+    func_door = true,
+    func_door_rotating = true,
+}
 
 
 -- =========================================================================================================
@@ -133,7 +147,7 @@ local function drawHUD()
     drawLowHealthVignette(hp / maxHp)
 
     if not state.character then
-        local text = "No character  |  F2"
+        local text = "No character  |  F4"
         local smallH = textHeight("LifeRP.HUDSmall")
         local tw = textSize("LifeRP.HUDSmall", text)
         local w, h = tw + pad * 2, smallH + pad
@@ -212,10 +226,10 @@ local function drawAmmo(player)
     if player:InVehicle() then return end
     local weapon = player:GetActiveWeapon()
     if not IsValid(weapon) then return end
-    if weapon:GetClass() == "liferp_pocket" then
+    local hint = WEAPON_HINTS[weapon:GetClass()]
+    if hint then
         local u = math.Clamp(ScrH() / 1080, 0.85, 1.3)
         local p = hudStyle()
-        local hint = "POCKET  LMB store · RMB take out · R inventory"
         local tw, th = textSize("LifeRP.HUDTiny", hint)
         local pad, margin = math.floor(11 * u), math.floor(16 * u)
         local w, h = tw + pad * 2, th + pad * 2
@@ -263,6 +277,101 @@ local function drawAmmo(player)
             p.hpMid, TEXT_ALIGN_RIGHT)
     end
 end
+local function isWorldOwnedProp(ent)
+    if ent:IsVehicle() then return true end
+    local class = string.lower(ent:GetClass())
+    if DOOR_CLASSES[class] then return false end
+    return string.sub(class, 1, 5) == "prop_" or string.sub(class, 1, 5) == "seat_"
+end
+
+local function drawOwnerHint(ply)
+    if not ply:Alive() or ply:InVehicle() then return end
+    if gui.IsGameUIVisible() or vgui.GetKeyboardFocus() then return end
+    local trace = ply:GetEyeTrace()
+    local ent = trace.Entity
+    if not IsValid(ent) or ent:IsWorld() or ent:IsPlayer() or ent:IsNPC() or ent:IsWeapon() then return end
+    if DOOR_CLASSES[string.lower(ent:GetClass())] then return end
+    if ply:EyePos():DistToSqr(trace.HitPos) > OWNER_HINT_RANGE_SQR then return end
+
+    local ownership = Core.Service("ownership")
+    local owner = ownership.GetOwner(ent)
+    if not owner and not isWorldOwnedProp(ent) then return end
+
+    local u = math.Clamp(ScrH() / 1080, 0.85, 1.3)
+    local p = hudStyle()
+    local text, color
+    if owner then
+        local ownerPly = player.GetBySteamID64(owner.steamid)
+        if IsValid(ownerPly) then
+            text = "Owner: " .. owner.name
+            color = p.text
+        else
+            text = "Owner: " .. owner.name .. " (Disconnected)"
+            color = p.hpMid
+        end
+    else
+        text = "Owner: World"
+        color = p.muted
+    end
+    local pad, margin = math.floor(11 * u), math.floor(16 * u)
+    local tw, th = textSize("LifeRP.HUDSmall", text)
+    local w, h = tw + pad * 2, th + pad * 2
+    local x = margin
+    local y = math.floor((ScrH() - h) / 2)
+    hudPanel(x, y, w, h)
+    shadowText(text, "LifeRP.HUDSmall", x + pad, y + pad, color)
+end
+
+local function drawDoorHint(ply)
+    if not ply:Alive() or ply:InVehicle() then return end
+    if gui.IsGameUIVisible() or vgui.GetKeyboardFocus() then return end
+    local trace = ply:GetEyeTrace()
+    local ent = trace.Entity
+    if not IsValid(ent) or not DOOR_CLASSES[string.lower(ent:GetClass())] then return end
+    if ply:GetPos():DistToSqr(ent:GetPos()) > DOOR_HINT_RANGE_SQR then return end
+
+    local ownership = Core.Service("ownership")
+    local owner = ownership.GetDoorOwner(ent)
+    local u = math.Clamp(ScrH() / 1080, 0.85, 1.3)
+    local p = hudStyle()
+    local lines
+    if owner then
+        local ownerPly = player.GetBySteamID64(owner.steamid)
+        if IsValid(ownerPly) then
+            lines = {
+                { "Owned by", p.muted },
+                { owner.name, p.text },
+            }
+        else
+            lines = {
+                { "Owned by", p.muted },
+                { owner.name .. " (Disconnected)", p.hpMid },
+            }
+        end
+    else
+        lines = {
+            { "Unowned", p.warning },
+            { "Press F2 or R with Keys to buy — " .. UI.Money(LifeRP.Config.Get("doors.price")), p.text },
+        }
+    end
+
+    local pad, gap = math.floor(11 * u), math.max(2, math.floor(3 * u))
+    local lineH = textHeight("LifeRP.HUDSmall")
+    local width = 0
+    for _, line in ipairs(lines) do
+        width = math.max(width, textSize("LifeRP.HUDSmall", line[1]))
+    end
+    width = width + pad * 2
+    local height = pad * 2 + #lines * lineH + (#lines - 1) * gap
+    local x = math.floor((ScrW() - width) / 2)
+    local y = math.floor(ScrH() / 2 + DOOR_HINT_OFFSET * u)
+    hudPanel(x, y, width, height)
+    for index, line in ipairs(lines) do
+        shadowText(line[1], "LifeRP.HUDSmall", x + width / 2,
+            y + pad + (index - 1) * (lineH + gap), line[2], TEXT_ALIGN_CENTER)
+    end
+end
+
 local function drawCrosshair(player)
     if not player:Alive() or player:InVehicle() then return end
     if gui.IsGameUIVisible() or vgui.GetKeyboardFocus() then return end
@@ -334,6 +443,8 @@ end
 
 Shared.drawHUD = drawHUD
 Shared.drawAmmo = drawAmmo
+Shared.drawOwnerHint = drawOwnerHint
+Shared.drawDoorHint = drawDoorHint
 Shared.drawCrosshair = drawCrosshair
 Shared.drawNotifications = drawNotifications
 
