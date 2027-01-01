@@ -108,9 +108,13 @@ local function registerJob(actor, definition)
     end
 
     -- Jobs are configuration data: creation publishes a new revision with the job appended.
+    local record = U.Copy(definition)
+    if record.weapons == nil then
+        record.weapons = U.Copy(LifeRP.Config.Get("players.default_weapons"))
+    end
     local payload = LifeRP.Config.GetAll()
     payload.jobs = getJobs()
-    table.insert(payload.jobs, U.Copy(definition))
+    table.insert(payload.jobs, record)
 
     local draft = LifeRP.Config.SaveDraft(actor, payload, LifeRP.Config.GetRevision())
     if not draft.ok then return draft end

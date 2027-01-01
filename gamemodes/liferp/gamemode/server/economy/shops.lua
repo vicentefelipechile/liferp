@@ -55,7 +55,10 @@ local function requireTrader(actor)
     local players = Core.Service("Players")
     local character = players.GetCharacter(actor)
     if not character then return nil, "no_character" end
-    if character.jobId ~= "trader" then return nil, "not_trader" end
+    if character.jobId ~= "trader"
+        and not Core.Service("categories").IsAdminJobId(character.jobId) then
+        return nil, "not_trader"
+    end
     return character
 end
 
@@ -157,7 +160,9 @@ local function shopList(actor)
     return U.Ok({
         map = map, shops = list, own = own, isTrader = (function()
             local character = players.GetCharacter(actor)
-            return character ~= nil and character.jobId == "trader"
+            if not character then return false end
+            return character.jobId == "trader"
+                or Core.Service("categories").IsAdminJobId(character.jobId)
         end)(),
     })
 end

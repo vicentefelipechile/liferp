@@ -103,9 +103,13 @@ local function jobChat(ply, args)
     local message = cleanText(args, 1, LifeRP.Config.Get("chat.max_length"))
     if not message then Core.Notify(ply, "Write a message after /j.", "error") return end
     local prefix = string.format("[%s] %s: ", jobNameOf(jobId), ply:Nick())
+    local categories = Core.Service("categories")
     for _, target in ipairs(player.GetAll()) do
-        if IsValid(target) and jobOf(target) == jobId then
-            target:ChatPrint(prefix .. message)
+        if IsValid(target) then
+            local targetJob = jobOf(target)
+            if targetJob == jobId or categories.IsAdminJobId(targetJob) then
+                target:ChatPrint(prefix .. message)
+            end
         end
     end
 end

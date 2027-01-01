@@ -55,6 +55,25 @@ local function categoryById(categoryId)
     return nil
 end
 
+local function jobById(jobId)
+    local jobs = LifeRP.Config.Get("jobs")
+    for _, job in ipairs(jobs) do
+        if job.id == jobId then return job end
+    end
+    return nil
+end
+
+local function isAdminJob(job)
+    if type(job) ~= "table" then return false end
+    -- Older configurations predate the explicit flag and used the admin id.
+    if job.admin ~= nil then return job.admin == true end
+    return job.id == "admin"
+end
+
+local function isAdminJobId(jobId)
+    return isAdminJob(jobById(jobId))
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
@@ -73,6 +92,7 @@ end
 local function canAccess(category, context)
     if type(category) ~= "table" or category.enabled == false then return false end
     context = type(context) == "table" and context or {}
+    if isAdminJobId(context.jobId) then return true end
     local jobs = category.jobs
     if type(jobs) == "table" and #jobs > 0 and not listHas(jobs, context.jobId) then
         return false
@@ -141,6 +161,8 @@ Shared.IsListed = isListed
 Shared.VisibleCategories = visibleCategories
 Shared.IsVisible = isVisible
 Shared.MembersOf = membersOf
+Shared.IsAdminJob = isAdminJob
+Shared.IsAdminJobId = isAdminJobId
 
 -- =========================================================================================================
 -- Registration

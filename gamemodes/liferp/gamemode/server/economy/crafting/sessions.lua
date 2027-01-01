@@ -172,7 +172,8 @@ local function craftStart(actor, recipeId, requestId)
             end
         end
         local character = Core.Service("Players").GetCharacter(actor)
-        if #(recipe.requirements or {}) > 0 then
+        if #(recipe.requirements or {}) > 0
+            and not Core.Service("categories").IsAdminJobId(character.jobId) then
             local allowed = false
             for _, jobId in ipairs(recipe.requirements) do
                 if jobId == character.jobId then allowed = true; break end

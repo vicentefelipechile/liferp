@@ -80,9 +80,10 @@ local function runtimeCategoryItems(category)
 end
 
 local function canBuyItem(item, character)
+    local jobId = character and character.jobId
+    if jobId and Core.Service("categories").IsAdminJobId(jobId) then return true end
     local jobs = item.jobs
     if type(jobs) ~= "table" or #jobs == 0 then return true end
-    local jobId = character and character.jobId
     for _, allowed in ipairs(jobs) do
         if allowed == jobId then return true end
     end
