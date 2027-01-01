@@ -51,9 +51,22 @@ local function finalPrice(entry)
     return math.floor(entry.price * (100 - entry.promo_percent) / 100 + 0.5)
 end
 
+local function exclusiveGroupOf(entry)
+    if entry.kind ~= "permanent_weapon" then return nil end
+    if entry.exclusive_group == nil or entry.exclusive_group == "" then return nil end
+    return entry.exclusive_group
+end
+
+local function canEquipEntry(entry)
+    if EQUIPPABLE_KINDS[entry.kind] then return true end
+    return exclusiveGroupOf(entry) ~= nil
+end
+
 local function groupKey(entry)
     if entry.kind == "accessory" then return "accessory:" .. entry.slot end
     if entry.kind == "weapon_skin" then return "weapon_skin:" .. entry.weapon_class end
+    local exclusive = exclusiveGroupOf(entry)
+    if exclusive then return "permanent_weapon:exclusive:" .. exclusive end
     if EQUIPPABLE_KINDS[entry.kind] then return entry.kind end
     return ""
 end
@@ -74,6 +87,12 @@ local function reloadCatalog()
     end)
     Shared.catalogEntries = list
     Shared.catalogIndex = index
+    for _, entry in ipairs(list) do
+        local key = groupKey(entry)
+        Shared.Storage.Query("UPDATE liferp_credit_owned SET group_key = " .. Shared.Storage.Escape(key)
+            .. " WHERE entry_id = " .. Shared.Storage.Escape(entry.id)
+            .. " AND group_key <> " .. Shared.Storage.Escape(key))
+    end
     return list
 end
 
@@ -101,11 +120,17 @@ local function grantEntryTx(steamid, entry, quantity, granted)
             .. " WHERE steamid = " .. Shared.Storage.Escape(steamid)
             .. " AND entry_id = " .. Shared.Storage.Escape(entry.id))
     else
+        local exclusive = exclusiveGroupOf(entry) ~= nil
+        if exclusive then
+            Shared.Storage.Query("UPDATE liferp_credit_owned SET equipped = 0, revision = revision + 1, updated_at = "
+                .. Shared.now() .. " WHERE steamid = " .. Shared.Storage.Escape(steamid)
+                .. " AND group_key = " .. Shared.Storage.Escape(groupKey(entry)))
+        end
         Shared.Storage.Query(string.format(
             "INSERT INTO liferp_credit_owned(steamid, entry_id, kind, name, group_key, quantity, equipped, appearance, updated_at) "
-                .. "VALUES(%s, %s, %s, %s, %s, %d, 0, '{}', %d)",
+                .. "VALUES(%s, %s, %s, %s, %s, %d, %d, '{}', %d)",
             Shared.Storage.Escape(steamid), Shared.Storage.Escape(entry.id), Shared.Storage.Escape(entry.kind),
-            Shared.Storage.Escape(entry.name), Shared.Storage.Escape(groupKey(entry)), grantedQty, Shared.now()
+            Shared.Storage.Escape(entry.name), Shared.Storage.Escape(groupKey(entry)), grantedQty, exclusive and 1 or 0, Shared.now()
         ))
     end
     granted[#granted + 1] = { entryId = entry.id, kind = entry.kind, quantity = grantedQty }
@@ -404,33 +429,41 @@ local function ownedJobIds(steamid)
     return owned
 end
 
+local function exclusiveWeaponGroups()
+    local catalog = Core.Service("catalog")
+    local groups = {}
+    for _, entry in ipairs(Shared.catalogEntries) do
+        local group = exclusiveGroupOf(entry)
+        if group then
+            local def = catalog.FindItem(entry.item_id)
+            if def then
+                local class = catalog.WeaponClass(def)
+                if class ~= "" then groups[class] = group end
+            end
+        end
+    end
+    return groups
+end
+
 local function permanentWeaponClasses(ply)
     if not IsValid(ply) then return {} end
     local steamid = tostring(ply:SteamID64())
-    local rows = Shared.Storage.Query("SELECT entry_id FROM liferp_credit_owned WHERE steamid = "
+    local rows = Shared.Storage.Query("SELECT entry_id, equipped FROM liferp_credit_owned WHERE steamid = "
         .. Shared.Storage.Escape(steamid) .. " AND kind = 'permanent_weapon'")
-    local inventory = Core.Service("Inventory")
-    local itemsConfig = Core.Service("catalog").Items()
+    local catalog = Core.Service("catalog")
     local classes, seen = {}, {}
     for _, row in ipairs(rows) do
         local entry = entryById(row.entry_id)
-        local itemId = entry and entry.item_id
-        local def = nil
-        if type(itemId) == "string" and itemId ~= "" then
-            if inventory and inventory.GetDefinition then
-                local ok, found = pcall(inventory.GetDefinition, itemId)
-                if ok and type(found) == "table" then def = found end
-            end
-            if not def then
-                for _, item in ipairs(itemsConfig) do
-                    if item.id == itemId then def = item break end
+        local exclusive = entry ~= nil and exclusiveGroupOf(entry) ~= nil
+        if entry and (not exclusive or tonumber(row.equipped) == 1) then
+            local def = catalog.FindItem(entry.item_id)
+            if def then
+                local class = catalog.WeaponClass(def)
+                if class ~= "" and not seen[class] then
+                    seen[class] = true
+                    classes[#classes + 1] = class
                 end
             end
-        end
-        local class = def and Core.Service("catalog").WeaponClass(def) or ""
-        if type(class) == "string" and class ~= "" and not seen[class] then
-            seen[class] = true
-            classes[#classes + 1] = class
         end
     end
     return classes
@@ -501,7 +534,7 @@ local function equip(actor, entryId)
         if not actor:Alive() then Shared.throw("dead", "Wait until you respawn.") end
         local entry = entryById(entryId)
         if not entry then Shared.throw("entry_not_found", "That item is not in the credit shop.") end
-        if not EQUIPPABLE_KINDS[entry.kind] then Shared.throw("not_equippable", "That item cannot be equipped.") end
+        if not canEquipEntry(entry) then Shared.throw("not_equippable", "That item cannot be equipped.") end
 
         local steamid = tostring(actor:SteamID64())
         local group = groupKey(entry)
@@ -516,6 +549,7 @@ local function equip(actor, entryId)
         end)
 
         applyCosmetics(actor)
+        if entry.kind == "permanent_weapon" then refreshLoadoutFor(actor) end
         Shared.SendState(actor)
         Core.Notify(actor, string.format("Equipped %s.", entry.name), "success")
         return U.Ok({ entryId = entry.id, equipped = true })
@@ -529,6 +563,7 @@ local function unequip(actor, entryId)
         local character = players.GetCharacter(actor)
         if not character then Shared.throw("no_character", "Select a character first.") end
         local steamid = tostring(actor:SteamID64())
+        local entry = entryById(entryId)
         Shared.Storage.Transaction(function()
             if not ownedRow(steamid, entryId) then Shared.throw("not_owned", "You do not own that.") end
             Shared.Storage.Query("UPDATE liferp_credit_owned SET equipped = 0, revision = revision + 1, updated_at = "
@@ -536,6 +571,7 @@ local function unequip(actor, entryId)
                 .. " AND entry_id = " .. Shared.Storage.Escape(entryId))
         end)
         applyCosmetics(actor)
+        if entry and entry.kind == "permanent_weapon" then refreshLoadoutFor(actor) end
         Shared.SendState(actor)
         return U.Ok({ entryId = entryId, equipped = false })
     end)
@@ -657,6 +693,21 @@ local function adminRevoke(actor, steamid, entryId)
     end)
 end
 
+local function adminAccountState(steamid)
+    return U.Try(function()
+        if type(steamid) ~= "string" or not steamid:match("^%d+$") then
+            Shared.throw("invalid_target", "Invalid target account.")
+        end
+        local info = Shared.AccountInfo(steamid)
+        return U.Ok({
+            steamid = steamid,
+            balance = info.balance,
+            streak = info.streak,
+            owned = ownedState(steamid),
+        })
+    end)
+end
+
 Shared.grantEntryTx = grantEntryTx
 Shared.consumeOwnedTx = consumeOwnedTx
 Shared.ownedRow = ownedRow
@@ -669,6 +720,7 @@ Shared.OnKillCosmetics = onKillCosmetics
 Shared.HasEntry = hasEntry
 Shared.OwnedJobIds = ownedJobIds
 Shared.PermanentWeaponClasses = permanentWeaponClasses
+Shared.ExclusiveWeaponGroups = exclusiveWeaponGroups
 Shared.Purchase = purchase
 Shared.Equip = equip
 Shared.Unequip = unequip
@@ -716,6 +768,8 @@ Store.RawApi("OwnedJobIds")
 Store.Api("OwnedJobIds", ownedJobIds)
 Store.RawApi("PermanentWeaponClasses")
 Store.Api("PermanentWeaponClasses", permanentWeaponClasses)
+Store.RawApi("ExclusiveWeaponGroups")
+Store.Api("ExclusiveWeaponGroups", exclusiveWeaponGroups)
 Store.RawApi("ApplyAppearance")
 Store.Api("ApplyAppearance", applyAppearance)
 Store.RawApi("ApplyCosmetics")
@@ -787,6 +841,10 @@ Store.Start(function()
     Store.Action("credits.adminRevoke", adminAction(function(ply, data)
         return adminRevoke(ply, data and data.steamid, data and data.entryId)
     end), { rate = { max = 4, window = 10 } })
+
+    Store.Action("credits.adminState", adminAction(function(ply, data)
+        return adminAccountState(data and data.steamid)
+    end), { rate = { max = 8, window = 10 } })
 
     Store.Command("credits", "Open the credit shop.", function(ply)
         Core.OpenMenu(ply, "credits")

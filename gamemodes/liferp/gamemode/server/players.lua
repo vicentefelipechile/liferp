@@ -242,7 +242,9 @@ local function hasJobCapability(ply, capability)
     if not session or not session.characterId then return false end
     local jobs = LifeRP.Config.Get("jobs")
     local job = jobById(jobs, session.jobId)
-    if not job or type(job.capabilities) ~= "table" then return false end
+    if not job then return false end
+    if Core.Service("categories").IsAdminJob(job) then return true end
+    if type(job.capabilities) ~= "table" then return false end
     for _, value in ipairs(job.capabilities) do
         if value == capability then return true end
     end
@@ -354,29 +356,66 @@ local function giveLoadout(ply)
         ply:StripWeapon("liferp_inventory_inspector")
     end
 
+    -- Account-wide permanent SWEPs bought in the credit shop. Entries that
+    -- share an exclusive loadout group only contribute the equipped weapon.
+    local creditsService = Core.Service("credits")
+    local permanentClasses = creditsService.PermanentWeaponClasses(ply)
+    local exclusiveGroups = creditsService.ExclusiveWeaponGroups()
+    -- Default KPhone models also share the phone slot with the credit-shop
+    -- permanent phones, even though the default phone itself is not sold there.
+    local phoneGroup
+    for class, group in pairs(exclusiveGroups) do
+        if string.sub(class, 1, 14) == "weapon_kphone_" then phoneGroup = group break end
+    end
+    local function slotGroup(class)
+        local group = exclusiveGroups[class]
+        if group then return group end
+        if phoneGroup and string.sub(class, 1, 14) == "weapon_kphone_" then return phoneGroup end
+        return nil
+    end
+    local activeExclusive = {}
+    for _, class in ipairs(permanentClasses) do
+        local group = slotGroup(class)
+        if group then activeExclusive[group] = class end
+    end
+
     -- Default weapons come from server configuration and do not depend on the job;
     -- protection still gates tool usage per job.
     if canBuild(ply) then
         for _, class in ipairs(LifeRP.Config.Get("players.default_weapons")) do
-            if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
+            local group = slotGroup(class)
+            if not (group and activeExclusive[group]) then
+                if canGiveWeapon(class) and not ply:HasWeapon(class) then ply:Give(class) end
+            end
         end
+    end
+
+    -- Keys are a core utility for every active character, like the money tool.
+    if canGiveWeapon("liferp_keys") and not ply:HasWeapon("liferp_keys") then
+        ply:Give("liferp_keys")
     end
 
     -- Persistent character loadout (weapons used from the inventory) plus
     -- account-wide permanent SWEPs bought in the credit shop.
     local wantedLoadout = {}
     for _, class in ipairs(loadLoadoutWeapons(session.characterId)) do wantedLoadout[class] = true end
-    local creditsService = Core.Service("credits")
-    if creditsService and creditsService.PermanentWeaponClasses then
-        local ok, classes = pcall(creditsService.PermanentWeaponClasses, ply)
-        if ok and type(classes) == "table" then
-            for _, class in ipairs(classes) do wantedLoadout[class] = true end
-        end
+    for _, class in ipairs(permanentClasses) do wantedLoadout[class] = true end
+    for class in pairs(wantedLoadout) do
+        local group = slotGroup(class)
+        local active = group and activeExclusive[group]
+        if active and class ~= active then wantedLoadout[class] = nil end
     end
     for _, weapon in ipairs(ply:GetWeapons()) do
-        if IsValid(weapon) and weapon.LifeRPLoadoutWeapon and not wantedLoadout[weapon:GetClass()] then
-            weapon.LifeRPLoadoutWeapon = nil
-            ply:StripWeapon(weapon:GetClass())
+        if IsValid(weapon) then
+            local class = weapon:GetClass()
+            local remove = weapon.LifeRPLoadoutWeapon and not wantedLoadout[class]
+            local group = slotGroup(class)
+            local active = group and activeExclusive[group]
+            if active and class ~= active then remove = true end
+            if remove then
+                weapon.LifeRPLoadoutWeapon = nil
+                ply:StripWeapon(class)
+            end
         end
     end
     for class in pairs(wantedLoadout) do
