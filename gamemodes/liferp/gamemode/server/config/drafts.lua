@@ -212,7 +212,7 @@ Drafts.Start(function()
         handler = function(ply, data)
             return saveDraft(ply, data.payload, data.baseRevision)
         end,
-    }), { rate = { max = 6, window = 10 } })
+    }), { rate = { max = 30, window = 10 } })
 
     Drafts.Action("config.capturePosition", Shared.action({
         privilege = Enums.Privilege.CONFIG_EDIT,

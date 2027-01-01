@@ -217,6 +217,7 @@ local function buildPocketTab(page)
         end,
         getRecords = function() return collectRecords(payload(), entityInfo) end,
         save = function(working) return savePocket(working) end,
+        saved = function() Shared.saveDraft(true) end,
     })
 
     Core.Request("admin.entityClasses", {}, function(result)

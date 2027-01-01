@@ -31,6 +31,7 @@ local BROWSER_CELL_CAP = 180
 local BROWSER_CELL_ICON = 96
 local BROWSER_LABEL_HEIGHT = 20
 local modelCache = nil
+local playermodelCache = nil
 
 -- =========================================================================================================
 -- Helpers
@@ -68,16 +69,45 @@ local function allModels()
     return list
 end
 
+local function allPlayermodels()
+    if playermodelCache then return playermodelCache end
+    local list, seen = {}, {}
+    for name, path in pairs(player_manager.AllValidModels()) do
+        local normalized = string.lower(path)
+        if not seen[normalized] then
+            seen[normalized] = true
+            list[#list + 1] = { path = normalized, label = tostring(name or normalized) }
+        end
+    end
+    table.sort(list, function(a, b)
+        local left, right = string.lower(a.label), string.lower(b.label)
+        if left == right then return a.path < b.path end
+        return left < right
+    end)
+    playermodelCache = list
+    return list
+end
+
+local function modelEntries(mode)
+    if mode == "playermodel" then return allPlayermodels(), true end
+    local entries = {}
+    for _, path in ipairs(allModels()) do
+        entries[#entries + 1] = { path = path, label = path:gsub("^models/", ""):gsub("%.mdl$", "") }
+    end
+    return entries, false
+end
+
 -- =========================================================================================================
 -- Main logic
 -- =========================================================================================================
 
-function UI.OpenModelBrowser(onPick)
-    local frame = UI.Frame("Select model", BROWSER_WIDTH, BROWSER_HEIGHT)
+function UI.OpenModelBrowser(onPick, mode)
+    local playermodelMode = mode == "playermodel"
+    local frame = UI.Frame(playermodelMode and "Select playermodel" or "Select model", BROWSER_WIDTH, BROWSER_HEIGHT)
     local bar = UI.Toolbar(frame)
     local search = UI.TextEntry(bar)
     search:SetWide(BROWSER_SEARCH_WIDTH)
-    search:SetPlaceholderText("Search models...")
+    search:SetPlaceholderText(playermodelMode and "Search playermodels..." or "Search models...")
     local countLabel = UI.Label(bar, "", "LifeRP.Small", UI.Theme.muted)
     countLabel:SetWide(BROWSER_COUNT_WIDTH)
     local grid = UI.Scroll(frame)
@@ -87,29 +117,32 @@ function UI.OpenModelBrowser(onPick)
     grid:AddItem(panel)
     local function renderModels()
         if not IsValid(panel) then return end
+        local gridWide = grid:GetWide()
+        if gridWide <= 0 then return end
         for _, child in ipairs(panel:GetChildren()) do child:Remove() end
-        local wide = math.max(panel:GetWide(), grid:GetWide() - UI.Spacing.md)
+        local wide = math.max(BROWSER_CELL_W + 12, gridWide - UI.Spacing.md)
         panel:SetWide(wide)
         local needle = (search:GetValue() or ""):lower()
         local cols = math.max(1, math.floor(wide / BROWSER_CELL_W))
+        local entries, unlimited = modelEntries(mode)
         local shown = 0
-        for _, path in ipairs(allModels()) do
-            if shown >= BROWSER_CELL_CAP then break end
-            if needle == "" or path:lower():find(needle, 1, true) then
+        for _, entry in ipairs(entries) do
+            if not unlimited and shown >= BROWSER_CELL_CAP then break end
+            local haystack = entry.label .. " " .. entry.path
+            if needle == "" or haystack:lower():find(needle, 1, true) then
                 shown = shown + 1
                 local cx = ((shown - 1) % cols) * BROWSER_CELL_W + 6
                 local cy = math.floor((shown - 1) / cols) * BROWSER_CELL_H + 6
                 local btn = UI.Button(panel, "", function()
                     frame:Remove()
-                    onPick(path)
+                    onPick(entry.path)
                 end)
                 btn:SetPos(cx, cy)
                 btn:SetSize(BROWSER_CELL_W - 8, BROWSER_CELL_H - 8)
-                btn:SetTooltip(path)
-                local icon = UI.ModelIcon(btn, path, BROWSER_CELL_ICON)
+                btn:SetTooltip(entry.path)
+                local icon = UI.ModelIcon(btn, entry.path, BROWSER_CELL_ICON)
                 if icon then icon:SetPos(7, 4) end
-                local short = path:gsub("^models/", ""):gsub("%.mdl$", "")
-                local label = UI.Label(btn, UI.FitText(short, "LifeRP.Small", BROWSER_CELL_W - 16),
+                local label = UI.Label(btn, UI.FitText(entry.label, "LifeRP.Small", BROWSER_CELL_W - 16),
                     "LifeRP.Small", UI.Theme.muted)
                 label:Dock(BOTTOM)
                 label:SetTall(BROWSER_LABEL_HEIGHT)
@@ -121,7 +154,15 @@ function UI.OpenModelBrowser(onPick)
         countLabel:SetText(shown .. " shown")
     end
     search.OnValueChange = function() renderModels() end
+    local baseSizeChanged = frame.OnSizeChanged
+    frame.OnSizeChanged = function(self, width, height)
+        if baseSizeChanged then baseSizeChanged(self, width, height) end
+        renderModels()
+    end
     renderModels()
+    timer.Simple(0, function()
+        if IsValid(frame) then renderModels() end
+    end)
 end
 
 function UI.StringListEditor(parent, initial, width, height, onChange, options)

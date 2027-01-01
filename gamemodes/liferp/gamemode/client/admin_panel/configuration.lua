@@ -277,20 +277,31 @@ local function buildSettings(sheet)
     refreshCounts()
 end
 
-local function saveDraft()
+local saveDraft
+local activeDraftSave = false
+local queuedDraftSave = nil
+
+local function startDraftSave(notify, callbacks)
     if not Shared.Admin.payload then
-        UI.Notify("There is no configuration loaded.", "error")
+        if notify then UI.Notify("There is no configuration loaded.", "error") end
+        for _, callback in ipairs(callbacks) do callback(false) end
         return
     end
     if next(Shared.Admin.invalid) then
-        local first = next(Shared.Admin.invalid)
-        UI.Notify("Cannot save: " .. tostring(Shared.Admin.invalid[first]), "error")
+        if notify then
+            local first = next(Shared.Admin.invalid)
+            UI.Notify("Cannot save: " .. tostring(Shared.Admin.invalid[first]), "error")
+        end
+        for _, callback in ipairs(callbacks) do callback(false) end
         return
     end
+    activeDraftSave = true
+    local saveVersion = Shared.Admin.editVersion or 0
     Core.Request("config.saveDraft", {
         payload = Shared.Admin.payload,
         baseRevision = Shared.Admin.revision,
     }, function(result)
+        activeDraftSave = false
         if not result.ok then
             local message = result.error.message or "Could not save the draft."
             local fields = result.error.fields
@@ -307,32 +318,85 @@ local function saveDraft()
             if Shared.Admin.refreshFieldErrors then Shared.Admin.refreshFieldErrors() end
             if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
             UI.Notify(message, "error")
+            queuedDraftSave = nil
+            for _, callback in ipairs(callbacks) do callback(false) end
             return
         end
         Shared.Admin.invalid = {}
         if Shared.Admin.refreshFieldErrors then Shared.Admin.refreshFieldErrors() end
         if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
-        Shared.Admin.draftId = result.data.draftId
+        if (Shared.Admin.editVersion or 0) == saveVersion then
+            Shared.Admin.draftId = result.data.draftId
+            Shared.Admin.dirty = false
+        else
+            Shared.Admin.draftId = nil
+            Shared.Admin.dirty = true
+        end
         Shared.Admin.revision = result.data.revision or Shared.Admin.revision
-        UI.Notify(string.format("Draft saved with %d change(s).", #(result.data.changes or {})), "success")
+        if Shared.Admin.refreshStatus then Shared.Admin.refreshStatus() end
+        if notify then UI.Notify(string.format("Draft saved with %d change(s).", #(result.data.changes or {})), "success") end
+        for _, callback in ipairs(callbacks) do callback(true, result) end
+        local nextSave = queuedDraftSave
+        queuedDraftSave = nil
+        if nextSave then
+            if Shared.Admin.dirty then
+                saveDraft(not nextSave.notify, nextSave.onSuccess)
+            elseif Shared.Admin.draftId then
+                if nextSave.notify then UI.Notify("Draft saved.", "success") end
+                if nextSave.onSuccess then nextSave.onSuccess(true) end
+            end
+        end
     end)
 end
 
-local function publishDraft()
-    if not Shared.Admin.draftId then
-        UI.Notify("Save a draft before publishing.", "warning")
+saveDraft = function(auto, onSuccess)
+    local autoSave = auto == true
+    if activeDraftSave then
+        if not queuedDraftSave then queuedDraftSave = { notify = false, onSuccess = nil } end
+        if not autoSave then queuedDraftSave.notify = true end
+        if onSuccess then queuedDraftSave.onSuccess = onSuccess end
         return
     end
-    UI.ConfirmRequest(Shared.Admin.frame, "Publish this saved draft to the running server?", "config.publish", {
-        draftId = Shared.Admin.draftId,
-        expectedRevision = Shared.Admin.revision,
-    }, function(result)
-        if not result.ok then
-            UI.Notify(result.error.message or "Could not publish the configuration.", "error")
+    local callbacks = {}
+    if onSuccess then callbacks[1] = onSuccess end
+    startDraftSave(not autoSave, callbacks)
+end
+
+local function publishDraft()
+    if not Shared.Admin.payload then
+        UI.Notify("There is no configuration loaded.", "error")
+        return
+    end
+    local function confirmPublish(draftId)
+        UI.ConfirmRequest(Shared.Admin.frame, "Apply these changes to the running server?", "config.publish", {
+            draftId = draftId,
+            expectedRevision = Shared.Admin.revision,
+        }, function(result)
+            if not result.ok then
+                UI.Notify(result.error.message or "Could not publish the configuration.", "error")
+                return
+            end
+            Shared.Admin.dirty = false
+            UI.Notify("Published configuration revision " .. tostring(result.data.revision) .. ".", "success")
+            UI.OpenAdminPanel(true)
+        end)
+    end
+    if Shared.Admin.draftId then
+        confirmPublish(Shared.Admin.draftId)
+        return
+    end
+    if next(Shared.Admin.invalid) then
+        local first = next(Shared.Admin.invalid)
+        UI.Notify("Cannot publish: " .. tostring(Shared.Admin.invalid[first]), "error")
+        return
+    end
+    saveDraft(true, function(ok)
+        if not ok then return end
+        if not Shared.Admin.draftId then
+            UI.Notify("The draft changed while saving. Try publishing again.", "warning")
             return
         end
-        UI.Notify("Published configuration revision " .. tostring(result.data.revision) .. ".", "success")
-        UI.OpenAdminPanel(true)
+        confirmPublish(Shared.Admin.draftId)
     end)
 end
 

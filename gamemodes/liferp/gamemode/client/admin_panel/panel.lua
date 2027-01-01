@@ -20,8 +20,10 @@ local Panel = LifeRP.Core.Extend("admin_panel").To("panel")
 local Shared = Panel.Category().Shared
 local Priv = Enums.Privilege
 
-local HEADER_HEIGHT = 36
 local FOOTER_BUTTON_WIDTH = 120
+local STATUS_WIDTH = 320
+local PANEL_MIN_WIDTH = 720
+local PANEL_MIN_HEIGHT = 480
 
 
 -- =========================================================================================================
@@ -43,6 +45,7 @@ local function loadPanelData()
                     Shared.Admin.activePayload = U.Copy(result.data.payload)
                     Shared.Admin.payload = U.Copy(result.data.payload)
                     Shared.Admin.draftId = nil
+                    Shared.Admin.dirty = false
                     local draft = result.data.draft
                     if draft and type(draft.payload) == "table" then
                         Shared.Admin.payload = U.Copy(draft.payload)
@@ -120,26 +123,14 @@ local function buildPanel()
     Shared.Admin.refreshStatus = nil
     Shared.Admin.onFieldChanged = nil
 
-    local frame = UI.Frame("LifeRP Administration", 1000, 700)
+    local frame = UI.Frame("LifeRP Administration", ScrW() - UI.Spacing.xl - UI.Spacing.sm, ScrH() - UI.Spacing.xl - UI.Spacing.sm)
+    frame:SetSizable(true)
+    frame:SetMinWidth(PANEL_MIN_WIDTH)
+    frame:SetMinHeight(PANEL_MIN_HEIGHT)
     Shared.Admin.frame = frame
     frame.OnRemove = function(self)
         if Shared.Admin.frame == self then Shared.Admin.frame = nil end
     end
-
-    local headerPanel = UI.Card(frame)
-    headerPanel:Dock(TOP)
-    headerPanel:SetTall(HEADER_HEIGHT)
-    headerPanel:DockMargin(0, 0, 0, UI.Spacing.sm)
-
-    local status = UI.Label(headerPanel, "", "LifeRP.Small", UI.Theme.muted)
-    status:Dock(FILL)
-    Shared.Admin.refreshStatus = function()
-        if not IsValid(status) then return end
-        local errors = U.Count(Shared.Admin.invalid)
-        status:SetText(string.format("Revision %d | %s%s", Shared.Admin.revision,
-            Shared.Admin.draftId and "Draft saved" or "Draft not saved", errors > 0 and (" | " .. errors .. " invalid fields") or ""))
-    end
-    Shared.Admin.refreshStatus()
 
     local footer = UI.Toolbar(frame)
     footer:Dock(BOTTOM)
@@ -149,14 +140,17 @@ local function buildPanel()
             text == "Publish" and "primary" or (text == "Discard" and "danger" or nil))
         button:SetWide(FOOTER_BUTTON_WIDTH)
         if text == "Publish" then
-            button.Think = function(self) self:SetEnabled(Shared.Admin.draftId ~= nil and next(Shared.Admin.invalid) == nil) end
+            button.Think = function(self)
+                self:SetEnabled(Shared.Admin.payload ~= nil and next(Shared.Admin.invalid) == nil
+                    and (Shared.Admin.draftId ~= nil or Shared.Admin.dirty))
+            end
         end
         if enabled == false then button:SetEnabled(false) end
         return button
     end
 
     if Shared.can(Priv.CONFIG_EDIT) then
-        footerButton("Save draft", Shared.saveDraft)
+        footerButton("Save draft", function() Shared.saveDraft() end)
     end
     if Shared.can(Priv.CONFIG_PUBLISH) then
         footerButton("Publish", Shared.publishDraft)
@@ -172,6 +166,18 @@ local function buildPanel()
     end
     footerButton("Reload", function() UI.OpenAdminPanel(true) end)
     footerButton("Close", function() frame:Remove() end)
+
+    local status = UI.Label(footer, "", "LifeRP.Small", UI.Theme.muted)
+    status:Dock(RIGHT)
+    status:SetWide(STATUS_WIDTH)
+    status:SetContentAlignment(6)
+    Shared.Admin.refreshStatus = function()
+        if not IsValid(status) then return end
+        local errors = U.Count(Shared.Admin.invalid)
+        status:SetText(string.format("Revision %d | %s%s", Shared.Admin.revision,
+            Shared.Admin.draftId and "Draft saved" or "Draft not saved", errors > 0 and (" | " .. errors .. " invalid fields") or ""))
+    end
+    Shared.Admin.refreshStatus()
 
     local sheet = UI.Tabs(frame)
     sheet:Dock(FILL)

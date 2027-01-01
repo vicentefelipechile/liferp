@@ -43,6 +43,16 @@ local COLOR_HEIGHT = 140
 local BROWSE_WIDTH = 78
 local CHECK_ROW_HEIGHT = 24
 local OPTION_LIST_MAX_HEIGHT = 144
+local WEAPON_PICKER_HEIGHT = 188
+local WEAPON_ASSIGNED_ROW_HEIGHT = 40
+local WEAPON_REMOVE_WIDTH = 74
+local WEAPON_SELECT_WIDTH = 150
+local WEAPON_DIALOG_WIDTH = 640
+local WEAPON_DIALOG_HEIGHT = 560
+local WEAPON_DIALOG_SEARCH_WIDTH = 420
+local WEAPON_DIALOG_COUNT_WIDTH = 170
+local WEAPON_DIALOG_ROW_HEIGHT = 30
+local WEAPON_DIALOG_ACTION_HEIGHT = 34
 local DEFAULT_ICON_MODEL = "models/props_junk/cardboard_box004a.mdl"
 
 local DEFAULT_ITEM_SECTIONS = {
@@ -306,6 +316,46 @@ local function weaponChoices(payload)
     return choices
 end
 
+local function weaponDisplayName(payload, class)
+    for _, option in ipairs(weaponChoices(payload)) do
+        if option[1] == class then return option[2] end
+    end
+    local stored = weapons.GetStored(class)
+    if stored and type(stored.PrintName) == "string" and stored.PrintName ~= "" then
+        return stored.PrintName
+    end
+    return class
+end
+
+local function allWeaponEntries(payload)
+    local names, ordered, entries = {}, {}, {}
+    for _, option in ipairs(weaponChoices(payload)) do
+        if not names[option[1]] then
+            names[option[1]] = option[2] or option[1]
+            ordered[#ordered + 1] = option[1]
+        end
+    end
+    for _, class in ipairs(ordered) do
+        entries[#entries + 1] = { class = class, name = names[class] }
+    end
+    local extra, seen = {}, {}
+    for class in pairs(names) do seen[class] = true end
+    for _, definition in ipairs(weapons.GetList() or {}) do
+        local class = definition.ClassName
+        if type(class) == "string" and class ~= "" and not seen[class] then
+            seen[class] = true
+            extra[#extra + 1] = { class = class, name = definition.PrintName or class }
+        end
+    end
+    table.sort(extra, function(a, b)
+        local left, right = string.lower(tostring(a.name)), string.lower(tostring(b.name))
+        if left == right then return a.class < b.class end
+        return left < right
+    end)
+    for _, entry in ipairs(extra) do entries[#entries + 1] = entry end
+    return entries
+end
+
 local function resolveFieldOptions(field, payload)
     if type(field.options) == "function" then return field.options(payload) end
     if field.kind == "choice" or field.kind == "location" then return field.options end
@@ -411,7 +461,7 @@ local function createModelControl(parent, field, ctx)
             local entry = container.entry
             entry:SetText(path)
             ctx.onChange()
-        end)
+        end, field.browser)
     end)
     browse:Dock(RIGHT)
     browse:SetWide(BROWSE_WIDTH)
@@ -555,6 +605,250 @@ local function createFreeListControl(parent, field, ctx)
     return control
 end
 
+local function openWeaponSelection(currentValues, payload, onApply)
+    local frame = UI.Frame("Select weapons", WEAPON_DIALOG_WIDTH, WEAPON_DIALOG_HEIGHT)
+    local bar = UI.Toolbar(frame)
+    local search = UI.TextEntry(bar)
+    search:SetWide(WEAPON_DIALOG_SEARCH_WIDTH)
+    search:SetPlaceholderText("Search weapons...")
+    search:SetUpdateOnType(true)
+    local countLabel = UI.Label(bar, "", "LifeRP.Small", UI.Theme.muted)
+    countLabel:SetWide(WEAPON_DIALOG_COUNT_WIDTH)
+
+    local scroll = UI.Scroll(frame)
+    scroll:Dock(FILL)
+    local list = UI.FillScroll(scroll)
+
+    local selectedList, selectedSet = {}, {}
+    for _, class in ipairs(currentValues) do
+        if not selectedSet[class] then
+            selectedSet[class] = true
+            selectedList[#selectedList + 1] = class
+        end
+    end
+
+    local entries = allWeaponEntries(payload)
+    local known = {}
+    for _, entry in ipairs(entries) do known[entry.class] = true end
+    for _, class in ipairs(currentValues) do
+        if not known[class] then
+            known[class] = true
+            entries[#entries + 1] = { class = class, name = weaponDisplayName(payload, class) }
+        end
+    end
+
+    local actions = vgui.Create("DPanel", frame)
+    actions:Dock(BOTTOM)
+    actions:SetTall(WEAPON_DIALOG_ACTION_HEIGHT)
+    actions:DockMargin(0, UI.Spacing.sm, 0, 0)
+    actions.Paint = function() end
+    local applyButton
+    local function updateCounts()
+        local shown = 0
+        for _, row in ipairs(list:GetChildren()) do
+            if IsValid(row) and row:IsVisible() then shown = shown + 1 end
+        end
+        countLabel:SetText(string.format("%d shown · %d selected", shown, #selectedList))
+        if applyButton then
+            applyButton:SetText(string.format("Apply selection (%d)", #selectedList))
+        end
+    end
+
+    local rows = {}
+    local function rowText(entry)
+        local selected = selectedSet[entry.class] == true
+        local text = entry.name == entry.class and entry.class
+            or (tostring(entry.name) .. "  ·  " .. entry.class)
+        return (selected and "[X] " or "[ ] ") .. text
+    end
+    local function toggle(entry)
+        if selectedSet[entry.class] then
+            selectedSet[entry.class] = nil
+            for index = #selectedList, 1, -1 do
+                if selectedList[index] == entry.class then table.remove(selectedList, index) end
+            end
+        else
+            selectedSet[entry.class] = true
+            selectedList[#selectedList + 1] = entry.class
+        end
+        local row = rows[entry.class]
+        row.button.LifeRPActive = selectedSet[entry.class] == true
+        row.button:SetText(rowText(entry))
+        updateCounts()
+    end
+
+    for _, entry in ipairs(entries) do
+        local row = {
+            entry = entry,
+            haystack = string.lower(tostring(entry.name or entry.class)) .. " " .. entry.class,
+        }
+        row.button = UI.Button(list, rowText(entry), function() toggle(entry) end)
+        row.button:SetTall(WEAPON_DIALOG_ROW_HEIGHT)
+        row.button:SetTooltip(entry.class)
+        row.button.LifeRPActive = selectedSet[entry.class] == true
+        rows[entry.class] = row
+    end
+
+    local function applySearch()
+        local query = string.lower(string.Trim(search:GetValue() or ""))
+        for _, row in pairs(rows) do
+            row.button:SetVisible(query == "" or row.haystack:find(query, 1, true) ~= nil)
+        end
+        list:InvalidateLayout(true)
+        scroll:InvalidateLayout(true)
+        updateCounts()
+    end
+    search.OnValueChange = function() applySearch() end
+
+    applyButton = UI.Button(actions, "Apply selection", function()
+        frame:Remove()
+        onApply(U.Copy(selectedList))
+    end, "primary")
+    applyButton:Dock(RIGHT)
+    applyButton:DockMargin(UI.Spacing.xs, 0, 0, 0)
+    applyButton:SetWide(180)
+    local cancelButton = UI.Button(actions, "Cancel", function() frame:Remove() end)
+    cancelButton:Dock(RIGHT)
+    cancelButton:SetWide(100)
+
+    applySearch()
+end
+
+local function createWeaponPickerControl(parent, ctx)
+    local container = vgui.Create("DPanel", parent)
+    container:Dock(TOP)
+    container:SetTall(WEAPON_PICKER_HEIGHT)
+    container.Paint = function() end
+
+    local topBar = vgui.Create("DPanel", container)
+    topBar:Dock(TOP)
+    topBar:SetTall(30)
+    topBar.Paint = function() end
+    local assignedTitle = UI.Label(topBar, "Assigned (0)", "LifeRP.Small", UI.Theme.muted)
+    assignedTitle:Dock(FILL)
+    assignedTitle:SetMouseInputEnabled(false)
+    local selectButton = UI.Button(topBar, "Select weapons...", function()
+        if not editable then return end
+        openWeaponSelection(values, ctx.payload(), function(selected)
+            applyValues(selected, true)
+        end)
+    end)
+    selectButton:Dock(RIGHT)
+    selectButton:SetWide(WEAPON_SELECT_WIDTH)
+
+    local assignedScroll = UI.Scroll(container)
+    assignedScroll:Dock(FILL)
+    assignedScroll:DockMargin(0, UI.Spacing.xs, 0, 0)
+    local assignedRows = UI.FillScroll(assignedScroll)
+    local emptyLabel = UI.Label(assignedRows, "No weapons assigned. Use Select weapons to add them.",
+        "LifeRP.Small", UI.Theme.muted)
+    emptyLabel:Dock(TOP)
+    emptyLabel:SetTall(24)
+    emptyLabel:SetMouseInputEnabled(false)
+
+    local values, selectedSet = {}, {}
+    local assignedRowByClass = {}
+    local editable = true
+    local loading = false
+
+    local function changed()
+        if loading then return end
+        ctx.onChange()
+    end
+
+    local syncAssignedRows
+    local removeWeapon
+    removeWeapon = function(class)
+        if not editable or not selectedSet[class] then return end
+        for index = #values, 1, -1 do
+            if values[index] == class then table.remove(values, index) end
+        end
+        selectedSet[class] = nil
+        syncAssignedRows()
+        changed()
+    end
+
+    local function createAssignedRow(class)
+        local row = UI.Card(assignedRows)
+        row:Dock(TOP)
+        row:SetTall(WEAPON_ASSIGNED_ROW_HEIGHT)
+        row:DockMargin(0, 0, 0, UI.Spacing.xs)
+        local remove = UI.Button(row, "Remove", function() removeWeapon(class) end, "danger")
+        remove:Dock(RIGHT)
+        remove:SetWide(WEAPON_REMOVE_WIDTH)
+        remove:DockMargin(UI.Spacing.xs, 4, 4, 4)
+        remove:SetEnabled(editable)
+        local body = vgui.Create("DPanel", row)
+        body:Dock(FILL)
+        body:DockMargin(8, 3, 4, 3)
+        body.Paint = function() end
+        local name = UI.Label(body, weaponDisplayName(ctx.payload(), class), "LifeRP.Body")
+        name:Dock(TOP)
+        name:SetTall(18)
+        name:SetMouseInputEnabled(false)
+        local classLabel = UI.Label(body, class, "LifeRP.Small", UI.Theme.muted)
+        classLabel:Dock(FILL)
+        classLabel:SetMouseInputEnabled(false)
+        assignedRowByClass[class] = { panel = row, remove = remove }
+    end
+
+    syncAssignedRows = function()
+        if not IsValid(assignedRows) then return end
+        for class, entry in pairs(assignedRowByClass) do
+            if not selectedSet[class] then
+                entry.panel:Remove()
+                assignedRowByClass[class] = nil
+            end
+        end
+        for _, class in ipairs(values) do
+            if not assignedRowByClass[class] then createAssignedRow(class) end
+        end
+        assignedTitle:SetText("Assigned (" .. #values .. ")")
+        emptyLabel:SetVisible(#values == 0)
+        assignedRows:InvalidateLayout(true)
+        assignedScroll:InvalidateLayout(true)
+    end
+
+    local function applyValues(newValues, notify)
+        values, selectedSet = {}, {}
+        for _, class in ipairs(newValues or {}) do
+            if not selectedSet[class] then
+                selectedSet[class] = true
+                values[#values + 1] = class
+            end
+        end
+        syncAssignedRows()
+        if notify then changed() end
+    end
+
+    local control = { panel = container, height = WEAPON_PICKER_HEIGHT }
+    function control.setValue(value)
+        loading = true
+        local list, seen = {}, {}
+        if type(value) == "table" then
+            for key, entry in pairs(value) do
+                local class = type(key) == "number" and entry or (entry and key)
+                if type(class) == "string" and class ~= "" and not seen[class] then
+                    seen[class] = true
+                    list[#list + 1] = class
+                end
+            end
+        end
+        applyValues(list, false)
+        loading = false
+    end
+    function control.getValue()
+        return U.Copy(values)
+    end
+    function control.setEditable(enabled)
+        editable = enabled
+        selectButton:SetEnabled(enabled)
+        for _, entry in pairs(assignedRowByClass) do entry.remove:SetEnabled(enabled) end
+    end
+    syncAssignedRows()
+    return control
+end
+
 local function createCheckListControl(parent, optionsFn, ctx)
     local scroll = UI.Scroll(parent)
     scroll:Dock(TOP)
@@ -682,7 +976,10 @@ local function createCheckListControl(parent, optionsFn, ctx)
 end
 
 local function buildFieldControl(parent, field, ctx)
-    if field.browser == "model" then
+    if field.picker == "weapons" then
+        return createWeaponPickerControl(parent, ctx)
+    end
+    if field.browser == "model" or field.browser == "playermodel" then
         return createModelControl(parent, field, ctx)
     end
     if field.kind == "id" or field.kind == "string" then
@@ -1195,6 +1492,7 @@ local function buildCatalogEditor(parent, config)
             return
         end
         if config.changed then config.changed() end
+        if config.saved then config.saved() end
         local key = config.keyOf(working)
         state.dirty = false
         refreshList()
@@ -1249,6 +1547,7 @@ local function buildCatalogEditor(parent, config)
                 return
             end
             if config.changed then config.changed() end
+            if config.saved then config.saved() end
             state.current = nil
             state.base = nil
             state.selectedKey = nil
@@ -1267,6 +1566,7 @@ local function buildCatalogEditor(parent, config)
             return
         end
         if config.changed then config.changed() end
+        if config.saved then config.saved() end
         state.dirty = false
         refreshList()
         local entry = findEntry(newKey)
@@ -1402,6 +1702,14 @@ local function idFieldEditable(field, isNew)
     return true
 end
 
+local function normalizeIdentifier(value, prefix)
+    local text = string.lower(string.Trim(tostring(value or "")))
+    text = text:gsub("%s+", "_")
+    text = text:gsub("[^a-z0-9_%-]", "")
+    if text ~= "" and not text:match("^[a-z]") then text = prefix .. text end
+    return text
+end
+
 local function buildItemConfig(category, editable, changed)
     local fields, sections = buildItemFieldLayout(category)
     local key = "catalog." .. category.id
@@ -1446,6 +1754,9 @@ local function buildItemConfig(category, editable, changed)
             local data = U.Copy(working)
             local list = recordsFor(payload(), key)
             if isNew then
+                data.id = normalizeIdentifier(data.id, category.id .. "_")
+                if data.id == "" then return false, "Write an identifier." end
+                working.id = data.id
                 for _, existing in ipairs(list) do
                     if existing.id == data.id then return false, "That identifier already exists." end
                 end
@@ -1507,11 +1818,13 @@ local function buildJobFieldLayout()
         max = makeField("max", "Maximum players (0 = unlimited)", "number", "Open slots for this job."),
         sort = makeField("sort", "Display order", "number", "Lower values show first."),
         model = makeField("model", "World model", "string", "Playermodel used for jobs without variants.", {
-            browser = "model", stacked = true,
+            browser = "playermodel", stacked = true,
         }),
+        admin = makeField("admin", "Admin job", "bool", "Absolute access to every job ability and tool, police gear, and all shop entities and shipments."),
         models = makeField("models", "Playermodel variants", "list", "Empty uses the world model above."),
-        weapons = makeField("weapons", "Weapons", "list", "Weapon classes granted on spawn.", {
-            options = function(payload) return weaponChoices(payload) end,
+        weapons = makeField("weapons", "Weapons", "list", "Weapons granted on spawn. Add or remove them in the list.", {
+            picker = "weapons",
+            stacked = true,
         }),
         capabilities = makeField("capabilities", "Abilities", "capabilities", "Registered activities this job can perform."),
         tools = makeField("tools", "Tools", "list", "Sandbox tools available to this job.", {
@@ -1529,12 +1842,12 @@ local function buildJobFieldLayout()
         _categories = makeField("_categories", "Job categories", "job_categories", "Categories where this job is listed."),
     }
     local order = {
-        "id", "name", "description", "enabled", "color", "salary", "max", "sort",
+        "id", "name", "description", "enabled", "color", "admin", "salary", "max", "sort",
         "model", "models", "weapons", "capabilities", "tools", "requirements", "reward_items",
         "map_points", "_categories",
     }
     local sections = buildSections(fields, order, {
-        { title = "Identity", fields = { "id", "name", "description", "enabled", "color" } },
+        { title = "Identity", fields = { "id", "name", "description", "enabled", "color", "admin" } },
         { title = "Pay & slots", fields = { "salary", "max", "sort" } },
         { title = "Appearance", fields = { "model", "models" } },
         { title = "Weapons", fields = { "weapons" } },
@@ -1568,6 +1881,9 @@ local function saveJob(working, isNew, originalKey)
     local jobs = recordsFor(payload, "jobs")
     local index
     if isNew then
+        record.id = normalizeIdentifier(record.id, "job_")
+        if record.id == "" then return false, "Write an identifier." end
+        working.id = record.id
         for _, existing in ipairs(jobs) do
             if existing.id == record.id then return false, "That identifier already exists." end
         end
@@ -1631,8 +1947,9 @@ local function buildJobsConfig(editable, changed)
             local maxPlayers = tonumber(record.max) or 0
             local slots = maxPlayers == 0 and "unlimited" or tostring(maxPlayers)
             local categories = record._categories and #record._categories or 0
-            return UI.Money(record.salary or 0) .. " · slots " .. slots .. " · "
-                .. (categories > 0 and (tostring(categories) .. " cat") or "No category")
+            local suffix = categories > 0 and (tostring(categories) .. " cat") or "No category"
+            if record.admin then suffix = "Admin · " .. suffix end
+            return UI.Money(record.salary or 0) .. " · slots " .. slots .. " · " .. suffix
         end,
         searchText = function(record)
             return tostring(record.description or "")
@@ -1643,7 +1960,8 @@ local function buildJobsConfig(editable, changed)
             template.id = ""
             template.name = ""
             template.description = ""
-            template.weapons = {}
+            -- New jobs inherit the server's essential permanent SWEPs by default.
+            template.weapons = U.Copy(payload().players.default_weapons)
             template.capabilities = {}
             template.tools = {}
             template.requirements = {}
@@ -1652,9 +1970,41 @@ local function buildJobsConfig(editable, changed)
             template.models = {}
             template.model = ""
             template.enabled = true
+            template.admin = false
             template._categories = {}
             return template
         end,
+        actions = {
+            {
+                label = "Admin",
+                tone = "primary",
+                handler = function(editor)
+                    local payload = payload()
+                    local capabilities = {}
+                    for _, option in ipairs(Shared.CAPABILITIES) do capabilities[#capabilities + 1] = option[1] end
+                    local tools = {}
+                    for _, option in ipairs(Shared.JOB_TOOLS) do tools[#tools + 1] = option[1] end
+                    -- Admin access covers police gear and every shop entity/shipment;
+                    -- it does not grant every other job's weapons.
+                    local weapons, seen = {}, {}
+                    local function addWeapon(class)
+                        if type(class) ~= "string" or class == "" or seen[class] then return end
+                        seen[class] = true
+                        weapons[#weapons + 1] = class
+                    end
+                    for _, job in ipairs(payload.jobs or {}) do
+                        if job.id == "police" then
+                            for _, class in ipairs(job.weapons or {}) do addWeapon(class) end
+                        end
+                    end
+                    table.sort(weapons)
+                    editor.SetField("admin", true)
+                    editor.SetField("capabilities", capabilities)
+                    editor.SetField("tools", tools)
+                    editor.SetField("weapons", weapons)
+                end,
+            },
+        },
         save = saveJob,
         remove = function(originalKey)
             local jobs = recordsFor(payload(), "jobs")
@@ -1752,6 +2102,9 @@ local function buildCategoriesConfig(editable, changed)
             local data = U.Copy(working)
             local list = recordsFor(payload(), "categories")
             if isNew then
+                data.id = normalizeIdentifier(data.id, "category_")
+                if data.id == "" then return false, "Write an identifier." end
+                working.id = data.id
                 for _, existing in ipairs(list) do
                     if existing.id == data.id then return false, "That identifier already exists." end
                 end
@@ -1926,7 +2279,7 @@ function UI.CatalogItemLayout(categoryId)
     return buildItemFieldLayout(category)
 end
 
-function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed)
+function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed, saved)
     local config
     if key == "jobs" then
         config = buildJobsConfig(editable, changed)
@@ -1939,6 +2292,7 @@ function UI.BuildAdminCatalogSection(parent, key, payload, editable, changed)
         if not category then error("Unknown catalog section " .. tostring(key), 0) end
         config = buildItemConfig(category, editable, changed)
     end
+    config.saved = saved
     return UI.BuildCatalogEditor(parent, config)
 end
 

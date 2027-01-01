@@ -39,6 +39,8 @@ Shared.Admin = Shared.Admin or {
     payload = nil,
     revision = 0,
     draftId = nil,
+    dirty = false,
+    editVersion = 0,
     health = nil,
     history = nil,
     audit = nil,
@@ -56,6 +58,8 @@ end
 
 local function markDraftDirty()
     Shared.Admin.draftId = nil
+    Shared.Admin.dirty = true
+    Shared.Admin.editVersion = (Shared.Admin.editVersion or 0) + 1
     if Shared.Admin.refreshCounts then Shared.Admin.refreshCounts() end
     if Shared.Admin.refreshStatus then Shared.Admin.refreshStatus() end
 end

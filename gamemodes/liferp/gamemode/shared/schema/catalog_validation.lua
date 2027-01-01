@@ -185,6 +185,9 @@ local function validateJobs(jobs, errors, payload)
             elseif type(job.enabled) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
             end
+            if job.admin ~= nil and type(job.admin) ~= "boolean" then
+                Internal.failure(errors, prefix .. ".admin", "Admin access must be true or false.")
+            end
             if job.weapons ~= nil then
                 if type(job.weapons) ~= "table" then
                     Internal.failure(errors, prefix .. ".weapons", "Job weapons must be a list of weapon classes.")
@@ -510,6 +513,15 @@ local function validateCreditShop(creditShop, errors, payload, options)
                 entry.enabled = true
             elseif type(entry.enabled) ~= "boolean" then
                 Internal.failure(errors, prefix .. ".enabled", "Enabled must be true or false.")
+            end
+            if entry.exclusive_group == "" then entry.exclusive_group = nil end
+            if entry.exclusive_group ~= nil then
+                if entry.kind ~= "permanent_weapon" then
+                    Internal.failure(errors, prefix .. ".exclusive_group", "Exclusive groups are only supported for permanent weapons.")
+                elseif type(entry.exclusive_group) ~= "string" or #entry.exclusive_group > 64
+                    or not entry.exclusive_group:match("^[a-z0-9_%-]+$") then
+                    Internal.failure(errors, prefix .. ".exclusive_group", "Exclusive group must use lowercase letters, digits, _ or - (maximum 64).")
+                end
             end
 
             if entry.kind == "playermodel" then

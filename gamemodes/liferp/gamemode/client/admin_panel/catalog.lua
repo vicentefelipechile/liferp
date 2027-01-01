@@ -40,7 +40,9 @@ local function buildCatalogTabs(sheet)
     local editable = Shared.can(Priv.CONFIG_EDIT)
     for _, section in ipairs(UI.CatalogSections(payload)) do
         local page = addPage(sheet, section[2])
-        UI.BuildAdminCatalogSection(page, section[1], payload, editable, Shared.markDraftDirty)
+        UI.BuildAdminCatalogSection(page, section[1], payload, editable, Shared.markDraftDirty, function()
+            Shared.saveDraft(true)
+        end)
         if not section[4] then sheet:SetSheetVisible(section[2], false) end
     end
     Shared.buildCreditShop(addPage(sheet, "Credits"))
