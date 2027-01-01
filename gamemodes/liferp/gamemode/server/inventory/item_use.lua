@@ -20,10 +20,41 @@ local ItemUse = LifeRP.Core.Extend("inventory").To("item_use")
 local Shared = ItemUse.Category().Shared
 
 local LOCATION = Enums.InventoryLocation
+local PLACE_RANGE = 120
+local PLACE_FORWARD = 72
+local FLOOR_SCAN_HEIGHT = 96
+local FLOOR_SCAN_DEPTH = 256
+local SPAWN_LIFT = 12
 
 -- =========================================================================================================
 -- Helpers
 -- =========================================================================================================
+
+local function placementTrace(actor)
+    local startPos = actor:GetShootPos()
+    local trace = util.TraceLine({
+        start = startPos,
+        endpos = startPos + actor:GetAimVector() * PLACE_RANGE,
+        filter = actor,
+        mask = MASK_SOLID,
+    })
+    if trace.Hit then return trace end
+    -- Aiming forward into open space should place the item on the floor ahead, not at the feet.
+    local forward = Angle(0, actor:EyeAngles().y, 0):Forward()
+    local probe = actor:GetPos() + forward * PLACE_FORWARD
+    local floorTrace = util.TraceLine({
+        start = probe + Vector(0, 0, FLOOR_SCAN_HEIGHT),
+        endpos = probe - Vector(0, 0, FLOOR_SCAN_DEPTH),
+        filter = actor,
+        mask = MASK_SOLID,
+    })
+    if floorTrace.Hit then return floorTrace end
+    trace.Hit = true
+    trace.HitPos = probe
+    trace.HitNormal = Vector(0, 0, 1)
+    trace.HitWorld = true
+    return trace
+end
 
 local function spawnPlacedEntity(actor, className, definitionId, characterId, trace)
     local stored = scripted_ents.GetStored(className)
@@ -36,8 +67,8 @@ local function spawnPlacedEntity(actor, className, definitionId, characterId, tr
     if not IsValid(ent) then
         ent = ents.Create(className)
         if not IsValid(ent) then return nil end
-        local position = trace.Hit and trace.HitPos or actor:GetPos()
-        ent:SetPos(Vector(position.x, position.y, position.z + 12))
+        local position = trace.HitPos or (actor:GetPos() + Angle(0, actor:EyeAngles().y, 0):Forward() * PLACE_FORWARD)
+        ent:SetPos(Vector(position.x, position.y, position.z + SPAWN_LIFT))
         ent:SetAngles(Angle(0, actor:EyeAngles().y, 0))
         ent:Spawn()
         ent:Activate()
@@ -68,13 +99,7 @@ local function placeInventoryItem(actor, item, entityClass, requestId, sound)
         })
     end)
 
-    local startPos = actor:GetShootPos()
-    local trace = util.TraceLine({
-        start = startPos,
-        endpos = startPos + actor:GetAimVector() * 90,
-        filter = actor,
-        mask = MASK_SOLID,
-    })
+    local trace = placementTrace(actor)
     if not spawnPlacedEntity(actor, entityClass, item.definitionId, characterId, trace) then
         Shared.throw("spawn_failed", "Could not create the entity.")
     end
